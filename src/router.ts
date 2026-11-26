@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { inviteFromLocation, transferFromLocation } from "@peetzweg/spaces-kit/client";
 
 export type Tab = "expenses" | "balances" | "activity";
@@ -30,34 +31,97 @@ export function currentRoute(): Route {
   return { name: "group", id, tab: section === "balances" || section === "activity" ? section : "expenses" };
 }
 
-const listeners = new Set<() => void>();
-let snapshot = location.href;
-function changed() {
-  snapshot = location.href;
-  for (const fn of listeners) fn();
-}
-addEventListener("popstate", changed);
+/**
+ * Which screen a route sits on. Adding an expense and recording a payment are sheets over the group,
+ * and the group's tabs are one screen: moving between those isn't a page change.
+ */
+const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.name === "pay" ? `group:${r.id}` : r.name === "people" ? `people:${r.id}` : r.name);
 
+/** How a change of screen moves: forward, back, a plain swap, or (same screen) not at all. */
+type Motion = "push" | "pop" | "fade" | "none";
+
+const listeners = new Set<() => void>();
+let current = currentRoute();
 /** How many screens deep we are inside the app, so Back knows whether there's something to go back to. */
 const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
+let lastDepth = depth();
+let lastMotion: Motion = "none";
+/** Where each screen was scrolled to when it was left, so going back lands on the same spot. */
+const scrolls = new Map<string, number>();
+const scroller = () => document.querySelector<HTMLElement>("#root .scroll");
+
+const canTransition = () => "startViewTransition" in document && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A screen that is still reading its data marks itself `data-loading`; the new page is shown once it has it (or soon anyway). */
+const settled = () =>
+  new Promise<void>((resolve) => {
+    const started = performance.now();
+    // A timer, not a frame: frames don't run while a view transition holds the old picture.
+    const look = () => (!document.querySelector(".screen[data-loading]") || performance.now() - started > 160 ? resolve() : setTimeout(look, 8));
+    look();
+  });
+
+function commit() {
+  current = currentRoute();
+  lastDepth = depth();
+  for (const fn of listeners) fn();
+}
+
+/** The address has changed: show its screen, moving the way `wanted` says if the screen is a different one. */
+function show(previous: Route, previousPath: string, wanted: Motion) {
+  const el = scroller();
+  if (el) scrolls.set(previousPath, el.scrollTop);
+  const motion = pageOf(previous) === pageOf(currentRoute()) ? "none" : wanted;
+  lastMotion = motion;
+  if (motion === "none" || !canTransition()) return commit();
+  const root = document.documentElement;
+  root.dataset.nav = motion;
+  const transition = document.startViewTransition(async () => {
+    flushSync(commit);
+    await settled();
+  });
+  void transition.finished.finally(() => {
+    if (root.dataset.nav === motion) delete root.dataset.nav;
+  });
+}
+
+/** For a screen that has just appeared: where it was scrolled to, if we came back to it. */
+export const restoredScroll = () => (lastMotion === "pop" ? (scrolls.get(location.pathname) ?? 0) : 0);
+
+let currentPath = location.pathname;
+
+addEventListener("popstate", (event) => {
+  const back = depth() < lastDepth;
+  const previousPath = currentPath;
+  currentPath = location.pathname;
+  // iOS's own swipe-back already animated the page; a second animation on top would look broken.
+  const done = (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition;
+  show(current, previousPath, done ? "none" : back ? "pop" : "push");
+  // Still a way back, as far as the scroll position goes.
+  if (done && back) lastMotion = "pop";
+});
 
 /** Go to a screen. `replace` swaps the current one (tabs, and leaving a form that's done). */
 export function go(to: string, { replace = false } = {}) {
+  const [previous, previousPath] = [current, currentPath];
   if (replace) history.replaceState({ depth: depth() }, "", to);
   else history.pushState({ depth: depth() + 1 }, "", to);
-  changed();
+  currentPath = location.pathname;
+  show(previous, previousPath, replace ? "fade" : "push");
 }
 
 /** Back to the screen before, or to `fallback` when the app was opened right here (a link, a reload). */
 export function back(fallback: string) {
-  if (depth() > 0) history.back();
-  else go(fallback, { replace: true });
+  if (depth() > 0) return history.back();
+  const [previous, previousPath] = [current, currentPath];
+  history.replaceState({ depth: 0 }, "", fallback);
+  currentPath = location.pathname;
+  show(previous, previousPath, "pop");
 }
 
 export function useRoute(): Route {
-  useSyncExternalStore(
+  return useSyncExternalStore(
     (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
-    () => snapshot,
+    () => current,
   );
-  return currentRoute();
 }

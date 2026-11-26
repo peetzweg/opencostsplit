@@ -1,66 +1,71 @@
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, type Payment } from "../core/index.ts";
 import { go, type Tab } from "../router";
-import { Amount, Avatar, ClockIcon, PeopleIcon, PlusIcon, Screen, StatusChip } from "./bits";
+import { Amount, Avatar, Screen, Segments, Status, useSettled } from "./bits";
 import { dayLabel, displayName, statusNote, timeAgo, useGroup, type Group } from "./group";
+import { ArrowIcon, ClockIcon, PeopleIcon, PlusIcon, ReceiptIcon } from "./icons";
+
+const TABS = [
+  ["expenses", "Expenses"],
+  ["balances", "Balances"],
+  ["activity", "Activity"],
+] as const;
 
 export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   const group = useGroup(id);
-  const { space, status, canEdit } = group;
-  if (status === "loading") return <Screen title="" backTo="/"><p className="muted center pad">Loading…</p></Screen>;
+  const { space, status, canEdit, state } = group;
+  const settled = useSettled();
+  if (status === "loading") return <Screen backTo="/" loading />;
   if (!space)
     return (
-      <Screen title="Not here" backTo="/">
+      <Screen backTo="/">
         <section className="empty">
+          <ReceiptIcon size={56} className="empty-icon" />
           <h2>This group isn't on this device</h2>
-          <p className="muted">Groups live on the device they were made or joined on. Open your invite link again, or use "Use on another device" on the phone that has it.</p>
-          <button className="secondary" onClick={() => go("/", { replace: true })}>
+          <p>Open your invite link again to get it back.</p>
+          <button className="button" onClick={() => go("/", { replace: true })}>
             Go to my groups
           </button>
         </section>
       </Screen>
     );
 
-  const present = group.people.length;
+  const started = state.expenses.length + state.payments.length > 0;
   return (
     <Screen
       title={space.title || "Untitled group"}
-      subtitle={<StatusChip group={group} />}
+      inline
       backTo="/"
       action={
-        <button className="round with-count" aria-label="People and sharing" onClick={() => go(`/g/${id}/people`)}>
+        <button className="icon-button" aria-label="People and sharing" onClick={() => go(`/g/${id}/people`)}>
           <PeopleIcon />
-          <span>{present}</span>
         </button>
       }
-      footer={
+      dock={
         canEdit ? (
-          <button className="primary big" onClick={() => go(`/g/${id}/add`)}>
-            <PlusIcon /> Add expense
+          <button className="button primary big" onClick={() => go(`/g/${id}/add`)}>
+            <PlusIcon size={20} /> Add expense
           </button>
         ) : undefined
       }
     >
       {space.denied && (
-        <p className="banner bad">
-          {space.denied === "deleted" ? "This group was deleted by its owner." : "You no longer have access to this group."} What's below is this device's copy.{" "}
-          <button className="link" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
+        <div className="notice">
+          <p>{space.denied === "deleted" ? "This group was deleted by its owner." : "You no longer have access to this group."}</p>
+          <button className="text-button" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
             Remove it from this device
           </button>
-        </p>
+        </div>
       )}
       <Rejected group={group} />
-      <Summary group={group} />
-      <nav className="tabs" role="tablist">
-        {(["expenses", "balances", "activity"] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "tab on" : "tab"} onClick={() => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })}>
-            {t === "expenses" ? "Expenses" : t === "balances" ? "Balances" : "Activity"}
-          </button>
-        ))}
-      </nav>
-      {tab === "expenses" && <Expenses group={group} id={id} />}
-      {tab === "balances" && <Balances group={group} id={id} />}
-      {tab === "activity" && <ActivityList group={group} />}
+      {started && <Hero group={group} />}
+      <Status group={group} />
+      {(started || tab !== "expenses") && <Segments kind="tab" value={tab} options={TABS} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
+      <div className="panel" key={tab} data-fade={settled}>
+        {tab === "expenses" && <Expenses group={group} id={id} />}
+        {tab === "balances" && <Balances group={group} id={id} />}
+        {tab === "activity" && <ActivityList group={group} />}
+      </div>
     </Screen>
   );
 }
@@ -97,13 +102,13 @@ function Rejected({ group }: { group: Group }) {
     }
   };
   return (
-    <ul className="rejected">
+    <ul className="stack">
       {rejected.map((r) => (
-        <li key={r.id} className="banner bad">
-          <div>
+        <li key={r.id} className="notice">
+          <p>
             <b>{what(r)} didn't go through.</b> {r.reason.replace(/^./, (c) => c.toUpperCase())}.
-          </div>
-          <button className="link" onClick={() => void client.dismissRejected(r.id)}>
+          </p>
+          <button className="text-button" onClick={() => void client.dismissRejected(r.id)}>
             Dismiss
           </button>
         </li>
@@ -112,25 +117,15 @@ function Rejected({ group }: { group: Group }) {
   );
 }
 
-function Summary({ group }: { group: Group }) {
+/** The one thing the screen is for: where you stand. */
+function Hero({ group }: { group: Group }) {
   const { net, me, money, state, watching } = group;
   const mine = (me && net.get(me)) || 0;
-  const { spent } = totals(state);
   return (
-    <section className="summary">
-      {!watching && (
-        <div>
-          <div className="muted small">{mine > 0 ? "You're owed" : mine < 0 ? "You owe" : "You're"}</div>
-          <div className="summary-big" data-testid="my-balance">
-            {mine === 0 ? "settled up" : <Amount value={mine} text={money(Math.abs(mine))} />}
-          </div>
-        </div>
-      )}
-      <div className={watching ? "" : "right"}>
-        <div className="muted small">Group spent</div>
-        <div className="summary-big" data-testid="spent">
-          {money(spent)}
-        </div>
+    <section className="hero">
+      {(watching || mine !== 0) && <div className="hero-label">{watching ? "Spent so far" : mine > 0 ? "You're owed" : "You owe"}</div>}
+      <div className="hero-figure" data-testid="my-balance" data-words={!watching && mine === 0 ? "" : undefined}>
+        {watching ? money(totals(state).spent) : mine === 0 ? "All settled" : <Amount value={mine} text={money(Math.abs(mine))} />}
       </div>
     </section>
   );
@@ -139,6 +134,7 @@ function Summary({ group }: { group: Group }) {
 function Expenses({ group, id }: { group: Group; id: string }) {
   const { state, me, money, name, canEdit, people } = group;
   const shared = Boolean(group.space?.shared);
+  const settled = useSettled();
   type Row = { date: string; at: number } & ({ expense: Expense } | { payment: Payment });
   const rows: Row[] = [...state.expenses.map((expense) => ({ date: expense.date, at: expense.createdAt, expense })), ...state.payments.map((payment) => ({ date: payment.date, at: payment.createdAt, payment }))].sort(
     (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at),
@@ -146,25 +142,26 @@ function Expenses({ group, id }: { group: Group; id: string }) {
   if (!rows.length)
     return (
       <section className="empty">
+        <ReceiptIcon size={56} className="empty-icon" />
         <h2>No expenses yet</h2>
         {people.length < 2 && canEdit ? (
           <>
-            <p className="muted">Start with who's in: invite them with a link, or just add their names and invite them later.</p>
-            <button className="secondary" onClick={() => go(`/g/${id}/people`)}>
+            <p>Start with who's in. They can join later.</p>
+            <button className="button" onClick={() => go(`/g/${id}/people`)}>
               Add people
             </button>
           </>
         ) : (
-          <p className="muted">{canEdit ? "Add the first thing someone paid for." : "Nothing has been added yet."}</p>
+          <p>{canEdit ? "Add the first thing someone paid for." : "Nothing has been added yet."}</p>
         )}
       </section>
     );
   const days = [...new Set(rows.map((r) => r.date))];
   return (
-    <>
+    <div className="stack" data-settled={settled}>
       {days.map((day) => (
-        <section key={day}>
-          <h3 className="day">{dayLabel(day)}</h3>
+        <section key={day} className="day">
+          <h3 className="heading">{dayLabel(day)}</h3>
           <ul className="list expenses">
             {rows
               .filter((r) => r.date === day)
@@ -174,13 +171,15 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                   return (
                     <li key={p.id}>
                       <button className="row-link" onClick={() => canEdit && go(`/g/${id}/pay?edit=${p.id}`)}>
-                        <span className="pay-mark">→</span>
+                        <span className="pay-mark">
+                          <ArrowIcon size={18} />
+                        </span>
                         <div className="grow">
                           <div className="row-title">
                             {name(p.from)} paid {name(p.to, { you: "you" })}
                           </div>
-                          <div className="muted small">Payment {p.pending && shared && <Waiting />}</div>
                         </div>
+                        {p.pending && shared && <Waiting />}
                         <span className="amount">{money(p.amount)}</span>
                       </button>
                     </li>
@@ -193,20 +192,11 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                     <button className="row-link" onClick={() => go(`/g/${id}/e/${e.id}`)}>
                       <div className="grow">
                         <div className="row-title">{e.description}</div>
-                        <div className="muted small">
+                        <div className="row-sub">
                           {name(e.payer)} paid {money(e.amount)} {e.pending && shared && <Waiting />}
                         </div>
                       </div>
-                      <div className="right">
-                        {effect === 0 ? (
-                          <span className="muted small">{me && (e.payer === me || me in e.owed) ? "your own" : "not involved"}</span>
-                        ) : (
-                          <>
-                            <div className="muted small">{effect > 0 ? "you lent" : "you owe"}</div>
-                            <Amount value={effect} text={money(Math.abs(effect))} />
-                          </>
-                        )}
-                      </div>
+                      {effect !== 0 && <Amount value={effect} text={money(effect, true)} />}
                     </button>
                   </li>
                 );
@@ -214,13 +204,15 @@ function Expenses({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       ))}
-    </>
+      {!group.watching && <p className="footnote center">{money(totals(state).spent)} spent in total</p>}
+    </div>
   );
 }
 
+/** A change that hasn't reached the server yet. */
 const Waiting = () => (
-  <span className="waiting" title="Waiting to sync">
-    <ClockIcon /> waiting to sync
+  <span className="waiting" role="img" aria-label="Waiting to sync">
+    <ClockIcon />
   </span>
 );
 
@@ -228,8 +220,8 @@ function Balances({ group, id }: { group: Group; id: string }) {
   const { people, net, money, me, name, member, canEdit } = group;
   const transfers = settle(net);
   return (
-    <>
-      <ul className="list balances">
+    <div className="stack">
+      <ul className="list balances with-avatars">
         {people.map((m) => {
           const amount = net.get(m.id) ?? 0;
           return (
@@ -240,30 +232,16 @@ function Balances({ group, id }: { group: Group; id: string }) {
                   {displayName(m)}
                   {m.id === me && <span className="muted"> (you)</span>}
                 </div>
-                {statusNote(m) && <div className="muted small">{statusNote(m)}</div>}
+                {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
               </div>
-              <div className="right">
-                {amount === 0 ? (
-                  <span className="muted small">settled up</span>
-                ) : (
-                  <>
-                    <div className="muted small">{amount > 0 ? "gets back" : "owes"}</div>
-                    <Amount value={amount} text={money(Math.abs(amount))} />
-                  </>
-                )}
-              </div>
+              <div className="right">{amount === 0 ? <span className="muted">settled</span> : <Amount value={amount} text={money(amount, true)} />}</div>
             </li>
           );
         })}
       </ul>
-      <h3 className="day">Settle up</h3>
-      {transfers.length === 0 ? (
-        <p className="muted pad-x">Everyone is settled up. Nothing to pay.</p>
-      ) : (
-        <>
-          <p className="muted small pad-x">
-            The fewest payments that bring everyone to zero: {transfers.length} {transfers.length === 1 ? "payment" : "payments"}.
-          </p>
+      {transfers.length > 0 && (
+        <section>
+          <h3 className="heading">Settle up</h3>
           <ul className="list transfers">
             {transfers.map((t) => (
               <li key={`${t.from}-${t.to}`} className="row-static">
@@ -271,34 +249,34 @@ function Balances({ group, id }: { group: Group; id: string }) {
                   <div className="row-title">
                     {name(t.from)} {t.from === me ? "pay" : "pays"} {name(t.to, { you: "you" })}
                   </div>
-                  <div className="amount">{money(t.amount)}</div>
-                  {statusNote(member(t.from)) && <div className="muted small">{displayName(member(t.from))}: {statusNote(member(t.from))}</div>}
+                  <div className="row-sub">
+                    {money(t.amount)}
+                    {statusNote(member(t.from)) && ` · ${displayName(member(t.from))} ${statusNote(member(t.from))}`}
+                  </div>
                 </div>
                 {canEdit && (
-                  <button className="secondary small-button" onClick={() => go(`/g/${id}/pay?from=${t.from}&to=${t.to}&amount=${t.amount}`)}>
+                  <button className="capsule" onClick={() => go(`/g/${id}/pay?from=${t.from}&to=${t.to}&amount=${t.amount}`)}>
                     Mark as paid
                   </button>
                 )}
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
       {canEdit && people.length > 1 && (
-        <p className="center">
-          <button className="link" onClick={() => go(`/g/${id}/pay`)}>
-            Record another payment
-          </button>
-        </p>
+        <button className="text-button" onClick={() => go(`/g/${id}/pay`)}>
+          Record a payment
+        </button>
       )}
-    </>
+    </div>
   );
 }
 
 function ActivityList({ group }: { group: Group }) {
   const { state, members, name, money, me } = group;
   const feed = activityFeed(state, members);
-  if (!feed.length) return <p className="muted pad-x">Nothing has happened yet.</p>;
+  if (!feed.length) return <p className="footnote center">Nothing has happened yet.</p>;
   const line = (a: FeedEntry) => {
     const by = name(a.by);
     switch (a.type) {
@@ -331,8 +309,8 @@ function ActivityList({ group }: { group: Group }) {
       {feed.map((a) => (
         <li key={a.id} className="row-static">
           <div className="grow">
-            <div>{line(a)}</div>
-            <div className="muted small">
+            <div className="activity-line">{line(a)}</div>
+            <div className="row-sub">
               {timeAgo(a.at)} {a.pending && group.space?.shared && <Waiting />}
             </div>
           </div>

@@ -1,111 +1,120 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
 import { APP_NAME } from "../../app.config";
 import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../pwa";
-import { back } from "../router";
+import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
-
-// ---- icons (stroke, 24px box) ----
-
-const Svg = ({ children, size = 22 }: { children: ReactNode; size?: number }) => (
-  <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {children}
-  </svg>
-);
-export const BackIcon = () => <Svg><path d="M15 5l-7 7 7 7" /></Svg>;
-export const PlusIcon = () => <Svg><path d="M12 5v14M5 12h14" /></Svg>;
-export const PeopleIcon = () => <Svg><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500" /><path d="M16 4.800a3.500 3.500 0 010 6.400M18.500 14.900c1.700.8 2.700 2.500 3 5.100" /></Svg>;
-export const GearIcon = () => <Svg><circle cx="12" cy="12" r="3" /><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100" /></Svg>;
-export const ShareIcon = ({ size }: { size?: number }) => <Svg size={size}><path d="M12 15V3.500M8 7l4-4 4 4" /><path d="M6 11H5a1 1 0 00-1 1v8a1 1 0 001 1h14a1 1 0 001-1v-8a1 1 0 00-1-1h-1" /></Svg>;
-export const ChevronIcon = () => <Svg size={18}><path d="M9 5l7 7-7 7" /></Svg>;
-export const ClockIcon = () => <Svg size={14}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>;
+import { haptic } from "./haptics";
+import { BackIcon, CloseIcon, ShareIcon } from "./icons";
+import { toast } from "./toast";
 
 // ---- layout ----
 
-/** A screen: a bar on top, a scrolling middle, and optionally a bar at the bottom that stays put. */
-export function Screen({ title, subtitle, onBack, backTo, action, footer, children, busy }: { title: ReactNode; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; footer?: ReactNode; children: ReactNode; busy?: boolean }) {
+/**
+ * A screen: a large title that scrolls away under a bar, the content, and optionally a button that
+ * floats at the bottom. The bar is clear until something scrolls under it. `inline` keeps the title in
+ * the bar, for a screen whose content has a headline of its own. `loading` holds the
+ * screen back for a moment when it's navigated to, so it arrives with its content.
+ */
+export function Screen({ title, inline, subtitle, onBack, backTo, action, dock, children, busy, loading }: { title?: ReactNode; inline?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
   const goBack = onBack ?? (backTo !== undefined ? () => back(backTo) : undefined);
+  const scroll = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [from] = useState(restoredScroll);
+  useLayoutEffect(() => {
+    if (!loading && from && scroll.current) scroll.current.scrollTop = from;
+  }, [loading, from]);
   return (
-    <div className="screen" data-busy={busy ? "" : undefined}>
-      <header className="bar">
-        {goBack ? (
-          <button className="round" aria-label="Back" onClick={goBack}>
+    <div className="screen" data-busy={busy ? "" : undefined} data-loading={loading ? "" : undefined}>
+      <header className="nav" data-scrolled={scrolled ? "" : undefined} data-inline={inline ? "" : undefined}>
+        {goBack && (
+          <button className="icon-button nav-back" aria-label="Back" onClick={goBack}>
             <BackIcon />
           </button>
-        ) : (
-          <span className="round-space" />
         )}
-        <div className="bar-title">
-          <h1>{title}</h1>
-          {subtitle && <div className="bar-sub">{subtitle}</div>}
-        </div>
-        {action ?? <span className="round-space" />}
+        {inline ? <h1 className="nav-title">{title}</h1> : <div className="nav-title" aria-hidden="true">{title}</div>}
+        {action && <div className="nav-actions">{action}</div>}
       </header>
-      <main className="scroll">{children}</main>
-      {footer && <footer className="bottom">{footer}</footer>}
+      <main className="scroll" ref={scroll} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > (title && !inline ? 30 : 4))} data-dock={dock ? "" : undefined}>
+        {title && !inline && (
+          <div className="title-block">
+            <h1 className="large-title">{title}</h1>
+            {subtitle}
+          </div>
+        )}
+        {children}
+      </main>
+      {dock && <footer className="dock">{dock}</footer>}
     </div>
   );
 }
 
-/** A panel that slides up over the screen. Tapping outside or Escape closes it. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** False for the first moments after a list appears, so only what's added later animates in. */
+export function useSettled() {
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const timer = setTimeout(() => setSettled(true), 400);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled ? "" : undefined;
+}
+
+/** A segmented control: the highlight slides to the choice instead of jumping. */
+export function Segments<T extends string>({ value, options, onChange, kind, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; kind: "tab" | "radio"; label?: string }) {
+  const index = Math.max(0, options.findIndex(([v]) => v === value));
   return (
-    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()} data-busy="">
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={title}>
-        <header className="sheet-head">
-          <h2>{title}</h2>
-          <button className="link" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        <div className="sheet-body">{children}</div>
-      </section>
+    <div className="segments" role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label}>
+      <span className="segment-thumb" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
+      {options.map(([v, text]) => (
+        <button type="button" key={v} role={kind} {...(kind === "tab" ? { "aria-selected": v === value } : { "aria-checked": v === value })} className="segment" onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+/** One line of a form inside a grouped list: the label on the left, the control on the right. */
+export function FormRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      {children}
-      {hint && <span className="field-hint">{hint}</span>}
-    </label>
+    <li>
+      <label className="row-static form-row">
+        <span className="form-label">{label}</span>
+        {children}
+      </label>
+    </li>
+  );
+}
+
+/** A red question with its answer, for things that can't be undone. */
+export function Confirm({ question, yes, onYes, error }: { question: ReactNode; yes: string; onYes: () => void; error?: string }) {
+  return (
+    <div className="stack">
+      <p className="sheet-text">{question}</p>
+      <button className="button danger" onClick={onYes}>
+        {yes}
+      </button>
+      {error && <p className="error-text">{error}</p>}
+    </div>
   );
 }
 
 // ---- sync status ----
 
 /**
- * Where this device stands with the server, in words: offline first means saying so. A group that was
- * never shared has nothing to sync, whatever its op count says.
+ * Where this device stands with the server. Said only when it matters: changes that are waiting to be
+ * sent, or a group that can only be looked at. Online and in sync is the normal case and says nothing.
+ * (The element is always there, for the tests: `data-status` and `data-pending`.)
  */
-export function StatusChip({ group }: { group: Pick<Group, "status" | "pending" | "space" | "watching"> }) {
+export function Status({ group }: { group: Pick<Group, "status" | "pending" | "space" | "watching"> }) {
   const { status, pending, space, watching } = group;
-  const waiting = pending > 0 && space?.shared ? `${pending} ${pending === 1 ? "change" : "changes"} waiting` : undefined;
-  const [tone, text] =
-    status === "local"
-      ? ["quiet", "On this device only"]
-      : status === "denied"
-        ? ["bad", "No access"]
-        : status === "offline"
-          ? ["warn", waiting ? `Offline · ${waiting}` : "Offline"]
-          : status === "connecting"
-            ? ["warn", waiting ? `Connecting… · ${waiting}` : "Connecting…"]
-            : status === "live"
-              ? ["good", waiting ? `Syncing ${pending}…` : watching ? "Live · view only" : "Live"]
-              : ["quiet", "Loading…"];
+  const waiting = space?.shared ? pending : 0;
+  const text = status === "denied" ? "No access" : waiting > 0 && status !== "live" ? `${waiting} ${waiting === 1 ? "change" : "changes"} waiting to sync` : watching ? "View only" : undefined;
   return (
-    <span className={`status status-${tone}`} data-status={status} data-pending={space?.shared ? pending : 0}>
-      <i />
+    <p className="status" data-status={status} data-pending={waiting} hidden={!text}>
       {text}
-    </span>
+    </p>
   );
 }
 
@@ -113,19 +122,18 @@ export function StatusChip({ group }: { group: Pick<Group, "status" | "pending" 
 
 const qr = (url: string) => `data:image/svg+xml,${encodeURIComponent(renderSVG(url, { border: 2 }))}`;
 
-/** A link to hand to someone: the system share sheet where there is one, copy everywhere, and a QR code for the phone across the table. */
+/** A link to hand to someone: a QR code for the phone across the table, the system share sheet where there is one, and copy. */
 export function LinkCard({ url, title, text, note }: { url: string; title: string; text: string; note?: ReactNode }) {
-  const [copied, setCopied] = useState(false);
   const canShare = typeof navigator.share === "function";
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
+      haptic();
+      toast("Link copied");
     } catch {
       // No clipboard permission (an in-app browser): leave the link selected for a manual copy.
       (document.querySelector(".link-url") as HTMLInputElement | null)?.select();
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   }
   return (
     <div className="link-card">
@@ -133,103 +141,106 @@ export function LinkCard({ url, title, text, note }: { url: string; title: strin
       <input className="link-url" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link" />
       <div className="row">
         {canShare && (
-          <button className="primary grow" onClick={() => void navigator.share({ title, text, url }).catch(() => {})}>
-            <ShareIcon size={18} /> Share
+          <button className="button primary grow" onClick={() => void navigator.share({ title, text, url }).catch(() => {})}>
+            <ShareIcon size={20} /> Share
           </button>
         )}
-        <button className={canShare ? "secondary grow" : "primary grow"} onClick={() => void copy()}>
-          {copied ? "Copied" : "Copy link"}
+        <button className={canShare ? "button grow" : "button primary grow"} onClick={() => void copy()}>
+          Copy link
         </button>
       </div>
-      {note && <p className="muted small">{note}</p>}
+      {note && <p className="footnote center">{note}</p>}
     </div>
   );
 }
 
 /**
  * How people get their groups onto a second phone, the installed app (which on iOS has its own storage,
- * apart from Safari's), or the CLI: a link that works once, for an hour.
+ * apart from Safari's), or the CLI: a link that works once, for an hour. The inside of a sheet.
  */
 export function DeviceLink({ spaceId }: { spaceId?: string }) {
   const [made, setMade] = useState<Awaited<ReturnType<typeof createTransferLink>>>();
   const [error, setError] = useState<string>();
   const [working, setWorking] = useState(false);
+  if (made)
+    return (
+      <LinkCard
+        url={made.url}
+        title={`${APP_NAME}: my groups`}
+        text={`My ${APP_NAME} groups, for my other device`}
+        note={
+          <>
+            Works once, for an hour. In a terminal: <code>pnpm cli link '…'</code>
+            {made.skipped.length > 0 && `. ${made.skipped.length} left out: never shared, so only on this device.`}
+          </>
+        }
+      />
+    );
   return (
-    <section className="card">
-      <h2>Use on another device or CLI</h2>
-      <p className="muted">
-        No account means a second device starts empty. Make a link here and open it there: {spaceId ? "this group shows" : "your shared groups show"} up, and you're the same person on both. It works once, for an hour.
-      </p>
-      {!made && (
-        <button
-          className="secondary"
-          disabled={working}
-          onClick={() => {
-            setWorking(true);
-            setError(undefined);
-            createTransferLink({ spaceId }).then(setMade, (e: Error) => setError(navigator.onLine ? e.message : "That needs a connection.")).finally(() => setWorking(false));
-          }}
-        >
-          {working ? "Making the link…" : "Make a link"}
-        </button>
-      )}
-      {made && (
-        <LinkCard
-          url={made.url}
-          title={`${APP_NAME}: my groups`}
-          text={`My ${APP_NAME} groups, for my other device`}
-          note={
-            <>
-              Scan it with the other phone, open it in the installed app, or paste it into the CLI: <code>pnpm cli link '…'</code>. For {made.count} shared {made.count === 1 ? "group" : "groups"}.
-              {made.skipped.length > 0 && ` ${made.skipped.length} not included: groups that were never shared live only on this device.`}
-            </>
-          }
-        />
-      )}
-      {error && <p className="warn-text">{error}</p>}
-    </section>
+    <div className="stack">
+      <p className="sheet-text">Open a link on your other device and {spaceId ? "this group comes" : "your shared groups come"} along. You're the same person on both.</p>
+      <button
+        className="button primary"
+        disabled={working}
+        onClick={() => {
+          setWorking(true);
+          setError(undefined);
+          createTransferLink({ spaceId }).then(setMade, (e: Error) => setError(navigator.onLine ? e.message : "That needs a connection.")).finally(() => setWorking(false));
+        }}
+      >
+        {working ? "Making the link…" : "Make a link"}
+      </button>
+      {error && <p className="error-text">{error}</p>}
+    </div>
   );
 }
 
 // ---- install ----
 
-/**
- * Suggests putting the app on the Home Screen, and says why it matters here: the keys to your groups
- * live in this browser's storage, and Safari clears that after a week without a visit. Android and
- * desktop Chrome get a real install button; iOS only has Share > Add to Home Screen, so it gets the steps.
- */
-export function InstallHint({ always = false }: { always?: boolean }) {
-  const installed = usePwa((s) => s.installed);
+/** How to put the app on the Home Screen, in one line: a real button on Android and desktop Chrome, the steps on iOS. */
+export function InstallSteps() {
   const canPrompt = usePwa((s) => s.canPrompt);
-  const dismissed = usePwa((s) => s.hintDismissed);
-  if (installed) return always ? <p className="muted">Installed: you're running {APP_NAME} from the Home Screen.</p> : null;
-  if (!always && (dismissed || (!canPrompt && !isIosSafari))) return null;
   return (
-    <aside className="install">
+    <div className="stack">
       <img className="install-icon" src="/apple-touch-icon-180x180.png" alt="" />
-      <div className="install-body">
-        <p className="install-title">Add {APP_NAME} to your Home Screen</p>
+      <p className="sheet-text center">
         {canPrompt ? (
-          <p className="install-text">Opens full screen and keeps your groups safe on this device.</p>
+          "Opens full screen, and keeps your groups on this device."
         ) : isIosSafari ? (
-          <p className="install-text">
-            Tap <ShareIcon size={15} /> Share, then <b>Add to Home Screen</b>. Safari forgets a site's data after a week unused; the Home Screen app keeps your groups.
-          </p>
+          <>
+            Tap <ShareIcon size={18} /> Share, then <b>Add to Home Screen</b>. Safari forgets a site after a week unused; the Home Screen app keeps your groups.
+          </>
         ) : (
-          <p className="install-text">Use your browser's menu: "Install app" or "Add to Home Screen".</p>
+          <>In your browser's menu, choose "Install app" or "Add to Home Screen".</>
         )}
-        {isIosSafari && !canPrompt && <p className="install-text">Then bring your groups along: Settings, "Use on another device".</p>}
-      </div>
+      </p>
       {canPrompt && (
-        <button className="primary small-button" onClick={() => void promptInstall()}>
+        <button className="button primary" onClick={() => void promptInstall()}>
           Install
         </button>
       )}
-      {!always && (
-        <button className="install-close" aria-label="Dismiss" onClick={dismissInstallHint}>
-          ×
-        </button>
-      )}
+    </div>
+  );
+}
+
+/**
+ * A quiet suggestion to put the app on the Home Screen, once there's a group worth keeping: the keys
+ * live in this browser's storage, and Safari clears that after a week without a visit.
+ */
+export function InstallHint({ onOpen }: { onOpen: () => void }) {
+  const installed = usePwa((s) => s.installed);
+  const canPrompt = usePwa((s) => s.canPrompt);
+  const dismissed = usePwa((s) => s.hintDismissed);
+  if (installed || dismissed || (!canPrompt && !isIosSafari)) return null;
+  return (
+    <aside className="hint">
+      <button className="hint-main" onClick={onOpen}>
+        <img src="/apple-touch-icon-180x180.png" alt="" />
+        <span>Add {APP_NAME} to your Home Screen</span>
+      </button>
+      <button className="icon-button hint-close" aria-label="Dismiss" onClick={dismissInstallHint}>
+        <CloseIcon size={16} />
+      </button>
     </aside>
   );
 }
@@ -246,7 +257,7 @@ export function Avatar({ id, name }: { id: string; name: string }) {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
-    <span className="avatar" style={{ background: `hsl(${h} 55% 45%)` }} aria-hidden="true">
+    <span className="avatar" style={{ background: `hsl(${h} 45% 52%)` }} aria-hidden="true">
       {[...(name.trim() || "?")][0]!.toUpperCase()}
     </span>
   );

@@ -24,8 +24,8 @@ const visible = (page: Page, text: string | RegExp, timeout = 8000) => seen(page
 const gone = (page: Page, text: string | RegExp, timeout = 8000) => seen(page.getByText(text).first().waitFor({ state: "detached", timeout }));
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
-  // Let a sheet finish sliding in.
-  await page.waitForTimeout(350);
+  // Let a sheet finish sliding in, and a toast leave.
+  await page.waitForTimeout(700);
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 
@@ -40,8 +40,15 @@ async function device(name: string, colorScheme: "light" | "dark" = "light") {
   return page;
 }
 
-const status = (page: Page) => page.locator(".status").first();
-const statusIs = (page: Page, text: string | RegExp, timeout = 15_000) => seen(page.locator(".status", { hasText: text }).first().waitFor({ timeout }));
+/**
+ * Where a device stands with the server. The app only says so when it matters (changes waiting, view
+ * only), so this reads the state off the element: `data-status`, and how many changes are waiting.
+ */
+const statusIs = (page: Page, status: "local" | "live" | "offline", pending?: number, timeout = 15_000) => seen(page.locator(`.status[data-status="${status}"]${pending === undefined ? "" : `[data-pending="${pending}"]`}`).first().waitFor({ state: "attached", timeout }));
+/** What the app says about syncing, if anything. */
+const statusText = async (page: Page) => ((await page.locator(".status").first().isVisible()) ? page.locator(".status").first().innerText() : "");
+/** The clock on a row that hasn't reached the server yet. */
+const waiting = (page: Page) => page.locator(".waiting");
 const tab = (page: Page, name: "Expenses" | "Balances" | "Activity") => page.getByRole("tab", { name }).click();
 const expenseRow = (page: Page, text: string) => page.locator(".expenses li", { hasText: text });
 const myBalance = (page: Page) => page.getByTestId("my-balance").innerText();
@@ -58,11 +65,11 @@ async function balancesOf(page: Page) {
 
 /** Fill the top of the expense form. The split is left for the caller. */
 async function startExpense(page: Page, description: string, amount: string) {
-  await page.getByRole("button", { name: "Add expense" }).click();
+  await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
   await page.getByLabel("What for?").fill(description);
   await page.getByLabel(/^Amount/).fill(amount);
 }
-const save = (page: Page, label = "Add expense") => page.locator(".bottom").getByRole("button", { name: label }).click();
+const save = (page: Page, label = "Add expense") => page.locator(".sheet-foot").getByRole("button", { name: label }).click();
 /** Read the link out of the share sheet, then close it. */
 async function linkFromSheet(page: Page) {
   await page.locator(".link-url").waitFor();
@@ -70,6 +77,11 @@ async function linkFromSheet(page: Page) {
   return url;
 }
 const closeSheet = (page: Page) => page.getByRole("button", { name: "Close" }).click();
+/** Open the ways to invite, and pick one. */
+async function inviteWith(page: Page, kind: "One person" | "A group chat" | "View only") {
+  await page.getByRole("button", { name: "Invite with a link" }).click();
+  await page.getByRole("button", { name: kind }).click();
+}
 const people = (page: Page) => page.getByRole("button", { name: "People and sharing" }).click();
 const backButton = (page: Page) => page.getByRole("button", { name: "Back" }).click();
 
@@ -82,7 +94,8 @@ await alice.addInitScript(() => {
   navigator.storage.persist = () => (((window as any).persistAsked = ((window as any).persistAsked ?? 0) + 1), Promise.resolve(true));
 });
 await alice.goto(BASE);
-check("first launch needs no account: an empty list and what the app is for", await visible(alice, /Nobody needs an account/));
+check("first launch needs no account: an empty list and what the app is for", await visible(alice, /see who owes whom/));
+await shot(alice, "home-empty");
 check("nothing scrolls sideways at 390 px", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 
 // 2. A group made on this device only ----------------------------------------------------------------
@@ -92,7 +105,7 @@ await alice.getByLabel("Currency").selectOption("EUR");
 await alice.getByLabel("Your name").fill("Alice");
 check("inputs are 16 px, so iOS doesn't zoom the page on focus", await alice.evaluate(() => [...document.querySelectorAll("input, select")].every((el) => parseFloat(getComputedStyle(el).fontSize) >= 16)));
 await alice.getByRole("button", { name: "Create group" }).click();
-check("a new group opens, marked as on this device only", (await visible(alice, "No expenses yet")) && (await statusIs(alice, "On this device only")));
+check("a new group opens on this device only, and has nothing to say about syncing", (await visible(alice, "No expenses yet")) && (await statusIs(alice, "local")) && (await statusText(alice)) === "");
 await alice.getByRole("button", { name: "Add people" }).click();
 await alice.getByPlaceholder("Add someone by name…").fill("Carol");
 await alice.getByRole("button", { name: "Add", exact: true }).click();
@@ -102,21 +115,22 @@ await startExpense(alice, "Dinner", "90");
 check("the form shows each person's share as you type", (await alice.locator('.split li[data-member="Carol"] .share').innerText()) === "€45.00");
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
-check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("you lent") && (await balanceIs(alice, "€45.00")));
+check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
 check("the first write asks the browser to keep the storage, once", (await alice.evaluate(() => (window as any).persistAsked)) === 1);
-check("a local group has nothing 'waiting to sync'", (await alice.getByText(/waiting/).count()) === 0);
+check("a local group has nothing waiting to sync", (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 await alice.reload();
 check("it all survives a reload (IndexedDB)", (await seen(expenseRow(alice, "Dinner").waitFor())) && (await balanceIs(alice, "€45.00")));
 
 // 3. Share: the group goes online, an invite link appears ------------------------------------------
 await people(alice);
-await alice.getByRole("button", { name: "Invite one person" }).click();
+await shot(alice, "people");
+await inviteWith(alice, "One person");
 const bobLink = await linkFromSheet(alice);
 check("sharing makes an invite link with the token after the #", /\/join\/[0-9a-f]{32}#[\w-]{20,}$/.test(bobLink), bobLink);
 check("…with a QR code and a copy button", (await alice.locator(".qr").count()) === 1 && (await alice.getByRole("button", { name: "Copy link" }).count()) === 1);
 await shot(alice, "share-link");
 await closeSheet(alice);
-check("the group is live, and what was made offline is on the server", (await statusIs(alice, /^Live$/)) && (await gone(alice, /waiting/)));
+check("the group is live, what was made offline is on the server, and that goes without saying", (await statusIs(alice, "live", 0)) && (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 check("no cookie was set: the device holds a key instead", (await alice.context().cookies()).length === 0);
 await backButton(alice);
 
@@ -126,7 +140,7 @@ check("the join screen previews the group: who invited, its name, its currency",
 await bob.getByLabel("Your name").fill("Bob");
 await shot(bob, "join");
 await bob.getByRole("button", { name: "Join group" }).click();
-check("bob lands in the group and sees alice's expense", (await seen(expenseRow(bob, "Dinner").waitFor({ timeout: 10_000 }))) && (await expenseRow(bob, "Dinner").innerText()).includes("not involved"));
+check("bob lands in the group and sees alice's expense", (await seen(expenseRow(bob, "Dinner").waitFor({ timeout: 10_000 }))) && !/[+\-−]€/.test(await expenseRow(bob, "Dinner").innerText()));
 
 // 5. The other two kinds of split ---------------------------------------------------------------------
 await startExpense(bob, "Taxi", "25");
@@ -167,24 +181,26 @@ await backButton(alice);
 // 7. Everyone agrees on the balances -----------------------------------------------------------------
 const [ba, bb, bc] = [await balancesOf(alice), await balancesOf(bob), await balancesOf(carol)];
 check("the balances are the same on all three phones", ba === bb && bb === bc, [ba, bb, bc]);
-check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: gets back€41.67 | Bob: gets back€3.33 | Carol: owes€45.00", ba);
+check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: +€41.67 | Bob: +€3.33 | Carol: -€45.00", ba);
+
+await shot(alice, "group");
 
 // 8. Offline: an edit that syncs later ---------------------------------------------------------------
 await bob.context().setOffline(true);
-check("offline is shown as soon as the phone knows", await statusIs(bob, /^Offline/));
+check("the phone knows at once that it's offline, and with nothing waiting says nothing", (await statusIs(bob, "offline")) && (await statusText(bob)) === "");
 await startExpense(bob, "Coffee", "6");
 await save(bob);
-check("offline, bob still adds an expense, marked as waiting", (await seen(expenseRow(bob, "Coffee").waitFor())) && (await expenseRow(bob, "Coffee").innerText()).includes("waiting to sync"));
-check("the status counts what's waiting", await statusIs(bob, "Offline · 1 change waiting"));
+check("offline, bob still adds an expense, marked as waiting", (await seen(expenseRow(bob, "Coffee").waitFor())) && (await expenseRow(bob, "Coffee").locator(".waiting").count()) === 1);
+check("now it says what's waiting", (await statusIs(bob, "offline", 1)) && (await statusText(bob)) === "1 change waiting to sync");
 check("alice doesn't have it yet", (await expenseRow(alice, "Coffee").count()) === 0);
 await shot(bob, "offline");
 await bob.context().setOffline(false);
 check("back online, it reaches alice", await seen(expenseRow(alice, "Coffee").waitFor({ timeout: 20_000 })));
-check("…and nothing is waiting on bob's phone any more", (await statusIs(bob, /^Live$/)) && (await gone(bob, /waiting to sync/)));
+check("…and nothing is waiting on bob's phone any more", (await statusIs(bob, "live", 0)) && (await seen(waiting(bob).first().waitFor({ state: "detached", timeout: 8000 }))) && (await statusText(bob)) === "");
 
 // 9. A change the server refuses is shown, not dropped -----------------------------------------------
 await bob.context().setOffline(true);
-await statusIs(bob, /^Offline/);
+await statusIs(bob, "offline");
 await expenseRow(bob, "Taxi").click();
 await bob.getByLabel("What for?").fill("Taxi home");
 await save(bob, "Save changes");
@@ -193,7 +209,7 @@ await alice.getByRole("button", { name: "Delete expense" }).click();
 await alice.getByRole("button", { name: "Yes, delete it" }).click();
 check("alice deletes the taxi while bob, offline, edits it", (await gone(alice, "Taxi")) && (await seen(expenseRow(bob, "Taxi home").waitFor())));
 // The delete shows on alice's phone before the server has it: wait for the server, or bob's edit may get there first and win.
-await alice.locator('.status[data-status="live"][data-pending="0"]').waitFor();
+await statusIs(alice, "live", 0);
 await bob.context().setOffline(false);
 check("bob is told his edit didn't go through, and why", await visible(bob, /Changing "Taxi home" didn't go through/, 20_000) && (await visible(bob, /deleted in the meantime/)));
 check("…and the taxi is gone for him too", await seen(expenseRow(bob, "Taxi").waitFor({ state: "detached", timeout: 8000 })));
@@ -205,17 +221,17 @@ check("…until it's dismissed", await gone(bob, /didn't go through/));
 // 10. Settle up ----------------------------------------------------------------------------------------
 // Dinner 90 (alice, for alice and carol), wine 10 (alice; alice 1 share, bob 2), coffee 6 (bob, three ways).
 const after = await balancesOf(alice);
-check("balances after the offline round: alice +49.67, bob −2.67, carol −47.00", after === "Alice: gets back€49.67 | Bob: owes€2.67 | Carol: owes€47.00" && after === (await balancesOf(carol)), after);
+check("balances after the offline round: alice +49.67, bob −2.67, carol −47.00", after === "Alice: +€49.67 | Bob: -€2.67 | Carol: -€47.00" && after === (await balancesOf(carol)), after);
 await tab(alice, "Balances");
-check("who owes whom, in the fewest payments", (await visible(alice, /2 payments/)) && (await seen(alice.locator(".transfers li", { hasText: /Carol pays you.*€47\.00/ }).waitFor())) && (await seen(alice.locator(".transfers li", { hasText: /Bob pays you.*€2\.67/ }).waitFor())));
+check("who owes whom, in the fewest payments", (await seen(alice.locator(".transfers li").nth(1).waitFor())) && (await alice.locator(".transfers li").count()) === 2 && (await seen(alice.locator(".transfers li", { hasText: /Carol pays you.*€47\.00/ }).waitFor())) && (await seen(alice.locator(".transfers li", { hasText: /Bob pays you.*€2\.67/ }).waitFor())));
 await shot(alice, "group-balances");
 await tab(bob, "Balances");
 await bob.locator(".transfers li", { hasText: "You pay Alice" }).getByRole("button", { name: "Mark as paid" }).click();
 check("'mark as paid' fills in the payment", (await bob.getByLabel(/^Amount/).inputValue()) === "2.67" && (await bob.getByLabel("To whom").locator("option:checked").innerText()).startsWith("Alice"));
 await shot(bob, "settle-up");
-await bob.getByRole("button", { name: "Record payment" }).click();
-check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "settled up")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled up" }).waitFor({ timeout: 10_000 }))));
-check("one payment is left to make", await visible(alice, /1 payment\./));
+await save(bob, "Record payment");
+check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "All settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
+check("one payment is left to make", (await alice.locator(".transfers li").count()) === 1);
 await tab(alice, "Activity");
 check("the activity list says who did what", (await visible(alice, /Bob paid you/)) && (await visible(alice, /You deleted/)) && (await visible(alice, /Bob joined/)) && (await visible(alice, /You added Carol/)));
 await shot(alice, "activity");
@@ -230,37 +246,39 @@ check("alice corrects dinner to 100; carol's phone follows", (await balanceIs(ca
 
 // 12. A view-only link ------------------------------------------------------------------------------------
 await people(alice);
-await alice.getByRole("button", { name: "View-only link" }).click();
+await inviteWith(alice, "View only");
 const viewLink = await linkFromSheet(alice);
 await closeSheet(alice);
 const dave = await device("dave", "dark");
 await dave.goto(viewLink);
 check("a view-only link says so before opening", await visible(dave, /view only/));
 await dave.getByRole("button", { name: "Open (view only)" }).click();
-check("the watcher sees expenses and names, live", (await seen(expenseRow(dave, "Dinner").waitFor({ timeout: 10_000 }))) && (await expenseRow(dave, "Dinner").innerText()).includes("Alice paid") && (await statusIs(dave, "Live · view only")));
+check("the watcher sees expenses and names, live", (await seen(expenseRow(dave, "Dinner").waitFor({ timeout: 10_000 }))) && (await expenseRow(dave, "Dinner").innerText()).includes("Alice paid") && (await statusIs(dave, "live")) && (await statusText(dave)) === "View only");
 check("…and has no way to add anything", (await dave.getByRole("button", { name: "Add expense" }).count()) === 0);
 await shot(dave, "view-only-dark");
 
 // 13. Another device: the same person, a key of its own -------------------------------------------------
+await alice.getByRole("button", { name: "Use on another device" }).click();
 await alice.getByRole("button", { name: "Make a link" }).click();
 const transfer = await linkFromSheet(alice);
-check("'Use on another device or CLI' makes a transfer link", /\/transfer#[0-9a-f]{32}\.[\w-]+$/.test(transfer), transfer);
+await closeSheet(alice);
+check("'Use on another device' makes a transfer link", /\/transfer#[0-9a-f]{32}\.[\w-]+$/.test(transfer), transfer);
 const phone2 = await device("alice-2");
 await phone2.goto(transfer);
 await phone2.getByRole("button", { name: "Add it" }).click();
 await phone2.getByRole("button", { name: "Show my groups" }).click();
-check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: /you're owed/ }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
+check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: "You're owed" }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
 await phone2.getByText("Lisbon trip").click();
 check("…and is alice there", (await balanceIs(phone2, "€52.00")) && (await people(phone2), await visible(phone2, /Alice/)) && (await phone2.locator(".members li", { hasText: "(you)" }).innerText()).includes("Alice"));
 
 // 14. Export ----------------------------------------------------------------------------------------------
-const [download] = await Promise.all([alice.waitForEvent("download"), alice.getByRole("button", { name: "Download CSV" }).click()]);
+const [download] = await Promise.all([alice.waitForEvent("download"), alice.getByRole("button", { name: "Export as CSV" }).click()]);
 const csv = await readFile((await download.path())!, "utf8");
 check("the CSV export has every expense, the payment and the balances", download.suggestedFilename() === "Lisbon-trip.csv" && csv.startsWith("Date,Type,Description,Paid by,Amount,Currency,Alice,Carol,Bob") && /Expense,Dinner,Alice,100\.00,EUR,50\.00,50\.00,/.test(csv) && /Payment,Bob paid Alice/.test(csv) && /,Balance,/.test(csv), csv);
 
 // 15. Renaming and the currency: at once, everywhere -----------------------------------------------------
 await alice.locator('input[name="title"]').fill("Lisbon 2026");
-await alice.getByRole("button", { name: "Rename" }).click();
+await alice.locator('input[name="title"]').press("Enter");
 check("renaming the group reaches the others", (await backButton(alice), await visible(alice, "Lisbon 2026")) && (await visible(carol, "Lisbon 2026")));
 
 // 16. Leaving: still in the balances ----------------------------------------------------------------------
@@ -268,7 +286,7 @@ await people(carol);
 await carol.getByRole("button", { name: "Leave group" }).click();
 check("leaving says what you still owe", await visible(carol, /you still owe €52\.00/));
 await carol.getByRole("button", { name: "Yes, leave" }).click();
-check("carol is back at an empty list", await visible(carol, /Nobody needs an account/));
+check("carol is back at an empty list", await visible(carol, /see who owes whom/));
 check("alice still sees what carol owes", (await tab(alice, "Balances"), await seen(alice.locator('.balances li[data-member="Carol"]', { hasText: /left/ }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
 
 // 17. The list of groups, and the app's own screen ---------------------------------------------------------
@@ -281,13 +299,16 @@ await startExpense(alice, "Internet", "49.90");
 await save(alice);
 await seen(expenseRow(alice, "Internet").waitFor());
 await backButton(alice);
-check("the list shows each group with your balance in it", (await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasText: "you're owed" }).filter({ hasText: "€52.00" }).waitFor())) && (await seen(alice.locator(".groups li", { hasText: "Flat" }).filter({ hasText: "On this device only · CHF" }).waitFor())));
+check("the list shows each group with your balance in it", (await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasText: "You're owed" }).filter({ hasText: "€52.00" }).waitFor())) && (await seen(alice.locator(".groups li", { hasText: "Flat" }).filter({ hasText: "All settled" }).waitFor())));
 check("still nothing scrolls sideways", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 await shot(alice, "group-list");
 await alice.getByRole("button", { name: "Settings" }).click();
-check("settings show which build this is", /build \w+/.test(await alice.getByTestId("build").innerText()), await alice.getByTestId("build").innerText());
-check("…and offer the move to another device", await visible(alice, "Use on another device or CLI"));
+check("settings offer the move to another device", await visible(alice, "Use on another device"));
 await shot(alice, "settings");
+check("…and keep which build this is out of sight", (await alice.getByTestId("build").count()) === 0);
+// A long press on the app's name at the foot of the screen.
+await alice.getByRole("button", { name: /^About/ }).dispatchEvent("pointerdown");
+check("…until the app's name is held down", (await seen(alice.getByTestId("build").waitFor({ timeout: 3000 }))) && /build \w+/.test(await alice.getByTestId("build").innerText()));
 await backButton(alice);
 
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
@@ -303,7 +324,7 @@ if (sw) {
   await pwa.goto(BASE);
   const controlled = await seen(pwa.waitForFunction(async () => (await navigator.serviceWorker.ready) && navigator.serviceWorker.controller !== null, undefined, { timeout: 20_000 }));
   check("a service worker takes control", controlled);
-  check("…and says the app is ready to use offline", await visible(pwa, /Ready to use offline/, 10_000));
+  check("…caches the app's files, and doesn't make an announcement of it", (await seen(pwa.waitForFunction(async () => (await caches.keys()).length > 0, undefined, { timeout: 10_000 }))) && (await pwa.getByText(/offline/i).count()) === 0);
   await pwa.getByRole("button", { name: "New group" }).click();
   await pwa.getByLabel("What's it for?").fill("Offline group");
   await pwa.getByLabel("Your name").fill("Pat");

@@ -1,84 +1,119 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { store } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
-import { applyUpdate, checkForUpdate, usePwa } from "../pwa";
-import { DeviceLink, InstallHint, Screen } from "./bits";
+import { applyUpdate, checkForUpdate, promptInstall, usePwa } from "../pwa";
+import { DeviceLink, FormRow, InstallSteps, Screen } from "./bits";
+import { PasteLink } from "./Home";
+import { ChevronIcon } from "./icons";
+import { Sheet, Sheets } from "./sheet";
 
-const mb = (bytes?: number) => (bytes === undefined ? "?" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
-
-/** The app itself: installing it, moving to another device, updates, and what this device stores. */
+/** The app itself: your name, moving to another device (once there's a shared group to move), installing it, updates. */
 export function Settings() {
   const { spaces } = useSpaces();
   const update = usePwa((s) => s.update);
-  const [storage, setStorage] = useState<{ persisted?: boolean; usage?: number; quota?: number }>({});
+  const installed = usePwa((s) => s.installed);
+  const canPrompt = usePwa((s) => s.canPrompt);
+  const [persisted, setPersisted] = useState<boolean>();
   const [name, setName] = useState(() => store.lastName());
-  const refreshStorage = async () => setStorage({ persisted: await navigator.storage?.persisted?.(), ...(await navigator.storage?.estimate?.()) });
+  const [sheet, setSheet] = useState<"device" | "paste" | "install">();
+  const [about, setAbout] = useState(false);
+  const press = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const refreshStorage = async () => setPersisted(await navigator.storage?.persisted?.());
   useEffect(() => void refreshStorage(), []);
+  const close = () => setSheet(undefined);
+  const canMove = spaces?.some((s) => s.shared && s.key && !s.denied);
   return (
     <Screen title="Settings" backTo="/">
-      <section className="card">
-        <h2>Install</h2>
-        <InstallHint always />
+      <section>
+        <ul className="list">
+          <FormRow label="Your name">
+            <input value={name} onChange={(e) => (setName(e.target.value), store.setLastName(e.target.value.trim()))} placeholder="Anna" maxLength={40} autoComplete="given-name" enterKeyHint="done" />
+          </FormRow>
+        </ul>
+        <p className="footnote">Suggested when you start or join a group.</p>
       </section>
 
-      {spaces?.some((s) => s.shared && s.key && !s.denied) ? (
-        <DeviceLink />
-      ) : (
-        <section className="card">
-          <h2>Use on another device or CLI</h2>
-          <p className="muted">Once you've shared a group, you can make a link here that brings your groups to another phone, the installed app, or the command line.</p>
-        </section>
-      )}
-
-      <section className="card">
-        <h2>Your name</h2>
-        <p className="muted">Suggested when you make or join a group. Each group keeps its own; change it there under People.</p>
-        <input value={name} onChange={(e) => (setName(e.target.value), store.setLastName(e.target.value.trim()))} placeholder="e.g. Anna" maxLength={40} aria-label="Your name" />
+      <section>
+        <ul className="list">
+          {canMove && (
+            <li>
+              <button className="row-link" onClick={() => setSheet("device")}>
+                <span className="grow">Use on another device</span>
+                <ChevronIcon />
+              </button>
+            </li>
+          )}
+          <li>
+            <button className="row-link" onClick={() => setSheet("paste")}>
+              <span className="grow">Open an invite link</span>
+              <ChevronIcon />
+            </button>
+          </li>
+          {!installed && (
+            <li>
+              <button className="row-link" onClick={() => (canPrompt ? void promptInstall() : setSheet("install"))}>
+                <span className="grow">Add to Home Screen</span>
+                <ChevronIcon />
+              </button>
+            </li>
+          )}
+        </ul>
       </section>
 
-      <section className="card">
-        <h2>Updates</h2>
-        <p className="muted">
-          {update === "ready"
-            ? "A new version is downloaded. It's used the next time the app starts fresh, or now:"
-            : update === "checking"
-              ? "Looking for a new version…"
-              : update === "current"
-                ? "You're on the latest version."
-                : update === "failed"
-                  ? "Couldn't check. Are you online?"
-                  : `${APP_NAME} updates itself when you open it, never while you're in the middle of something.`}
-        </p>
-        {update === "ready" ? (
-          <button className="primary" onClick={applyUpdate}>
-            Restart with the new version
-          </button>
-        ) : (
-          <button className="secondary" disabled={update === "checking"} onClick={() => void checkForUpdate()}>
-            Check for updates
-          </button>
+      <section>
+        <ul className="list">
+          <li>
+            <button className="row-link" disabled={update === "checking"} onClick={() => (update === "ready" ? applyUpdate() : void checkForUpdate())}>
+              <span className="grow">{update === "ready" ? "Restart to update" : "Check for updates"}</span>
+              <span className="row-value" role="status">
+                {update === "checking" ? "Checking…" : update === "current" ? "Up to date" : update === "failed" ? "Couldn't check" : update === "ready" ? "Ready" : ""}
+              </span>
+            </button>
+          </li>
+          {persisted === false && typeof navigator.storage?.persist === "function" && (
+            <li>
+              <button className="row-link" onClick={() => void navigator.storage.persist().then(refreshStorage)}>
+                <span className="grow">Keep my groups on this device</span>
+              </button>
+            </li>
+          )}
+        </ul>
+        <p className="footnote">Your groups live on this device, not in an account.</p>
+      </section>
+
+      {/* Which build this is sits behind a long press: nobody needs it until something is wrong. (From otomo.) */}
+      <button
+        className="about"
+        aria-label={`About ${APP_NAME}`}
+        onPointerDown={() => (press.current = setTimeout(() => setAbout(true), 600))}
+        onPointerUp={() => clearTimeout(press.current)}
+        onPointerLeave={() => clearTimeout(press.current)}
+        onPointerCancel={() => clearTimeout(press.current)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <img src="/favicon.svg" alt="" width={28} height={28} />
+        <span>{APP_NAME}</span>
+        {about && (
+          <span className="build" data-testid="build">
+            build {__COMMIT__} · {__BUILT_AT__.slice(0, 16).replace("T", " ")} UTC
+          </span>
         )}
-      </section>
+      </button>
 
-      <section className="card">
-        <h2>On this device</h2>
-        <p className="muted">
-          Your groups and the keys to them are stored in this browser, not in an account. {storage.persisted ? "The browser has promised to keep them." : "The browser may clear them if it runs low on space or, in Safari, after a week unused; installing the app prevents that."}
-        </p>
-        <p className="muted small">
-          {spaces?.length ?? 0} {spaces?.length === 1 ? "group" : "groups"} · {mb(storage.usage)} used{storage.quota ? ` of ${mb(storage.quota)}` : ""} · {storage.persisted ? "protected" : "not protected"}
-        </p>
-        {!storage.persisted && typeof navigator.storage?.persist === "function" && (
-          <button className="secondary" onClick={() => void navigator.storage.persist().then(refreshStorage)}>
-            Ask the browser to keep it
-          </button>
+      <Sheets>
+        {sheet === "device" && (
+          <Sheet key="device" title="Another device" onClose={close}>
+            <DeviceLink />
+          </Sheet>
         )}
-      </section>
-
-      <p className="muted small center build" data-testid="build">
-        {APP_NAME} · build {__COMMIT__} · {__BUILT_AT__.slice(0, 16).replace("T", " ")} UTC
-      </p>
+        {sheet === "paste" && <PasteLink key="paste" onClose={close} />}
+        {sheet === "install" && (
+          <Sheet key="install" title="Add to Home Screen" onClose={close}>
+            <InstallSteps />
+          </Sheet>
+        )}
+      </Sheets>
     </Screen>
   );
 }

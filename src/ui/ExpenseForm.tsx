@@ -1,28 +1,63 @@
-import { useMemo, useState } from "react";
+import { useIsPresent } from "motion/react";
+import { useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
 import { back } from "../router";
-import { Field, Screen } from "./bits";
+import { FormRow, Segments } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
+import { haptic } from "./haptics";
+import { MinusIcon, PlusIcon } from "./icons";
+import { Sheet } from "./sheet";
 
 type Mode = "equal" | "exact" | "shares";
+const MODES = [
+  ["equal", "Equally"],
+  ["exact", "Amounts"],
+  ["shares", "Shares"],
+] as const;
 
-export function ExpenseScreen({ id, expenseId }: { id: string; expenseId?: string }) {
+/** The currency's sign, to stand in front of the amount being typed. */
+export const currencySign = (currency: string) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
+  } catch {
+    return currency;
+  }
+};
+
+/** The big number at the top of a form. It grows with what's typed, so the currency sign stays next to it. */
+export function AmountField({ value, onChange, currency, autoFocus }: { value: string; onChange: (text: string) => void; currency: string; autoFocus?: boolean }) {
+  const placeholder = plainAmount(0, currency);
+  return (
+    <label className="amount-field">
+      <span className="amount-sign">{currencySign(currency)}</span>
+      <span className="amount-box">
+        <span aria-hidden="true">{value || placeholder}</span>
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} inputMode={currencyDigits(currency) > 0 ? "decimal" : "numeric"} autoComplete="off" name="amount" aria-label={`Amount (${currency})`} data-autofocus={autoFocus ? "" : undefined} enterKeyHint="next" />
+      </span>
+    </label>
+  );
+}
+
+/** Adding an expense, or looking at one: a sheet over the group. */
+export function ExpenseSheet({ id, expenseId }: { id: string; expenseId?: string }) {
   const group = useGroup(id);
-  const home = `/g/${id}`;
-  if (group.status === "loading") return <Screen title="" backTo={home}><p className="muted center pad">Loading…</p></Screen>;
-  const existing = expenseId ? group.state.expenses.find((e) => e.id === expenseId) : undefined;
+  const present = useIsPresent();
+  const found = expenseId ? group.state.expenses.find((e) => e.id === expenseId) : undefined;
+  // Deleted a moment ago: the sheet still shows it while it slides away.
+  const kept = useRef(found);
+  if (found) kept.current = found;
+  const existing = found ?? (present ? undefined : kept.current);
+  const close = () => back(`/g/${id}`);
+  if (group.status === "loading") return null;
   if (!group.space || (expenseId && !existing))
     return (
-      <Screen title="Expense" backTo={home}>
-        <section className="empty">
-          <h2>This expense is gone</h2>
-          <p className="muted">Someone deleted it, or it was never on this device.</p>
-        </section>
-      </Screen>
+      <Sheet title="Expense" onClose={close}>
+        <p className="sheet-text center">This expense is gone. Someone deleted it.</p>
+      </Sheet>
     );
-  return <ExpenseForm key={expenseId ?? "new"} group={group} id={id} existing={existing} />;
+  return <ExpenseForm group={group} id={id} existing={existing} />;
 }
 
 function ExpenseForm({ group, id, existing }: { group: Group; id: string; existing?: Expense }) {
@@ -72,6 +107,8 @@ function ExpenseForm({ group, id, existing }: { group: Group; id: string; existi
     // Stored and shown at once; sent when there's a connection.
     if (existing) await client.dispatch("expense.edit", { id: existing.id, ...body });
     else await client.dispatch("expense.add", body, { id: expenseId });
+    // The sheet leaving and the row arriving say it worked; no announcement on top.
+    haptic();
     back(home);
   }
 
@@ -82,33 +119,33 @@ function ExpenseForm({ group, id, existing }: { group: Group; id: string; existi
   }
 
   const label = (m: (typeof candidates)[number]) => `${displayName(m)}${m.id === me ? " (you)" : ""}${statusNote(m) ? ` · ${statusNote(m)}` : ""}`;
+  /** In the list of who shares it: just the name. */
+  const short = (m: (typeof candidates)[number]) => `${displayName(m)}${m.id === me ? " (you)" : ""}`;
   const step = 10 ** -currencyDigits(currency);
 
   return (
-    <Screen
-      title={existing ? (canEdit ? "Edit expense" : "Expense") : "Add expense"}
-      backTo={home}
-      busy
+    <Sheet
+      tall
+      title={existing ? (canEdit ? "Edit expense" : "Expense") : "New expense"}
+      onClose={() => back(home)}
       footer={
         canEdit ? (
           <>
-            {tried && problem && <p className="warn-text center">{problem}</p>}
-            <button className="primary big" onClick={() => void save()}>
+            {tried && problem && <p className="error-text center">{problem}</p>}
+            <button className="button primary big" onClick={() => void save()}>
               {existing ? "Save changes" : "Add expense"}
             </button>
           </>
         ) : undefined
       }
     >
-      <fieldset className="form" disabled={!canEdit}>
-        <Field label="What for?">
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Dinner, tickets, groceries…" maxLength={140} autoFocus={!existing} enterKeyHint="next" name="description" />
-        </Field>
-        <Field label={`Amount (${currency})`}>
-          <input value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder={plainAmount(0, currency)} inputMode={step < 1 ? "decimal" : "numeric"} autoComplete="off" name="amount" className="amount-input" />
-        </Field>
-        <div className="row">
-          <Field label="Paid by">
+      <fieldset className="stack" disabled={!canEdit}>
+        <AmountField value={amountText} onChange={setAmountText} currency={currency} autoFocus={!existing} />
+        <ul className="list">
+          <li>
+            <input className="row-input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" />
+          </li>
+          <FormRow label="Paid by">
             <select value={payer} onChange={(e) => setPayer(e.target.value)} name="payer">
               {candidates.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -116,90 +153,85 @@ function ExpenseForm({ group, id, existing }: { group: Group; id: string; existi
                 </option>
               ))}
             </select>
-          </Field>
-          <Field label="When">
+          </FormRow>
+          <FormRow label="When">
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} name="date" />
-          </Field>
-        </div>
-
-        <div className="field">
-          <span className="field-label">Split</span>
-          <div className="segments" role="radiogroup" aria-label="How to split">
-            {(["equal", "exact", "shares"] as const).map((m) => (
-              <button type="button" key={m} role="radio" aria-checked={mode === m} className={mode === m ? "segment on" : "segment"} onClick={() => switchMode(m)}>
-                {m === "equal" ? "Equally" : m === "exact" ? "Amounts" : "Shares"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <ul className="list split" data-mode={mode}>
-          {candidates.map((m) => {
-            const share = owed?.[m.id];
-            return (
-              <li key={m.id} className="row-static" data-member={m.name}>
-                {mode === "equal" && (
-                  <label className="check grow">
-                    <input type="checkbox" checked={!excluded.has(m.id)} onChange={(e) => setExcluded((old) => (e.target.checked ? new Set([...old].filter((x) => x !== m.id)) : new Set([...old, m.id])))} />
-                    <span>{label(m)}</span>
-                  </label>
-                )}
-                {mode !== "equal" && <span className="grow">{label(m)}</span>}
-                {mode === "exact" && <input className="mini" value={exact[m.id] ?? ""} onChange={(e) => setExact({ ...exact, [m.id]: e.target.value })} placeholder={plainAmount(0, currency)} inputMode={step < 1 ? "decimal" : "numeric"} aria-label={`Amount for ${displayName(m)}`} />}
-                {mode === "shares" && (
-                  <span className="stepper">
-                    <button type="button" aria-label={`Fewer shares for ${displayName(m)}`} disabled={weightOf(m.id) <= 0} onClick={() => setWeights({ ...weights, [m.id]: Math.max(0, weightOf(m.id) - 1) })}>
-                      −
-                    </button>
-                    <output aria-label={`Shares for ${displayName(m)}`}>{weightOf(m.id)}</output>
-                    <button type="button" aria-label={`More shares for ${displayName(m)}`} onClick={() => setWeights({ ...weights, [m.id]: Math.min(99, weightOf(m.id) + 1) })}>
-                      +
-                    </button>
-                  </span>
-                )}
-                {mode !== "exact" && <span className="share muted">{share !== undefined ? money(share) : "–"}</span>}
-              </li>
-            );
-          })}
+          </FormRow>
         </ul>
-        {mode === "exact" && amount !== undefined && (
-          <p className={left === 0 ? "muted small pad-x" : "warn-text small pad-x"} data-testid="left">
-            {left === 0 ? "Adds up to the total." : left > 0 ? `${money(left)} left to assign.` : `${money(-left)} more than the total.`}
-          </p>
-        )}
-        {mode === "equal" && candidates.length > 2 && (
-          <p className="pad-x">
-            <button type="button" className="link" onClick={() => setExcluded(excluded.size ? new Set() : new Set(candidates.map((m) => m.id)))}>
-              {excluded.size ? "Select everyone" : "Select no one"}
-            </button>
-          </p>
-        )}
+
+        <section>
+          <h3 className="heading">
+            Split
+            {mode === "equal" && candidates.length > 2 && (
+              <button type="button" className="heading-action" onClick={() => setExcluded(excluded.size ? new Set() : new Set(candidates.map((m) => m.id)))}>
+                {excluded.size ? "Everyone" : "No one"}
+              </button>
+            )}
+          </h3>
+          <div className="stack tight">
+            <Segments kind="radio" label="How to split" value={mode} options={MODES} onChange={switchMode} />
+            <ul className="list split" data-mode={mode}>
+              {candidates.map((m) => {
+                const share = owed?.[m.id];
+                return (
+                  <li key={m.id} className="row-static" data-member={m.name}>
+                    {mode === "equal" && (
+                      <label className="check grow">
+                        <input type="checkbox" checked={!excluded.has(m.id)} onChange={(e) => setExcluded((old) => (e.target.checked ? new Set([...old].filter((x) => x !== m.id)) : new Set([...old, m.id])))} />
+                        <span>{short(m)}</span>
+                      </label>
+                    )}
+                    {mode !== "equal" && <span className="grow">{short(m)}</span>}
+                    {mode === "exact" && <input className="mini" value={exact[m.id] ?? ""} onChange={(e) => setExact({ ...exact, [m.id]: e.target.value })} placeholder={plainAmount(0, currency)} inputMode={step < 1 ? "decimal" : "numeric"} aria-label={`Amount for ${displayName(m)}`} />}
+                    {mode === "shares" && (
+                      <span className="stepper">
+                        <button type="button" aria-label={`Fewer shares for ${displayName(m)}`} disabled={weightOf(m.id) <= 0} onClick={() => setWeights({ ...weights, [m.id]: Math.max(0, weightOf(m.id) - 1) })}>
+                          <MinusIcon size={18} />
+                        </button>
+                        <output aria-label={`Shares for ${displayName(m)}`}>{weightOf(m.id)}</output>
+                        <button type="button" aria-label={`More shares for ${displayName(m)}`} onClick={() => setWeights({ ...weights, [m.id]: Math.min(99, weightOf(m.id) + 1) })}>
+                          <PlusIcon size={18} />
+                        </button>
+                      </span>
+                    )}
+                    {mode !== "exact" && <span className="share">{share !== undefined ? money(share) : "–"}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+            {mode === "exact" && amount !== undefined && left !== 0 && (
+              <p className="footnote error-text" data-testid="left">
+                {left > 0 ? `${money(left)} left to assign.` : `${money(-left)} more than the total.`}
+              </p>
+            )}
+          </div>
+        </section>
       </fieldset>
 
-      {existing && (
-        <p className="muted small pad-x">
-          Added by {group.name(existing.createdBy, { you: "you" })} on {new Date(existing.createdAt).toLocaleDateString()}
-          {existing.editedAt ? `, changed by ${group.name(existing.editedBy, { you: "you" })} on ${new Date(existing.editedAt).toLocaleDateString()}` : ""}.
-        </p>
-      )}
       {existing && canEdit && (
-        <p className="center">
+        <div className="sheet-end">
           {confirmDelete ? (
-            <>
-              <button className="danger" onClick={() => void remove()}>
+            <div className="row">
+              <button className="button danger grow" onClick={() => void remove()}>
                 Yes, delete it
-              </button>{" "}
-              <button className="link" onClick={() => setConfirmDelete(false)}>
+              </button>
+              <button className="button grow" onClick={() => setConfirmDelete(false)}>
                 Keep it
               </button>
-            </>
+            </div>
           ) : (
-            <button className="link danger-text" onClick={() => setConfirmDelete(true)}>
+            <button className="text-button danger" onClick={() => setConfirmDelete(true)}>
               Delete expense
             </button>
           )}
+        </div>
+      )}
+      {existing && (
+        <p className="footnote center">
+          Added by {group.name(existing.createdBy, { you: "you" })} on {new Date(existing.createdAt).toLocaleDateString()}
+          {existing.editedAt ? `, changed by ${group.name(existing.editedBy, { you: "you" })} on ${new Date(existing.editedAt).toLocaleDateString()}` : ""}
         </p>
       )}
-    </Screen>
+    </Sheet>
   );
 }

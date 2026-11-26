@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
 import { useInvite } from "@peetzweg/spaces-kit/react";
-import { APP_NAME } from "../../app.config";
 import { currencyOf } from "../core/index.ts";
 import { go } from "../router";
-import { Field, InstallHint, Screen } from "./bits";
+import { Screen } from "./bits";
+import { haptic } from "./haptics";
+import { CoinsIcon } from "./icons";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
 export function Join({ spaceId, token }: { spaceId: string; token: string }) {
-  const { preview, loading, error, accept } = useInvite(spaceId, token);
+  const { preview, loading, accept } = useInvite(spaceId, token);
   const [name, setName] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [joining, setJoining] = useState(false);
@@ -16,19 +17,18 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
 
   if (loading)
     return (
-      <Screen title={APP_NAME} backTo="/">
-        <p className="muted center pad">Opening the invite…</p>
-      </Screen>
+      <Screen backTo="/" loading />
     );
 
   if (!preview?.space || !preview.invite || (preview.status !== "ok" && !preview.member)) {
     const why = preview ? { ok: "isn't valid", used: "was already used", revoked: "was revoked", expired: "has expired" }[preview.status] : undefined;
     return (
-      <Screen title={APP_NAME} backTo="/">
+      <Screen backTo="/">
         <section className="empty">
+          <CoinsIcon size={56} className="empty-icon" />
           <h2>{why ? `This invite link ${why}` : navigator.onLine ? "This invite link doesn't work" : "You're offline"}</h2>
-          <p className="muted">{why ? "Ask whoever sent it for a new one." : navigator.onLine ? (error ?? "Ask whoever sent it for a new one.") : "Opening an invite needs a connection. Try again when you're back online."}</p>
-          <button className="secondary" onClick={() => go("/", { replace: true })}>
+          <p>{why ? "Ask whoever sent it for a new one." : navigator.onLine ? "Ask whoever sent it for a new one." : "Opening an invite needs a connection."}</p>
+          <button className="button" onClick={() => go("/", { replace: true })}>
             Go to my groups
           </button>
         </section>
@@ -45,48 +45,49 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
     e.preventDefault();
     setJoining(true);
     setFailed(undefined);
-    accept(suggested).then(open, (err: Error) => (setFailed(navigator.onLine ? err.message : "Joining needs a connection."), setJoining(false)));
+    accept(suggested).then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : "Joining needs a connection."), setJoining(false)));
   }
 
   // Already in, and the link isn't about becoming someone else: just open the group.
   if (member && !claim && invite.kind !== "device")
     return (
-      <Screen title={APP_NAME} backTo="/">
+      <Screen backTo="/">
         <section className="empty">
           <h2>{space.title}</h2>
-          <p className="muted">You're already in this group as {member.name}.</p>
-          <button className="primary big" onClick={open}>
+          <p>You're already in this group as {member.name}.</p>
+          <button className="button primary" onClick={open}>
             Open the group
           </button>
         </section>
       </Screen>
     );
 
+  const who = invite.invitedBy ?? "Someone";
   return (
-    <Screen title={APP_NAME} backTo="/" busy>
+    <Screen backTo="/" busy>
       <section className="join">
-        <p className="muted">{view ? `${invite.invitedBy ?? "Someone"} shared a group with you` : invite.kind === "device" ? "Your group, on this device too" : `${invite.invitedBy ?? "Someone"} invited you to`}</p>
-        <h2 className="join-title">{space.title}</h2>
-        <p className="muted">
+        <p className="join-lead">{view ? `${who} shared a group with you` : invite.kind === "device" ? "Your group, on this device too" : `${who} invited you to`}</p>
+        <h1 className="large-title">{space.title}</h1>
+        <p className="join-meta">
           {space.members} {space.members === 1 ? "person" : "people"} · {currencyOf(space.info)}
           {view && " · view only"}
         </p>
         {invite.note && <blockquote>{invite.note}</blockquote>}
         <form onSubmit={submit} className="stack">
           {!view && invite.kind !== "device" && (
-            <Field label="Your name" hint={claim ? `${invite.invitedBy ?? "Someone"} already added you as ${invite.forName}: what's been split with you so far is yours once you join.` : "How the others will see you in this group."}>
-              <input value={suggested} onChange={(e) => setName(e.target.value)} placeholder="e.g. Anna" maxLength={40} autoComplete="given-name" autoFocus enterKeyHint="go" />
-            </Field>
+            <div>
+              <h3 className="heading">Your name</h3>
+              <input className="field-input" value={suggested} onChange={(e) => setName(e.target.value)} placeholder="Anna" aria-label="Your name" maxLength={40} autoComplete="given-name" autoFocus enterKeyHint="go" />
+              {claim && <p className="footnote">{who} already added you as {invite.forName}.</p>}
+            </div>
           )}
           {/* Joining needs a press, so a link preview that runs scripts can't use up the invite. */}
-          <button className="primary big" disabled={joining || (!view && invite.kind !== "device" && !suggested.trim())}>
+          <button className="button primary big" disabled={joining || (!view && invite.kind !== "device" && !suggested.trim())}>
             {joining ? "Joining…" : view ? "Open (view only)" : claim ? `Join as ${suggested.trim() || invite.forName}` : invite.kind === "device" ? "Add to this device" : "Join group"}
           </button>
-          {failed && <p className="warn-text">{failed}</p>}
+          {failed && <p className="error-text center">{failed}</p>}
         </form>
-        <p className="muted small">No account needed. This device keeps a key for the group; nothing else identifies you.</p>
       </section>
-      <InstallHint />
     </Screen>
   );
 }
@@ -97,25 +98,26 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <Screen title={APP_NAME} backTo="/" busy={!result}>
+    <Screen backTo="/" busy={!result}>
       <section className="empty">
-        <h2>Add your groups to this device</h2>
+        <CoinsIcon size={56} className="empty-icon" />
+        <h2>{result ? "You're all set" : "Add your groups to this device"}</h2>
         {result ? (
           <>
-            <p className="muted">
+            <p>
               Added {result.added} {result.added === 1 ? "group" : "groups"}.{result.failed > 0 && ` ${result.failed} didn't work: the link was already used, or is over an hour old.`}
             </p>
-            <button className="primary big" onClick={() => go("/", { replace: true })}>
+            <button className="button primary" onClick={() => go("/", { replace: true })}>
               Show my groups
             </button>
           </>
         ) : (
           <>
-            <p className="muted">
-              This link carries {passes.length} shared {passes.length === 1 ? "group" : "groups"} from your other device. You'll be the same person here. It works once.
+            <p>
+              {passes.length === 1 ? "One group" : `${passes.length} groups`} from your other device. You'll be the same person here.
             </p>
             <button
-              className="primary big"
+              className="button primary"
               disabled={busy}
               onClick={() => {
                 setBusy(true);
@@ -124,7 +126,7 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
             >
               {busy ? "Adding…" : passes.length === 1 ? "Add it" : `Add ${passes.length} groups`}
             </button>
-            {error && <p className="warn-text">{error}</p>}
+            {error && <p className="error-text">{error}</p>}
           </>
         )}
       </section>

@@ -21,8 +21,6 @@ const pwa = createStore({
   canPrompt: false,
   hintDismissed: localStorage.getItem(HINT_KEY) === "1",
   update: "idle" as UpdateStatus,
-  /** The app's files are in the cache: it opens without a network from now on. */
-  offlineReady: false,
 });
 export const usePwa = <S>(selector: (state: ReturnType<typeof pwa.get>) => S) => useStore(pwa, selector);
 
@@ -91,7 +89,6 @@ const updateServiceWorker = registerSW({
     pwa.set({ update: "ready" });
     if (settling()) void updateServiceWorker(true);
   },
-  onOfflineReady: () => pwa.set({ offlineReady: true }),
   onRegisteredSW(_url, reg) {
     if (!reg) return;
     registration = reg;
@@ -140,5 +137,3 @@ export function applyUpdate() {
   if (registration?.waiting) void updateServiceWorker(true);
   else location.reload();
 }
-
-export const dismissOfflineReady = () => pwa.set({ offlineReady: false });

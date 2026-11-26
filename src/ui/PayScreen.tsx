@@ -1,40 +1,45 @@
-import { useState } from "react";
+import { useIsPresent } from "motion/react";
+import { useRef, useState } from "react";
 import { parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
 import { back } from "../router";
-import { Field, Screen } from "./bits";
-import { displayName, statusNote, useGroup, type Group } from "./group";
+import { FormRow } from "./bits";
+import { AmountField } from "./ExpenseForm";
+import { dayLabel, displayName, statusNote, useGroup, type Group } from "./group";
+import { haptic } from "./haptics";
+import { Sheet } from "./sheet";
 
-/** Record that someone handed someone money, outside the app: a settle-up. Or take such a record back. */
-export function PayScreen({ id, from, to, amount, paymentId }: { id: string; from?: string; to?: string; amount?: number; paymentId?: string }) {
+/** Record that someone handed someone money, outside the app: a settle-up. Or take such a record back. A sheet over the group. */
+export function PaySheet({ id, from, to, amount, paymentId }: { id: string; from?: string; to?: string; amount?: number; paymentId?: string }) {
   const group = useGroup(id);
   const { money, client, name, state, canEdit } = group;
-  const home = `/g/${id}/balances`;
-  if (group.status === "loading") return <Screen title="" backTo={home}><p className="muted center pad">Loading…</p></Screen>;
+  const present = useIsPresent();
+  const found = paymentId ? state.payments.find((p) => p.id === paymentId) : undefined;
+  // Taken back a moment ago: the sheet still shows it while it slides away.
+  const kept = useRef(found);
+  if (found) kept.current = found;
+  const payment = found ?? (present ? undefined : kept.current);
+  if (group.status === "loading") return null;
 
   if (paymentId) {
-    const payment = state.payments.find((p) => p.id === paymentId);
+    const close = () => back(`/g/${id}`);
     return (
-      <Screen title="Payment" backTo={`/g/${id}`}>
+      <Sheet title="Payment" onClose={close}>
         {payment ? (
-          <section className="empty">
-            <h2>
-              {name(payment.from)} paid {name(payment.to, { you: "you" })} {money(payment.amount)}
-            </h2>
-            <p className="muted">
-              On {payment.date}, recorded by {name(payment.createdBy, { you: "you" })}.
+          <div className="stack">
+            <p className="sheet-figure">{money(payment.amount)}</p>
+            <p className="sheet-text center">
+              {name(payment.from)} paid {name(payment.to, { you: "you" })} · {dayLabel(payment.date)}
             </p>
             {canEdit && (
-              <button className="danger" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(() => back(`/g/${id}`))}>
+              <button className="button danger" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(close)}>
                 Take this payment back
               </button>
             )}
-          </section>
+          </div>
         ) : (
-          <section className="empty">
-            <h2>This payment is gone</h2>
-          </section>
+          <p className="sheet-text center">This payment is gone.</p>
         )}
-      </Screen>
+      </Sheet>
     );
   }
 
@@ -58,6 +63,7 @@ function PayForm({ group, id, from, to, amount }: { group: Group; id: string; fr
     setTried(true);
     if (problem) return;
     await client.dispatch("payment.add", body);
+    haptic();
     back(home);
   }
   const options = (
@@ -75,38 +81,37 @@ function PayForm({ group, id, from, to, amount }: { group: Group; id: string; fr
     </>
   );
   return (
-    <Screen
+    <Sheet
       title="Record a payment"
-      backTo={home}
-      busy
+      onClose={() => back(home)}
       footer={
         <>
-          {tried && problem && <p className="warn-text center">{problem}</p>}
-          <button className="primary big" onClick={() => void save()}>
+          {tried && problem && <p className="error-text center">{problem}</p>}
+          <button className="button primary big" onClick={() => void save()}>
             Record payment
           </button>
         </>
       }
     >
-      <div className="form">
-        <p className="muted pad-x">For money that changed hands outside the app: cash, a bank transfer. It settles the balance between the two.</p>
-        <Field label="Who paid">
-          <select value={payer} onChange={(e) => setPayer(e.target.value)} name="from">
-            {options}
-          </select>
-        </Field>
-        <Field label="To whom">
-          <select value={payee} onChange={(e) => setPayee(e.target.value)} name="to">
-            {options}
-          </select>
-        </Field>
-        <Field label={`Amount (${currency})`}>
-          <input value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder={plainAmount(0, currency)} inputMode="decimal" autoComplete="off" name="amount" className="amount-input" />
-        </Field>
-        <Field label="When">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} name="date" />
-        </Field>
+      <div className="stack">
+        <AmountField value={amountText} onChange={setAmountText} currency={currency} autoFocus={!amount} />
+        <ul className="list">
+          <FormRow label="From">
+            <select value={payer} onChange={(e) => setPayer(e.target.value)} name="from" aria-label="Who paid">
+              {options}
+            </select>
+          </FormRow>
+          <FormRow label="To">
+            <select value={payee} onChange={(e) => setPayee(e.target.value)} name="to" aria-label="To whom">
+              {options}
+            </select>
+          </FormRow>
+          <FormRow label="When">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} name="date" />
+          </FormRow>
+        </ul>
+        <p className="footnote center">For money that changed hands outside the app.</p>
       </div>
-    </Screen>
+    </Sheet>
   );
 }
