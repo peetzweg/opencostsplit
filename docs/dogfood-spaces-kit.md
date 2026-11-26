@@ -81,13 +81,19 @@ Worth saying, because these are the parts the next apps lean on hardest.
 
 The UI was redone to feel native: screens that push and pop (View Transitions), sheets you can drag away (`motion`), one figure per screen, grouped lists, sync status only when there's something to say. **It needed no change to the kit**, and the app's core is untouched. One thing got in the way and was worked around in the app: item 13 above.
 
+## Round 3: trays, a number pad, objects (2026-11-26)
+
+After the owner used the polish pass on a phone: adding an expense is now a tray with the app's own number pad; "by amount" is per-person entry whose sum is the total; expenses have a picture (141 of Microsoft's Fluent 3D emoji, MIT, 434 KB as WebP, precached) picked from the description; the UI is black and white with Bricolage Grotesque for headings and figures. Again **no change to the kit**. The app's core gained one optional field, `icon` on an expense. Cut rather than left half-done: splitting by shares (the core still reads and checks it; the UI no longer makes it), the "Expense added" toast, per-group colour or emoji.
+
+One finding for the starter's PWA setup (open item 1): with `registerType: "prompt"` the service worker doesn't control the page it was installed from until the next launch, so anything precached but not yet requested fails offline during the first session. `workbox.clientsClaim: true` fixes that without changing how updates wait.
+
 ## Tests
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
-| Core unit tests (`pnpm -F costsplit test`) | 30 | pass | n/a |
+| Core unit tests (`pnpm -F costsplit test`) | 31 | pass | n/a |
 | `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 84 | pass | pass |
-| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 64 against `vite dev`, 72 against a build (8 PWA checks) | pass | pass (72) |
+| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 77 against `vite dev`, 85 against a build (8 PWA checks) | pass | pass (85) |
 | `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | pass | not rerun |
 
 Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control and caching the app's files (without announcing it), a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
