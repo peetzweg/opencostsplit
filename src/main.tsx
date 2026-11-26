@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./viewport";
+import "./tier";
 import "./pwa";
 import "./styles.css";
 import { App } from "./ui/App";

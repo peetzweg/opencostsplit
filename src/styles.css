@@ -368,7 +368,7 @@ code {
 .key,
 .objects button {
   transition:
-    transform 450ms var(--spring),
+    transform 320ms var(--spring),
     background-color 300ms var(--ease-out),
     opacity 200ms var(--ease-out);
 }
@@ -408,6 +408,11 @@ code {
 .button.danger {
   background: var(--bad);
   color: #fff;
+}
+
+/* Nothing to go on with yet. Still a button: pressed, it points at what's missing. */
+.button[data-dim] {
+  opacity: 0.35;
 }
 
 .button.big {
@@ -962,9 +967,28 @@ code {
   overflow: hidden;
 }
 
-/* With the keyboard up there's no home indicator to clear. */
+/* With the keyboard up (src/viewport.ts) the layer is exactly what can be seen above it, there's no
+   home indicator to clear, and the tray pulls itself together a little to fit. */
+.keyboard-up #overlays {
+  top: var(--overlay-top, 0px);
+  height: var(--overlay-height, 100dvh);
+}
+
 .keyboard-up .tray-layer {
   padding-bottom: 8px;
+}
+
+.keyboard-up .tray-size {
+  max-height: calc(var(--overlay-height, 100dvh) - 16px);
+}
+
+.keyboard-up .tray-head {
+  padding-top: 16px;
+}
+
+.keyboard-up .tray-body {
+  gap: 12px;
+  padding-bottom: 16px;
 }
 
 /* On its way out, a tray no longer stands between the finger and the page. */
@@ -975,7 +999,18 @@ code {
 .tray-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.32);
+  /* An image, not a colour: Safari on iOS 26 tints its status bar from the background colour of what's
+     fixed at the top edge, and keeps the grey after the tray has gone. A gradient it leaves alone. */
+  background: linear-gradient(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.32));
+  transition: opacity 420ms var(--ease-sheet);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.tray-layer[data-leaving] .tray-scrim {
+  opacity: 0;
 }
 
 .tray {
@@ -987,10 +1022,24 @@ code {
   box-shadow: var(--float);
   overflow: hidden;
   will-change: transform;
+  /* Up from below the screen on the iOS sheet curve, and back the same way. A transition, so it
+     starts from wherever the tray is: let go of mid-drag, it carries on from under the finger. */
+  transition: transform 420ms var(--ease-sheet);
+
+  @starting-style {
+    transform: translateY(calc(100% + 48px));
+  }
 }
 
-/* Its height is animated (src/ui/tray.tsx). Taller than the screen, it scrolls. */
+.tray-layer[data-leaving] .tray {
+  transform: translateY(calc(100% + 48px));
+  transition-duration: 320ms;
+}
+
+/* As tall as what's in it (measured in src/ui/tray.tsx), and it grows and shrinks between steps.
+   Taller than the screen, it scrolls. */
 .tray-size {
+  transition: height 270ms cubic-bezier(0.25, 1, 0.5, 1);
   max-height: calc(100dvh - var(--keyboard, 0px) - var(--safe-top) - max(8px, var(--safe-bottom)) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1106,8 +1155,21 @@ code {
   justify-content: center;
 }
 
+/* The object pops in when the words point to a different one. */
 .entry-thing > span {
   display: block;
+  animation: pop 500ms var(--spring) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.7) rotate(-10deg);
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 1;
+  }
 }
 
 .figure {
@@ -1174,6 +1236,10 @@ code {
   gap: 8px;
 }
 
+.chips[hidden] {
+  display: none;
+}
+
 .chip {
   position: relative;
   display: inline-flex;
@@ -1220,7 +1286,7 @@ code {
 }
 
 .key:active {
-  transform: scale(0.88);
+  transform: scale(0.92);
   background: var(--fill);
   transition-duration: 0s;
 }
@@ -1612,6 +1678,58 @@ html[data-nav="fade"]::view-transition-new(root) {
 @keyframes hop {
   from {
     transform: translateY(22px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* ---------- Less motion ---------- */
+
+/* A phone that isn't keeping up (src/tier.ts) gets what the compositor can draw on its own: the
+   tray's slide and short fades. The tray snaps to its new height instead of growing. */
+html[data-motion="light"] .tray-size,
+html[data-motion="none"] .tray-size {
+  transition: none;
+}
+
+html[data-motion="light"] .key,
+html[data-motion="light"] .button,
+html[data-motion="light"] .chip,
+html[data-motion="light"] .capsule,
+html[data-motion="light"] .icon-button,
+html[data-motion="light"] .tray-icon,
+html[data-motion="light"] .objects button,
+html[data-motion="light"] .avatar {
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-out);
+}
+
+html[data-motion="light"] .entry-thing > span,
+html[data-motion="light"] .hero[data-moment] .hero-crowd > span,
+html[data-motion="light"] .hero[data-moment] .hero-settled {
+  animation: fade 200ms var(--ease-out) both;
+}
+
+/* Asked for less motion: the tray fades in place. */
+html[data-motion="none"] .tray {
+  transition: opacity 180ms var(--ease-out);
+
+  @starting-style {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+html[data-motion="none"] .tray-layer[data-leaving] .tray {
+  transform: none;
+  opacity: 0;
+}
+
+html[data-motion="none"] .entry-thing > span {
+  animation: none;
+}
+
+@keyframes fade {
+  from {
     opacity: 0;
   }
 }

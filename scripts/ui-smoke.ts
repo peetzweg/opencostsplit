@@ -132,16 +132,21 @@ check("a new group opens on this device only, and has nothing to say about synci
 await alice.getByRole("button", { name: "Add people" }).click();
 await alice.getByPlaceholder("Add someone by name…").fill("Carol");
 await alice.getByRole("button", { name: "Add", exact: true }).click();
+check("avatars carry two letters", (await alice.locator('.members li[data-member="Alice"] .avatar').innerText()) === "Al" && (await alice.locator('.members li[data-member="Carol"] .avatar').innerText()) === "Ca");
 check("before sharing, alice adds Carol by name", await seen(alice.locator(".members li", { hasText: /Carol.*not joined yet/ }).waitFor({ timeout: 5000 })));
 await backButton(alice);
 // The amount goes in on the app's own pad, and reads the way money is written.
 await alice.locator(".dock").getByRole("button", { name: "Add expense" }).click();
 await keys(alice, "1234.5");
-check("the pad types the amount: separators move in as it grows, and the button says what it will add", (await figure(alice, "amount")) === "1234.5" && (await tray(alice).locator(".typed .sr-only").innerText()) === "1,234.5" && (await tray(alice).getByRole("button", { name: "Add €1,234.50" }).count()) === 1, await tray(alice).locator(".typed .sr-only").innerText());
+check("the pad types the amount, and separators move in as it grows", (await figure(alice, "amount")) === "1234.5" && (await tray(alice).locator(".typed").getAttribute("data-shown")) === "1,234.5", await tray(alice).locator(".typed").getAttribute("data-shown"));
 check("no more decimals than the currency has", (await keys(alice, "07"), await figure(alice, "amount")) === "1234.50");
 await keys(alice, "<<<<<<<90");
+check("with an amount but no word for it, the button says Next, not Add", (await tray(alice).getByRole("button", { name: "Next" }).count()) === 1 && (await tray(alice).getByRole("button", { name: /^Add/ }).count()) === 0);
+await tray(alice).getByRole("button", { name: "Next" }).click();
+check("…and Next goes to what's missing: the description, with nothing added yet", (await tray(alice).getByLabel("What for?").evaluate((el) => el === document.activeElement)) && alice.url().endsWith("/add") && (await alice.locator(".expenses li").count()) === 0);
 await tray(alice).getByLabel("What for?").fill("Dinner");
 await tray(alice).getByLabel("What for?").blur();
+check("only with both does it say what it will add", (await seen(tray(alice).getByRole("button", { name: "Add €90.00" }).waitFor({ timeout: 3000 }))) && (await tray(alice).getByRole("button", { name: "Next" }).count()) === 0);
 check("an expense gets a picture from what it's called", await hasObject(tray(alice), "fork-and-knife-with-plate"));
 await tray(alice).getByRole("button", { name: "Split equally" }).click();
 check("the split tray shows each person's share", (await share(alice, "Carol")) === "€45.00" && (await share(alice, "Alice")) === "€45.00");
@@ -181,8 +186,8 @@ check("bob lands in the group and sees alice's expense", (await seen(expenseRow(
 // By amount: nobody types the total. Each person's amount goes in, and the total is what they come to.
 await startExpense(bob, "Taxi");
 check("the picture follows the words", await hasObject(tray(bob), "taxi"));
-await save(bob);
-check("with no amount there's nothing to add yet", bob.url().endsWith("/add") && (await tray(bob).count()) === 1);
+await tray(bob).getByRole("button", { name: "Next" }).click();
+check("with no amount there's nothing to add yet, and the button doesn't say there is", bob.url().endsWith("/add") && (await tray(bob).count()) === 1 && (await tray(bob).getByRole("button", { name: /^Add/ }).count()) === 0);
 await tray(bob).getByRole("button", { name: "Split equally" }).click();
 await tray(bob).getByRole("radio", { name: "By amount" }).click();
 check("by amount starts at nothing", (await figure(bob, "total")) === "€0.00");
@@ -397,6 +402,36 @@ if (sw) {
   await pwa.context().setOffline(false);
 } else {
   console.log("– no service worker at this address (vite dev): the PWA checks are skipped. Run against a build or the deployed app.");
+}
+
+// 18b. Motion only where the phone can draw it -------------------------------------------------------------------
+check("a phone drawing 60 frames a second gets all the motion", (await alice.evaluate(() => document.documentElement.dataset.motion)) === "full", await alice.evaluate(() => document.documentElement.dataset.fps));
+{
+  // An iPhone in Low Power Mode: scripts get 30 frames a second.
+  const slow = await device("slow");
+  await slow.addInitScript(() => {
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 1000 / 30) as unknown as number;
+  });
+  await slow.goto(BASE);
+  check("at 30 frames a second the app notices, and switches to the light tier", await seen(slow.locator('html[data-motion="light"]').waitFor({ state: "attached", timeout: 5000 })), await slow.evaluate(() => document.documentElement.dataset.fps));
+  await slow.getByRole("button", { name: "New group" }).click();
+  await slow.getByLabel("What's it for?").fill("Slow");
+  await slow.getByLabel("Your name").fill("Sam");
+  await slow.getByRole("button", { name: "Create group" }).click();
+  await startExpense(slow, "Beer", "4.5");
+  check("…where digits and labels just change: no rolling numbers, no letter-by-letter morph", (await tray(slow).locator("number-flow-react").count()) === 0 && (await tray(slow).locator(".typed-plain").innerText()) === "4.5" && (await tray(slow).locator(".morph span").count()) === 0);
+  await save(slow);
+  check("…and the expense is added all the same, with nothing left flying", (await seen(expenseRow(slow, "Beer").waitFor())) && (await slow.locator("body > img").count()) === 0 && (await slow.locator("#root number-flow-react").count()) === 0);
+  await slow.evaluate(() => {
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 1000 / 60) as unknown as number;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  check("back at full speed when the app comes to the front again, it gets its motion back", await seen(slow.locator('html[data-motion="full"]').waitFor({ state: "attached", timeout: 5000 })));
+  const calm = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  contexts.push(calm);
+  const still = await calm.newPage();
+  await still.goto(BASE);
+  check("someone who asked for less motion gets none", (await still.evaluate(() => document.documentElement.dataset.motion)) === "none");
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------

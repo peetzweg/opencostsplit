@@ -27,15 +27,30 @@ screen.orientation?.addEventListener("change", fit);
 /**
  * How much of the bottom of the page the keyboard covers. Where the browser resizes the page for the
  * keyboard (Android, per the viewport meta tag) that's nothing; on iOS the page stays as tall as it
- * was, and a sheet has to move up by this much to keep its button in view.
+ * was, and a tray has to move up by this much to keep its button in view.
  */
 function keyboard() {
+  const root = document.documentElement;
   const vv = visualViewport;
   const covered = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
-  const up = covered > 80;
-  document.documentElement.style.setProperty("--keyboard", `${up ? Math.round(covered) : 0}px`);
-  document.documentElement.classList.toggle("keyboard-up", up);
+  const up = Boolean(vv) && covered > 80;
+  root.classList.toggle("keyboard-up", up);
+  root.style.setProperty("--keyboard", `${up ? Math.round(covered) : 0}px`);
+  if (!up || !vv) {
+    root.style.removeProperty("--overlay-top");
+    root.style.removeProperty("--overlay-height");
+    return;
+  }
+  // What floats over the page (trays, toasts) is laid out in exactly the part that can be seen, as the
+  // visual viewport reports it. Not "the page's height minus the keyboard": in Safari the page's own
+  // height changes when the keyboard comes up (the toolbar folds away), and a tray placed by that sum
+  // ends up with its button under the bar above the keyboard. (Seen in the iOS 26 simulator.) iOS may
+  // also pan the page to bring the field into view; the top follows that.
+  root.style.setProperty("--overlay-top", `${Math.round(vv.offsetTop)}px`);
+  root.style.setProperty("--overlay-height", `${Math.round(vv.height)}px`);
 }
+
 keyboard();
 visualViewport?.addEventListener("resize", keyboard);
 visualViewport?.addEventListener("scroll", keyboard);
+addEventListener("resize", keyboard);

@@ -75,7 +75,7 @@ export function PeopleScreen({ id }: { id: string }) {
   const row = (m: Member) => (
     <li key={m.id} data-member={m.name}>
       <button className="row-link" onClick={() => setOpen({ member: m.id })}>
-        <Avatar id={m.id} name={displayName(m)} />
+        <Avatar text={group.initials(m.id)} />
         <div className="grow">
           <div className="row-title">
             {displayName(m)}

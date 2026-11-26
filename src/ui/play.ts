@@ -1,8 +1,11 @@
+import { tier } from "../tier";
+
 /**
  * Small, short movements that give the app its character. They are springs on what's already there,
- * tied to something the person just did, and they never run under "reduce motion".
+ * tied to something the person just did. All of them are Web Animations on `transform` and `opacity`,
+ * so the compositor draws them; and they only run where the phone can draw everything (src/tier.ts).
  */
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const still = () => tier() !== "full";
 
 /**
  * Josh Comeau's "boop" spring (tension 300, friction 10) as a CSS easing: fast out, past the mark, and
@@ -13,17 +16,18 @@ const SPRING = CSS.supports("transition-timing-function", "linear(0, 1)")
   : "cubic-bezier(0.34, 1.56, 0.64, 1)";
 
 /** A boop: the element jumps to `to` and springs back to rest. */
-export function boop(el: Element | null | undefined, to = "scale(1.18) rotate(-8deg)") {
+export function boop(el: Element | null | undefined, to = "scale(1.12) rotate(-5deg)") {
   if (!el || still()) return;
-  el.animate([{ transform: to }, { transform: "none" }], { duration: 700, easing: SPRING });
+  el.animate([{ transform: to }, { transform: "none" }], { duration: 600, easing: SPRING });
 }
 
 /** Landing: squashed flat for a moment, then back to its shape. */
-export const squash = (el: Element | null | undefined) => boop(el, "scale(1.25, 0.72) translateY(12%)");
+export const squash = (el: Element | null | undefined) => boop(el, "scale(1.16, 0.8) translateY(9%)");
 
 /** "Not yet": a short shake of the head. */
 export function shake(el: Element | null | undefined) {
-  if (!el || still()) return;
+  // It says something ("not yet"), so it stays when the phone is slow; only "reduce motion" stops it.
+  if (!el || tier() === "none") return;
   el.animate([{ transform: "translateX(0)" }, { transform: "translateX(-7px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-4px)" }, { transform: "translateX(0)" }], { duration: 320, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
 }
 
@@ -65,7 +69,7 @@ export function land(id: string, target: HTMLElement | null | undefined) {
     [
       { transform: "translate(0, 0) scale(1)", offset: 0 },
       // A small lift on the way: things thrown go up before they come down.
-      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 28}px) scale(${1 + (scale - 1) * 0.4})`, offset: 0.45 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 20}px) scale(${1 + (scale - 1) * 0.4})`, offset: 0.45 },
       { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, offset: 1 },
     ],
     { duration: 520, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" },

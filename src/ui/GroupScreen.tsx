@@ -129,7 +129,8 @@ function Rejected({ group }: { group: Group }) {
 function Hero({ group }: { group: Group }) {
   const { net, me, state, watching, currency, people } = group;
   const mine = (me && net.get(me)) || 0;
-  const allSettled = [...net.values()].every((n) => n === 0);
+  // (Settled with whom? A group of one has nobody to be square with.)
+  const allSettled = people.length > 1 && [...net.values()].every((n) => n === 0);
   const was = useRef(allSettled);
   const [moment, setMoment] = useState(false);
   useEffect(() => {
@@ -157,7 +158,7 @@ function Hero({ group }: { group: Group }) {
         <div className="hero-crowd" aria-hidden="true">
           {people.slice(0, 8).map((m, i) => (
             <span key={m.id} style={{ animationDelay: `${500 + i * 70}ms` }}>
-              <Avatar name={displayName(m)} size={32} />
+              <Avatar text={group.initials(m.id)} size={32} />
             </span>
           ))}
         </div>
@@ -272,7 +273,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
           return (
             <li key={m.id} className="row-static" data-member={m.name}>
               <span onPointerDown={(e) => boop(e.currentTarget, "scale(1.2) translateY(-3px)")}>
-                <Avatar name={displayName(m)} />
+                <Avatar text={group.initials(m.id)} />
               </span>
               <div className="grow">
                 <div className="row-title">

@@ -1,5 +1,5 @@
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useIsPresent } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
@@ -7,6 +7,7 @@ import { back } from "../router";
 import { Avatar, DateChip, Thing } from "./bits";
 import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
+import { ArrowIcon } from "./icons";
 import { Keypad, press, type Key } from "./keypad";
 import { objectFor, objectOf, searchObjects } from "./objects";
 import { boop, launch, shake } from "./play";
@@ -60,7 +61,7 @@ function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Ex
       <ul className="people">
         {Object.entries(expense.owed).map(([memberId, share]) => (
           <li key={memberId} className="person">
-            <Avatar name={displayName(member(memberId))} />
+            <Avatar text={group.initials(memberId)} />
             <span className="grow">{name(memberId)}</span>
             <span className="person-amount">{money(share)}</span>
           </li>
@@ -92,9 +93,17 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const [selected, setSelected] = useState<string>();
   const [typing, setTyping] = useState(false);
   const [query, setQuery] = useState("");
+  // "Next" was pressed where the description field wasn't on screen: it takes the focus once it is.
+  const [wanted, setWanted] = useState(false);
   const thing = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const what = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!wanted || step !== "amount") return;
+    what.current?.focus();
+    setWanted(false);
+  }, [wanted, step]);
 
   const exactAmounts = Object.fromEntries(candidates.map((m) => [m.id, parseAmount(exact[m.id] ?? "", currency) ?? 0]));
   // By amount, the total is what the amounts come to. Nobody types it.
@@ -136,16 +145,20 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     if (out) boop(el, "scale(1.25) translateY(-4px)");
   }
 
-  async function save() {
+  /** Not everything is there yet: on to what's missing. The amount first, then what it was for. */
+  function next() {
     if (amount <= 0) return setStep(mode === "exact" ? "split" : "amount"), shake(figure.current);
-    if (!description.trim()) {
-      setStep("amount");
-      what.current?.focus();
-      return shake(what.current);
-    }
+    setStep("amount");
+    // On the way back from the split tray the field isn't there yet.
+    if (what.current) what.current.focus();
+    else setWanted(true);
+  }
+
+  async function save() {
+    if (amount <= 0 || !description.trim()) return next();
     if (!payer || !isDate(date) || typeof body === "string") return shake(figure.current);
     // The object leaves the tray for its place in the list; the row that gets it calls `land`.
-    if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("span:last-of-type img"));
+    if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("img"));
     // Stored and shown at once; sent when there's a connection.
     if (existing) await client.dispatch("expense.edit", { id: existing.id, ...body });
     else await client.dispatch("expense.add", body, { id: expenseId });
@@ -163,9 +176,12 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const everyone = mode === "equal" && among.length === candidates.length;
   const splitLabel = mode === "exact" ? "By amount" : mode === "shares" ? "By shares" : everyone ? "Split equally" : `Between ${among.length}`;
   const formatted = group.money(amount);
+  // The button says what it will do. Until there's an amount and a word for it, that's "Next"; only then "Add €25.00".
+  const ready = amount > 0 && description.trim() !== "";
   const action = (
-    <button className="button primary big" onClick={() => void save()}>
-      <Morph text={existing ? (amount > 0 ? `Save ${formatted}` : "Save") : amount > 0 ? `Add ${formatted}` : "Add expense"} />
+    <button className="button primary big" data-dim={amount > 0 ? undefined : ""} onClick={() => void save()}>
+      <Morph text={ready ? `${existing ? "Save" : "Add"} ${formatted}` : "Next"} />
+      {!ready && <ArrowIcon size={20} />}
     </button>
   );
   const title = step === "payer" ? "Who paid?" : step === "split" ? "Who's in?" : step === "object" ? "Pick one" : step === "delete" ? "Delete it?" : existing ? "Edit expense" : "New expense";
@@ -175,13 +191,11 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
       {step === "amount" && (
         <>
           <div className="entry">
-            {/* The picture changes with the words: the old one ducks out, the new one pops in. Tap it to choose another. */}
+            {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label="Choose a picture" onClick={() => (setQuery(""), setStep("object"))}>
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span key={object} initial={{ scale: 0.4, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1, transition: { type: "spring", stiffness: 300, damping: 12 } }} exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.12 } }}>
-                  <Thing id={object} size={72} still />
-                </motion.span>
-              </AnimatePresence>
+              <span key={object}>
+                <Thing id={object} size={72} still />
+              </span>
             </button>
             <div className="figure" ref={figure} data-testid="amount">
               {mode === "exact" ? (
@@ -194,7 +208,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             </div>
             <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTimeout(() => setTyping(false), 160)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
-          <div className="chips">
+          {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
+          <div className="chips" hidden={typing}>
             <button type="button" className="chip" onClick={() => setStep("payer")}>
               {payer === me ? "You paid" : `${name(payer)} paid`}
             </button>
@@ -220,7 +235,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           {candidates.map((m) => (
             <li key={m.id}>
               <button type="button" className="person" aria-pressed={m.id === payer} onClick={() => (setPayer(m.id), setStep("amount"))}>
-                <Avatar name={displayName(m)} />
+                <Avatar text={group.initials(m.id)} />
                 <span className="grow">{label(m, me)}</span>
               </button>
             </li>
@@ -256,7 +271,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                     aria-label={mode === "exact" ? `Amount for ${displayName(m)}` : displayName(m)}
                     onClick={(e) => (mode === "exact" ? setSelected(m.id) : mode === "equal" ? toggle(m.id, e.currentTarget.querySelector(".avatar")) : (equally(), undefined))}
                   >
-                    <Avatar name={displayName(m)} />
+                    <Avatar text={group.initials(m.id)} />
                     <span className="grow">{label(m, me)}</span>
                     {mode === "exact" ? (
                       <span className="person-amount" data-testid="share">

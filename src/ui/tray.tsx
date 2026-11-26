@@ -1,18 +1,17 @@
-import { AnimatePresence, motion, useDragControls, useIsPresent, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, usePresence } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTier } from "../tier";
 import { BackIcon, CloseIcon } from "./icons";
 import { Morph } from "./type";
 
 export { AnimatePresence as Trays } from "motion/react";
 
-/** Coming up and going away: the iOS sheet spring, no bounce. */
-const RISE = { type: "spring", bounce: 0, duration: 0.42 } as const;
-/** Growing and shrinking between steps. (The curve and time of Emil Kowalski's take on Family's tray.) */
-const RESIZE = { duration: 0.27, ease: [0.25, 1, 0.5, 1] } as const;
 const SWAP = { duration: 0.2, ease: [0.25, 1, 0.5, 1] } as const;
 const DISMISS_DISTANCE = 120;
-const DISMISS_VELOCITY = 600;
+/** A flick this fast (px/ms) dismisses, however short the drag. Only the last stretch of it counts. */
+const DISMISS_FLICK = 0.6;
+const VELOCITY_WINDOW_MS = 80;
 
 let trays = 0;
 const held = (by: number) => void (document.getElementById("root")!.inert = (trays += by) > 0);
@@ -22,13 +21,17 @@ const held = (by: number) => void (document.getElementById("root")!.inert = (tra
  * thing changes (`step`), so a new step is something you see happen. The round button closes the
  * first step and goes back from later ones (`onBack`). Drag it down by its top, tap outside or press
  * Escape to dismiss. Wrap whatever decides to show it in `<Trays>` so it also gets to leave.
+ *
+ * Coming up, going away, following the finger and changing height are all CSS (styles.css): the
+ * browser's compositor draws them, so they stay smooth when scripts are held to 30 frames a second.
  */
 export function Tray({ title, step = "", onClose, onBack, children }: { title: string; step?: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {
-  const present = useIsPresent();
-  const reduced = useReducedMotion();
-  const controls = useDragControls();
+  const [present, remove] = usePresence();
+  const tier = useTier();
+  const card = useRef<HTMLElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
+  const drag = useRef<{ id: number; startY: number; dy: number; samples: { y: number; t: number }[] }>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && (onBack ?? onClose)();
@@ -52,56 +55,85 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     return () => held(-1);
   }, [present]);
 
+  // Leaving: the stylesheet moves it away from wherever it is (also from under a finger); then it's taken out.
+  useEffect(() => {
+    if (present) return;
+    const el = card.current!;
+    el.style.transition = "";
+    el.style.transform = "";
+    const done = () => remove?.();
+    const onEnd = (e: TransitionEvent) => e.target === el && done();
+    el.addEventListener("transitionend", onEnd);
+    const timer = setTimeout(done, 600);
+    return () => {
+      el.removeEventListener("transitionend", onEnd);
+      clearTimeout(timer);
+    };
+  }, [present, remove]);
+
   // Not `autoFocus`: focusing something that is still below the screen would scroll the page to it.
   useEffect(() => inner.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true }), []);
 
-  const hidden = reduced ? { opacity: 0 } : { y: "110%" };
-  const shown = reduced ? { opacity: 1 } : { y: 0 };
+  const place = (dy: number | undefined) => {
+    const el = card.current!;
+    el.style.transition = dy === undefined ? "" : "none";
+    el.style.transform = dy === undefined ? "" : `translate3d(0, ${dy}px, 0)`;
+  };
+  const handle = {
+    onPointerDown(e: PointerEvent<HTMLElement>) {
+      // One finger moves the tray; buttons in its head are buttons.
+      if (drag.current || tier === "none" || (e.target as HTMLElement).closest("button")) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { id: e.pointerId, startY: e.clientY, dy: 0, samples: [{ y: e.clientY, t: e.timeStamp }] };
+    },
+    onPointerMove(e: PointerEvent<HTMLElement>) {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      const raw = e.clientY - d.startY;
+      // Upwards it follows ever more reluctantly instead of hitting a wall.
+      d.dy = raw < 0 ? -3 * Math.sqrt(-raw) : raw;
+      place(d.dy);
+      d.samples.push({ y: e.clientY, t: e.timeStamp });
+      while (d.samples.length > 2 && e.timeStamp - d.samples[0]!.t > VELOCITY_WINDOW_MS) d.samples.shift();
+    },
+    onPointerUp(e: PointerEvent<HTMLElement>) {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      drag.current = null;
+      const first = d.samples[0]!;
+      const velocity = (e.clientY - first.y) / Math.max(1, e.timeStamp - first.t);
+      if (d.dy > DISMISS_DISTANCE || (d.dy > 8 && velocity > DISMISS_FLICK)) return onClose();
+      place(undefined);
+    },
+    onPointerCancel() {
+      drag.current = null;
+      place(undefined);
+    },
+  };
+
+  const away = tier === "full" ? { opacity: 0, transform: "scale(0.97)" } : { opacity: 0, transform: "scale(1)" };
   return createPortal(
     <div className="tray-layer" data-busy="" data-leaving={present ? undefined : ""}>
-      <motion.div className="tray-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={RISE} onClick={onClose} />
-      <motion.section
-        className="tray"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        initial={hidden}
-        animate={shown}
-        exit={hidden}
-        transition={RISE}
-        drag={reduced ? false : "y"}
-        dragControls={controls}
-        dragListener={false}
-        dragConstraints={{ top: 0, bottom: 0 }}
-        dragElastic={{ top: 0.04, bottom: 1 }}
-        // Let go short of dismissing, it goes back up without a wobble.
-        dragTransition={{ bounceStiffness: 400, bounceDamping: 40 }}
-        onDragEnd={(_, info) => {
-          if (info.offset.y > DISMISS_DISTANCE || info.velocity.y > DISMISS_VELOCITY) onClose();
-        }}
-      >
-        <motion.div className="tray-size" initial={false} animate={{ height: height ?? "auto" }} transition={reduced ? { duration: 0 } : RESIZE}>
+      <div className="tray-scrim" onClick={onClose} />
+      <section ref={card} className="tray" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="tray-size" style={{ height }}>
           <div ref={inner} className="tray-inner">
-            <header className="tray-head" onPointerDown={(e) => !(e.target as HTMLElement).closest("button") && controls.start(e)}>
+            <header className="tray-head" {...handle}>
               <h2>
                 <Morph text={title} />
               </h2>
               <button className="tray-icon" aria-label={onBack ? "Back" : "Close"} onClick={onBack ?? onClose}>
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={onBack ? "back" : "close"} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={SWAP}>
-                    {onBack ? <BackIcon size={18} /> : <CloseIcon size={16} />}
-                  </motion.span>
-                </AnimatePresence>
+                {onBack ? <BackIcon size={18} /> : <CloseIcon size={16} />}
               </button>
             </header>
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={step} className="tray-body" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={SWAP}>
+              <motion.div key={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)" }} exit={away} transition={tier === "none" ? { duration: 0 } : SWAP}>
                 {children}
               </motion.div>
             </AnimatePresence>
           </div>
-        </motion.div>
-      </motion.section>
+        </div>
+      </section>
     </div>,
     document.getElementById("overlays")!,
   );

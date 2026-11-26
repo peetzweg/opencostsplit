@@ -255,11 +255,13 @@ export function Amount({ value, text }: { value: number; text: string }) {
   return <span className={value > 0 ? "amount pos" : value < 0 ? "amount neg" : "amount"}>{text}</span>;
 }
 
-/** A circle with someone's initial. Black and white, like everything that isn't an object. */
-export function Avatar({ name, size }: { id?: string; name: string; size?: number }) {
+/** A circle with someone's initials (`group.initials`). Black and white, like everything that isn't an object. */
+export function Avatar({ text, size = 40 }: { text: string; size?: number }) {
+  // Two letters fit comfortably; a third (two people with the same initials) or an emoji gets a little less room each.
+  const scale = [...text].length > 2 ? 0.32 : 0.38;
   return (
-    <span className="avatar" style={size ? { width: size, height: size, fontSize: size * 0.42 } : undefined} aria-hidden="true">
-      {[...(name.trim() || "?")][0]!.toUpperCase()}
+    <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * scale) }} aria-hidden="true">
+      {text}
     </span>
   );
 }

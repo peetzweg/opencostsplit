@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useSpace } from "@peetzweg/spaces-kit/react";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { balances, currencyOf, formatMoney, groupReducer } from "../core/index.ts";
+import { balances, currencyOf, formatMoney, groupInitials, groupReducer } from "../core/index.ts";
 
 /** One group, with what every screen asks of it: the currency, names, who I am and what I may do. */
 export function useGroup(id: string) {
@@ -16,6 +16,7 @@ export function useGroup(id: string) {
     const usable = Boolean(space) && !space?.denied;
     const byId = new Map(members.map((m) => [m.id, m]));
     const net = balances(state);
+    const letters = groupInitials(members.map((m) => ({ id: m.id, name: displayName(m) })));
     return {
       ...view,
       currency,
@@ -30,6 +31,8 @@ export function useGroup(id: string) {
       member: (memberId: string | undefined) => (memberId ? byId.get(memberId) : undefined),
       /** "You" for yourself, the name for anyone else. */
       name: (memberId: string | undefined, { you = "You" }: { you?: string } = {}) => (memberId && memberId === me ? you : displayName(memberId ? byId.get(memberId) : undefined)),
+      /** What goes in someone's avatar: two letters, three where two people would otherwise share them. */
+      initials: (memberId: string | undefined) => (memberId && letters.get(memberId)) || "?",
       money: (minor: number, sign = false) => formatMoney(minor, currency, { sign }),
     };
   }, [view, space, members, state]);

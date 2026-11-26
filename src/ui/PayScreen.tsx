@@ -114,7 +114,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
             .map((m) => (
               <li key={m.id}>
                 <button type="button" className="person" aria-pressed={m.id === (step === "from" ? payer : payee)} onClick={() => (pick(m.id), setStep("amount"))}>
-                  <Avatar name={displayName(member(m.id))} />
+                  <Avatar text={group.initials(m.id)} />
                   <span className="grow">
                     {displayName(m)}
                     {m.id === me ? " (you)" : ""}
