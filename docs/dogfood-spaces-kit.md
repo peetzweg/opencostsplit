@@ -33,12 +33,13 @@ Ordered by how soon the next app will trip over it.
 3. **Joining isn't an op.** Leaving writes `member.remove` to the log; joining, claiming and adding a device happen over HTTP and leave no trace in it. The activity feed has to invent "Bob joined" from `member.joinedAt` (`activityFeed` in `core/ops.ts`), and cannot say when a placeholder was claimed at all: `joinedAt` is when the name was added. A `member.join` op written by the server would fix both; old reducers skip unknown kinds.
 4. **`space.role` is unset in a local-only space.** `view.members` already lists the device as owner, but `view.space.role` is `undefined` until the space is shared, so the app has `space.shared ? space.role : "owner"`. The README now says so; the kit should just set it.
 5. **Editors who may invite can't see or revoke what they made.** `GET /invites` and `DELETE /invites/:id` are admin-only, and `inviteRole` didn't change that. The app has no "links that still work" screen yet, so nobody has missed it. A member should at least be able to revoke their own links.
-6. **No hook for "the server has it".** `dispatch` resolves when the op is on disk; `whenSynced` is for scripts and times out. A UI test (and a "sent" tick in a UI) wants to wait for one op to be confirmed. The UI suite raced on this: Alice's delete showed on her phone, Bob came back online, and his edit reached the server first and won. It now waits on `data-pending="0"` in the status chip. Wanted: `dispatch(...).confirmed`, or `client.whenConfirmed(opId)`.
+6. **No hook for "the server has it".** `dispatch` resolves when the op is on disk; `whenSynced` is for scripts and times out. A UI test (and a "sent" tick in a UI) wants to wait for one op to be confirmed. The UI suite raced on this: Alice's delete showed on her phone, Bob came back online, and his edit reached the server first and won. It now waits on `data-pending="0"` on the status element (always in the page, though it only says something when changes are waiting). Wanted: `dispatch(...).confirmed`, or `client.whenConfirmed(opId)`.
 7. **Refused ops arrive untyped.** `rejected` holds `{ kind, body, reason }` with `body: unknown`, so the app has a switch that re-reads each body to say "Changing "Taxi home" didn't go through". A `describe(op)` next to the reducer would do; this is a pattern for the README, not an API.
 8. **`canApply` has no state of its own.** "This expense was deleted in the meantime" needs an app table kept in `onApplied`, as the README says. It works and it's 15 lines, but every app with edit and delete writes the same `entries (id, type, removed)` table. A kit helper for "ids that exist" would remove it.
 9. **`fileStorage` and two processes.** Known from 1.0. `cli watch` in one terminal and `cli add` in another share a directory without a lock.
 10. **The first reload-after-rejection flake** noted in `NEXT.md` (todo's UI suite, once in 13 runs) didn't reproduce here, locally or against production. The race in item 6 has the same shape (a check made before the server had answered), so it may be the same thing in the test, not in the kit.
 11. **Missing files fall back to `index.html` with the asset's cache header.** `not_found_handling: "single-page-application"` plus the `/assets/*` rule in `_headers` means a request for an old hashed chunk after a deploy gets the page, marked `immutable` for a year. Harmless for a one-bundle app (the service worker serves the old files anyway); it will bite an app with lazy chunks. Not the kit's doing, but the starter's `_headers` should carry a warning when it gets one.
+13. **Hooks start empty on every mount.** `useSpaces()` returns `undefined` and `useSpace()` reports `loading` for a moment each time a screen appears, even for data the page read seconds ago. With animated page changes that shows: the screen slides in empty and fills in a frame later. The app holds a page transition until the new screen has its data (160 ms at most, `settled()` in `src/router.ts`) and keeps the list's balances in a module variable (`lastSummaries` in `Home.tsx`). Wanted: hooks that answer synchronously from what the client already holds.
 12. **View links and names.** `NEXT.md` asked whether watchers should see member names. For cost splitting the answer is yes (`viewersSeeMembers: true`): balances without names are noise. It stays an app switch.
 
 ## The README, read as an outside consumer
@@ -76,16 +77,20 @@ Worth saying, because these are the parts the next apps lean on hardest.
 - **Optimistic UI makes "gone from the screen" a weak test condition.** See open item 6.
 - **Playwright's `getByText("Taxi home")` also finds the notice about the refused change to "Taxi home".** Tests should look in the list they mean.
 
+## The polish pass (2026-11-26)
+
+The UI was redone to feel native: screens that push and pop (View Transitions), sheets you can drag away (`motion`), one figure per screen, grouped lists, sync status only when there's something to say. **It needed no change to the kit**, and the app's core is untouched. One thing got in the way and was worked around in the app: item 13 above.
+
 ## Tests
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
 | Core unit tests (`pnpm -F costsplit test`) | 30 | pass | n/a |
 | `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 84 | pass | pass |
-| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 63 against `vite dev`, 71 against a build (8 PWA checks) | pass | pass (71) |
+| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 64 against `vite dev`, 72 against a build (8 PWA checks) | pass | pass (72) |
 | `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | pass | not rerun |
 
-Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control, "Ready to use offline", a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
+Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control and caching the app's files (without announcing it), a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
 
 ## Run it
 
