@@ -17,7 +17,8 @@ const sharedStart = (a: string, b: string) => {
  *
  * Only between labels that begin the same way. Two that share nothing ("Who paid?" and "New expense",
  * "Next" and "Add €42.50") would pass through a jumble of both on the way, so those simply change, with
- * a short fade. (Seen frame by frame.)
+ * a short fade. (Seen frame by frame.) And only when the label itself changes: when the button it's on
+ * moves, the letters go with it, instead of each one making its own way there.
  */
 export function Morph({ text }: { text: string }) {
   const full = useTier() === "full";
@@ -37,7 +38,7 @@ export function Morph({ text }: { text: string }) {
       <span className="sr-only">{text}</span>
       <AnimatePresence mode="popLayout" initial={false}>
         {letters.map(({ char, key }) => (
-          <motion.span key={key} layout="position" aria-hidden="true" initial={{ opacity: 0, transform: "scale(0.7)" }} animate={{ opacity: 1, transform: "scale(1)" }} exit={{ opacity: 0, transform: "scale(0.7)" }} transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
+          <motion.span key={key} layout="position" layoutDependency={text} aria-hidden="true" initial={{ opacity: 0, transform: "scale(0.7)" }} animate={{ opacity: 1, transform: "scale(1)" }} exit={{ opacity: 0, transform: "scale(0.7)" }} transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
             {char === " " ? "\u00a0" : char}
           </motion.span>
         ))}

@@ -99,6 +99,48 @@ Belongs in the starter's PWA base with the rest of `viewport.ts` (open item 1).
 
 Motion: `src/tier.ts` measures the frame rate (start, and each return to the foreground) and sets `full`, `light` (below 50 fps: Low Power Mode draws 30) or `none` (reduce motion) on `<html data-motion>`. Not verified on a phone in Low Power Mode; the simulator has no such mode, so the switch is tested with a 30 fps `requestAnimationFrame`.
 
+## Round 5: the animation audit, and a checklist for the next app (2026-11-26)
+
+Nobody could judge smoothness by eye that day, so every animated interaction was recorded frame by frame and looked at as a contact sheet: 48 interactions in headless Chrome (`pnpm -F costsplit motion`, CDP screencast, in each motion tier), and the keyboard flows in the iOS simulator (`xcrun simctl io booted recordVideo`, then `ffmpeg -vf mpdecimate,tile` to lay the changing frames out). The script also watches numbers on every frame: the tray's height against its content, things left flying, trays left in the page.
+
+### What it found
+
+| # | Glitch | Cause | Fix |
+| --- | --- | --- | --- |
+| 1 | The expense's picture was drawn twice while it flew into the list | The row hid its own copy with `visibility`, and the image's `onLoad` handler set `visibility` back | Hide by `opacity` (`src/ui/play.ts`) |
+| 2 | Back, pressed while a screen was still sliding in, drew the group's name twice | The interrupted view transition cleaned up after the new one had started, and took its marks with it | A serial number per transition; marks come off before the next one starts (`src/router.ts`) |
+| 3 | Recording a payment left a coin hanging over the tabs for half a second | The coin took off for a row that's on another tab | No flight where there's nowhere to land; the fallback is shorter |
+| 4 | Between tray steps, the old and new step lay on top of each other, and the title passed through "Who epid?nse" | A cross-fade of two layouts for the same 200 ms; a letter-by-letter morph between titles that share no letters | The old step is gone in 90 ms before the new one arrives; labels morph only when they begin the same way, otherwise they change with a short fade |
+| 5 | Typing an amount, the currency sign and the caret jumped sideways while the digits glided | The rolling number animates inside its box; its neighbours are laid out at once | They follow by the same distance over the same time (`Typed` in `src/ui/type.tsx`) |
+| 6 | The button's label flew in from where the button used to be | A layout animation per letter ran when the button moved, not only when the label changed | `layoutDependency` on the label's text |
+| 7 | The picture popped in again each time the amount step came back | The pop was a mount animation | It plays when the words point to a new picture, nothing else |
+| 8 | With a group's first expense, the hero and the tabs appeared in one frame; so did "You're settled" in place of the figure | No transition for what turns up later | They fade in, once the screen has settled |
+| 9 | The Settings tray grew while it was sliding in | A row that depends on an async answer (`storage.persisted`) arrived mid-slide | Asked ahead of time |
+| 10 | **Simulator only:** the keyboard coming up sent the tray to the top of the screen, down again, and up | The visual viewport changes in steps (shrinks, pans, lets go), and the tray followed each step | The overlay glides between the measured heights while the keyboard is up. Not back to `100dvh`: Safari never finishes that transition and leaves the tray stranded, so going down it changes at once, behind the keyboard |
+| 11 | **Simulator only:** the tray stood tall and empty for a moment, then snapped short | The pad left on focus, but WebKit doesn't repaint the page while the keyboard starts, so the height transition was over before a frame of it was drawn | The pad leaves when the keyboard is really up (`useKeyboardUp`). With a real keyboard it stays: nothing to make room for |
+| 12 | A caret in the middle of "What for?" | A centred field with a placeholder | The placeholder goes while the field has the caret |
+
+Checked and left alone: the tray's content is clipped at the bottom while the tray grows (that's the reveal); in the light and none tiers the tray takes its new height at once (on purpose).
+
+### The checklist
+
+Record, don't watch. For every interaction that moves, in every motion tier:
+
+1. **Start and end.** Is the first frame the state before, and the last the state after, with no jump into or out of the animation?
+2. **Nothing twice.** Anything that travels (a shared element, a flight) is on screen exactly once in every frame. Check what else can set the property you hide it with.
+3. **Nothing left.** No clone, overlay, scrim or inert page after the last frame. Count them in the DOM.
+4. **Layout holds still.** Does anything else move in the frame where content arrives? Async rows, fonts, images, a keyboard. Ask for async answers before the surface opens.
+5. **Neighbours of an animated thing.** If a component animates its own inside (rolling digits), what's laid out next to it jumps. Move it too.
+6. **Size and content together.** A container that changes height while its content changes: is the content ever cut off at rest, or does the old content sit on the new?
+7. **Text.** No reflow mid-animation, no morph between strings that share nothing, numbers in tabular figures.
+8. **Layout animations fire for one reason.** A per-element layout animation runs on *any* move. Tie it to the change you mean.
+9. **Mount animations.** Does it replay when the screen comes back, a tab is revisited, or a parent re-renders? Trigger on the event, not the mount.
+10. **Interrupt it.** Open and close at once; open, close, open; step forward and back within 100 ms; navigate and go back mid-transition. The end state must be right, and clean-up of the interrupted run must not touch the new one.
+11. **Two animations for one gesture.** The system's own (iOS swipe-back, the keyboard) plus yours. Skip yours when the system has done it (`hasUAVisualTransition`).
+12. **The keyboard, on a real WebKit.** Headless Chrome has none. In the simulator: does the surface follow the visual viewport in steps? Does anything animate while the page isn't being drawn? Does it come back down?
+13. **Tiers.** At 30 fps and under reduced motion: nothing per-frame from script, nothing left half-way, the same end state.
+14. **Stacking.** Does anything pop over or under something mid-way (a flight under a tray, a page over an overlay)?
+
 ## Tests
 
 | Suite | Checks | Local | Production |

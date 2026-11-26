@@ -159,8 +159,6 @@ check("…and Next goes to what's missing: the description, with nothing added y
 await tray(alice).getByLabel("What for?").fill("Dinner");
 check("in the description there's still one caret: the field's own, and the amount's is gone", JSON.stringify(await carets(alice)) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
 await tray(alice).getByLabel("What for?").blur();
-// The pad and the caret come back a beat after the keyboard goes.
-await tray(alice).locator(".keypad").waitFor();
 check("…and it's back at the amount when the field is left", (await carets(alice)).own === 1 && (await carets(alice)).field === 0, await carets(alice));
 check("only with both does it say what it will add", (await seen(tray(alice).getByRole("button", { name: "Add €90.00" }).waitFor({ timeout: 3000 }))) && (await tray(alice).getByRole("button", { name: "Next" }).count()) === 0);
 check("an expense gets a picture from what it's called", await hasObject(tray(alice), "fork-and-knife-with-plate"));

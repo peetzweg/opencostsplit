@@ -119,6 +119,18 @@
   height: calc(var(--app-height, 100dvh) - var(--keyboard, 0px));
 }
 
+/* The keyboard arrives in steps as far as a page can tell: the visible area shrinks at once, then iOS
+   pans the page, then lets go again. Followed step by step, a tray jumps up, down and up. It glides to
+   wherever the visible area ends up instead, over about the time the keyboard takes. Only between the
+   measured heights while the keyboard is up: back to the full height (in dvh) Safari never finishes the
+   transition, and the tray is left hanging. (Both seen frame by frame in the simulator.) */
+html[data-motion="full"].keyboard-up #overlays,
+html[data-motion="light"].keyboard-up #overlays {
+  transition:
+    top 280ms var(--ease-sheet),
+    height 280ms var(--ease-sheet);
+}
+
 /* iOS 26, installed (WebKit bug 301108): a page no taller than the viewport loses the strip under the status bar. */
 @media (display-mode: standalone) {
   html {
@@ -1243,6 +1255,11 @@ code {
   50% {
     opacity: 0;
   }
+}
+
+/* With the caret in it, the field is empty: a caret in the middle of "What for?" reads as a mistake. */
+.what:focus::placeholder {
+  color: transparent;
 }
 
 .what {

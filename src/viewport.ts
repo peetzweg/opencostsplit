@@ -1,3 +1,9 @@
+import { createStore, useStore } from "./store";
+
+/** Whether the software keyboard is up, for what has to make room for it. */
+const keyboardState = createStore({ up: false });
+export const useKeyboardUp = () => useStore(keyboardState, (s) => s.up);
+
 /**
  * Installed on an iPhone, the app should fill the screen edge to edge. iOS doesn't always agree: with a
  * translucent status bar the viewport (and, on some versions, the viewport units too) can come out
@@ -35,6 +41,7 @@ function keyboard() {
   const covered = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
   const up = Boolean(vv) && covered > 80;
   root.classList.toggle("keyboard-up", up);
+  if (keyboardState.get().up !== up) keyboardState.set({ up });
   root.style.setProperty("--keyboard", `${up ? Math.round(covered) : 0}px`);
   if (!up || !vv) {
     root.style.removeProperty("--overlay-top");
