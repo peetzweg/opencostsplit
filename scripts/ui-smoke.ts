@@ -262,6 +262,19 @@ check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: +�
 
 await shot(alice, "group");
 
+// 7b. Everyone else's balance, a swipe to the side each -------------------------------------------------
+check("the group's screen is still about one figure: yours", (await balanceIs(alice, "€41.67")) && (await alice.locator(".hero-page").first().evaluate((el) => Math.abs(el.getBoundingClientRect().left - 24) < 1)));
+check("…with a dot for each person under it", (await alice.locator(".hero-dots button").count()) === 3 && (await alice.locator('.hero-dots button[aria-current]').getAttribute("aria-label")) === "Alice");
+await alice.locator(".hero-pages").evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+const inView = (page: Page) => page.locator(".hero-page").evaluateAll((els) => els.filter((el) => Math.abs(el.getBoundingClientRect().left - 24) < 2).map((el) => `${el.querySelector(".hero-label")?.textContent}: ${el.querySelector(".hero-figure")?.getAttribute("data-text")}`).join());
+check("swiped to the end, it's the last person's: what Bob is owed", (await seen(alice.locator('.hero-dots button[aria-current][aria-label="Bob"]').waitFor({ timeout: 3000 }))) && (await inView(alice)) === "Bob is owed: €3.33", await inView(alice));
+await alice.locator('.hero-dots button[aria-label="Carol"]').click();
+check("a dot goes straight to its person: what Carol owes", (await seen(alice.locator('.hero-dots button[aria-current][aria-label="Carol"]').waitFor({ timeout: 3000 }))) && (await alice.waitForTimeout(500), await inView(alice)) === "Carol owes: €45.00", await inView(alice));
+await shot(alice, "hero-others");
+await alice.locator('.hero-dots button[aria-label="Alice"]').click();
+await alice.locator('.hero-dots button[aria-current][aria-label="Alice"]').waitFor({ timeout: 3000 });
+check("the total stays put under whoever is showing", (await alice.getByTestId("total-spent").innerText()) === "€125.00 spent in total");
+
 // 8. Offline: an edit that syncs later ---------------------------------------------------------------
 await bob.context().setOffline(true);
 check("the phone knows at once that it's offline, and with nothing waiting says nothing", (await statusIs(bob, "offline")) && (await statusText(bob)) === "");
@@ -308,6 +321,7 @@ check("'mark as paid' fills in the payment", (await figure(bob, "amount")) === "
 await shot(bob, "settle-up");
 await save(bob, "Record");
 await shot(bob, "settled");
+check("someone who's square says so in the same place", (await bob.locator(".hero-page").first().locator(".hero-figure").getAttribute("data-text")) === "You're settled" && (await alice.locator('.hero-page[data-member="Bob"] .hero-figure').getAttribute("data-text")) === "Settled" || (await seen(alice.locator('.hero-page[data-member="Bob"] .hero-figure[data-text="Settled"]').waitFor({ state: "attached", timeout: 8000 }))));
 check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "You're settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
 check("one payment is left to make", (await alice.locator(".transfers li").count()) === 1);
 await tab(alice, "Activity");

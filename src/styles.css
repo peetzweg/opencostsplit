@@ -766,10 +766,74 @@ code {
   letter-spacing: -0.035em;
 }
 
+/* Your own figure, and beside it, a swipe away each, everyone else's. The row of them reaches the
+   edges of the screen, so a figure leaves past the edge rather than being cut off at the margin. */
+.hero-pages {
+  display: flex;
+  column-gap: calc(var(--gutter) * 2);
+  margin: 0 calc(-1 * (var(--safe-right) + var(--gutter))) 0 calc(-1 * (var(--safe-left) + var(--gutter)));
+  padding: 0 calc(var(--safe-right) + var(--gutter)) 0 calc(var(--safe-left) + var(--gutter));
+  scroll-padding: 0 calc(var(--safe-right) + var(--gutter)) 0 calc(var(--safe-left) + var(--gutter));
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.hero-pages::-webkit-scrollbar {
+  display: none;
+}
+
+.hero-page {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* A figure or a word: the same height either way, so nothing below moves from one person to the next. */
+.hero-page .hero-figure {
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+}
+
+.hero-dots {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 6px -7px;
+}
+
+/* (Twenty people is twenty-one dots: they move closer together before they run out of room.) */
+.hero-dots button {
+  flex: 0 1 20px;
+  min-width: 8px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-dots button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--label-3);
+  transition:
+    background-color 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+.hero-dots button[aria-current]::before {
+  background: var(--label);
+  transform: scale(1.15);
+}
+
 /* Under the figure, as quiet as the label above it. */
 .hero-total {
-  /* The figure's line box is taller than its digits: sit close under them. */
-  margin-top: -6px;
+  margin-top: 0;
   font-size: 15px;
   color: var(--label-2);
   font-variant-numeric: tabular-nums;

@@ -70,7 +70,6 @@ export const en = {
   "hero.total": "{amount} spent in total",
   "hero.isOwed": "{name} is owed",
   "hero.owes": "{name} owes",
-  "hero.isSettled": "{name} is settled",
   "hero.settledWord": "Settled",
   "hero.pages": "Whose balance",
   "empty.title": "Nothing yet",

@@ -60,7 +60,6 @@ export const de: Messages = {
   "hero.total": "{amount} insgesamt ausgegeben",
   "hero.isOwed": "{name} bekommt",
   "hero.owes": "{name} schuldet",
-  "hero.isSettled": "{name} ist quitt",
   "hero.settledWord": "Quitt",
   "hero.pages": "Wessen Saldo",
   "empty.title": "Noch nichts",

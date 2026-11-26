@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, type Payment } from "../core/index.ts";
 import { rich, t, type MessageKey } from "../i18n";
+import { tier } from "../tier";
 import { go, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, statusNote, timeAgo, useGroup, type Group } from "./group";
@@ -155,22 +156,64 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
     if (!allSettled) setMoment(false);
     was.current = allSettled;
   }, [allSettled]);
+  // Everyone else's balance is one swipe to the side each, in the same big type: the screen stays about
+  // one figure, and the others are there for whoever looks. Nothing to swipe to when all are square.
+  const others = allSettled ? [] : people.filter((m) => m.id !== me);
+  const pages = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(0);
+  const turn = (to: number) => {
+    const el = pages.current;
+    const target = el?.children[to] as HTMLElement | undefined;
+    if (el && target) el.scrollTo({ left: target.offsetLeft - el.offsetLeft, behavior: tier() === "none" ? "auto" : "smooth" });
+  };
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
-      <div className="hero-label">{t(watching ? "hero.spent" : allSettled ? "hero.square" : mine > 0 ? "hero.owed" : mine < 0 ? "hero.owe" : "hero.nothing")}</div>
-      <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? t("hero.allSettled") : mine === 0 ? t("hero.youSettled") : group.money(Math.abs(mine))}>
-        {watching ? (
-          <Money minor={totals(state).spent} currency={currency} />
-        ) : allSettled ? (
-          <span className="hero-settled">
-            {t("hero.allSettled")} <DrawnCheck size={44} />
-          </span>
-        ) : mine === 0 ? (
-          <span className="hero-settled">{t("hero.youSettled")}</span>
-        ) : (
-          <Money minor={Math.abs(mine)} currency={currency} />
-        )}
+      <div
+        className="hero-pages"
+        ref={pages}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const width = (el.firstElementChild as HTMLElement | null)?.offsetWidth || 1;
+          setPage(Math.round(el.scrollLeft / (width + parseFloat(getComputedStyle(el).columnGap || "0"))));
+        }}
+      >
+        <div className="hero-page">
+          <div className="hero-label">{t(watching ? "hero.spent" : allSettled ? "hero.square" : mine > 0 ? "hero.owed" : mine < 0 ? "hero.owe" : "hero.nothing")}</div>
+          <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? t("hero.allSettled") : mine === 0 ? t("hero.youSettled") : group.money(Math.abs(mine))}>
+            {watching ? (
+              <Money minor={totals(state).spent} currency={currency} />
+            ) : allSettled ? (
+              <span className="hero-settled">
+                {t("hero.allSettled")} <DrawnCheck size={44} />
+              </span>
+            ) : mine === 0 ? (
+              <span className="hero-settled">{t("hero.youSettled")}</span>
+            ) : (
+              <Money minor={Math.abs(mine)} currency={currency} />
+            )}
+          </div>
+        </div>
+        {others.map((m) => {
+          const theirs = net.get(m.id) ?? 0;
+          const name = displayName(m);
+          return (
+            <div className="hero-page" key={m.id} data-member={m.name} aria-hidden={others.indexOf(m) + 1 === page ? undefined : true}>
+              <div className="hero-label">{theirs > 0 ? t("hero.isOwed", { name }) : theirs < 0 ? t("hero.owes", { name }) : name}</div>
+              <div className="hero-figure" data-text={theirs === 0 ? t("hero.settledWord") : group.money(Math.abs(theirs))}>
+                {theirs === 0 ? <span className="hero-settled">{t("hero.settledWord")}</span> : <Money minor={Math.abs(theirs)} currency={currency} />}
+              </div>
+            </div>
+          );
+        })}
       </div>
+      {/* One dot per person: where you are among them, and a way there for a mouse or a keyboard. */}
+      {others.length > 0 && (
+        <div className="hero-dots" role="group" aria-label={t("hero.pages")}>
+          {[undefined, ...others].map((m, i) => (
+            <button type="button" key={m?.id ?? "me"} aria-label={m ? displayName(m) : group.name(me)} aria-current={i === page ? "true" : undefined} onClick={() => turn(i)} />
+          ))}
+        </div>
+      )}
       {/* What the group has spent, said quietly: the figure above is yours, this is everyone's. (A watcher's figure already is the total.) */}
       {!watching && (
         <div className="hero-total" data-testid="total-spent">
