@@ -23,3 +23,19 @@ fit();
 addEventListener("resize", fit);
 visualViewport?.addEventListener("resize", fit);
 screen.orientation?.addEventListener("change", fit);
+
+/**
+ * How much of the bottom of the page the keyboard covers. Where the browser resizes the page for the
+ * keyboard (Android, per the viewport meta tag) that's nothing; on iOS the page stays as tall as it
+ * was, and a sheet has to move up by this much to keep its button in view.
+ */
+function keyboard() {
+  const vv = visualViewport;
+  const covered = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+  const up = covered > 80;
+  document.documentElement.style.setProperty("--keyboard", `${up ? Math.round(covered) : 0}px`);
+  document.documentElement.classList.toggle("keyboard-up", up);
+}
+keyboard();
+visualViewport?.addEventListener("resize", keyboard);
+visualViewport?.addEventListener("scroll", keyboard);
