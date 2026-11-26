@@ -38,6 +38,7 @@ export function Keypad({ onKey, decimals }: { onKey: (key: Key) => void; decimal
             type="button"
             key={key}
             className="key"
+            data-key={key}
             aria-label={key === "back" ? "Backspace" : key === "." ? "Decimal point" : undefined}
             // Touch and mouse: on the way down. (A click with no pointer behind it is a screen reader or a keyboard.)
             onPointerDown={() => onKey(key)}

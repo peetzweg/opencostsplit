@@ -58,6 +58,10 @@ let lastMotion: Motion = "none";
 const scrolls = new Map<string, number>();
 const scroller = () => document.querySelector<HTMLElement>("#root .scroll");
 
+/** Which change of screen is the latest, and what it has marked to travel. */
+let serial = 0;
+let named: HTMLElement[] = [];
+
 const canTransition = () => "startViewTransition" in document && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A screen that is still reading its data marks itself `data-loading`; the new page is shown once it has it (or soon anyway). */
@@ -83,10 +87,16 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   lastMotion = motion;
   if (motion === "none" || !canTransition()) return commit();
   const root = document.documentElement;
+  // A transition that's still running is cut short by this one. Its marks come off now: left to its own
+  // clean-up, which runs a moment later, they'd take this one's marks with them, and the name that should
+  // travel would be drawn twice. (Seen frame by frame: back, pressed while a screen was still sliding in.)
+  const mine = ++serial;
+  for (const el of named) el.style.viewTransitionName = "";
+  named = [];
+  delete root.dataset.fly;
   root.dataset.nav = motion;
   const next = currentRoute();
   const group = previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
-  const named: HTMLElement[] = [];
   const carry = (el: HTMLElement | null) => el && ((el.style.viewTransitionName = NAME), named.push(el));
   if (group) {
     root.dataset.fly = "";
@@ -95,11 +105,13 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   const transition = document.startViewTransition(async () => {
     flushSync(commit);
     await settled();
-    if (group) carry(rowName(group));
+    if (group && mine === serial) carry(rowName(group));
   });
   void transition.finished.finally(() => {
+    if (mine !== serial) return;
     for (const el of named) el.style.viewTransitionName = "";
-    if (root.dataset.nav === motion) delete root.dataset.nav;
+    named = [];
+    delete root.dataset.nav;
     delete root.dataset.fly;
   });
 }

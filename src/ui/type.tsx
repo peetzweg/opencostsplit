@@ -1,15 +1,29 @@
 import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "motion/react";
+import { useLayoutEffect, useRef } from "react";
 import { currencyDigits } from "../core/index.ts";
 import { useTier } from "../tier";
 
+const sharedStart = (a: string, b: string) => {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+};
+
 /**
  * A label that changes by letting go of the letters it no longer needs and keeping the ones it does:
- * "Add expense" becomes "Add €42.50" with "Add" standing still. Letters are matched by which
+ * "Add €42.50" becomes "Add €42.80" with "Add €42." standing still. Letters are matched by which
  * occurrence of the letter they are, so shared ones slide instead of being redrawn.
+ *
+ * Only between labels that begin the same way. Two that share nothing ("Who paid?" and "New expense",
+ * "Next" and "Add €42.50") would pass through a jumble of both on the way, so those simply change, with
+ * a short fade. (Seen frame by frame.)
  */
 export function Morph({ text }: { text: string }) {
   const full = useTier() === "full";
+  const last = useRef({ text, turn: 0 });
+  if (last.current.text !== text) last.current = { text, turn: sharedStart(last.current.text, text) >= 3 ? last.current.turn : last.current.turn + 1 };
+  const { turn } = last.current;
   // A slow phone gets the new label at once: a spring per letter is the first thing to stutter.
   if (!full) return <span className="morph">{text}</span>;
   const seen = new Map<string, number>();
@@ -19,7 +33,7 @@ export function Morph({ text }: { text: string }) {
     return { char, key: `${char}${n}` };
   });
   return (
-    <span className="morph">
+    <span className="morph" key={turn} data-swapped={turn > 0 ? "" : undefined}>
       <span className="sr-only">{text}</span>
       <AnimatePresence mode="popLayout" initial={false}>
         {letters.map(({ char, key }) => (
@@ -72,8 +86,32 @@ export function Typed({ text, sign, quiet, caret = false }: { text: string; sign
   const dot = text.endsWith(".") ? decimalMark : "";
   const shown = new Intl.NumberFormat(undefined, format).format(Number(text) || 0) + dot;
   const full = useTier() === "full";
+  const root = useRef<HTMLSpanElement>(null);
+  const places = useRef<number[]>(undefined);
+  // The digits glide to their new places when the number gets wider or narrower; the sign in front and
+  // the caret behind are ours, and would jump there at once. They're moved the same way, over the same
+  // time. (Seen frame by frame: "$" and the caret snapping a few pixels while the digits slid.)
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const parts = [...el.querySelectorAll<HTMLElement>(".typed-sign, .caret")];
+    const flow = el.querySelector("number-flow-react") as (HTMLElement & { transformTiming?: EffectTiming }) | null;
+    // Where each one is laid out (transforms don't count), and how far a move still under way has it from there.
+    const laid = parts.map((part) => part.offsetLeft);
+    const before = places.current;
+    places.current = laid;
+    if (!full || !flow || !before || before.length !== laid.length) return;
+    parts.forEach((part, i) => {
+      const under = new DOMMatrixReadOnly(getComputedStyle(part).transform).m41;
+      const from = before[i]! + under - laid[i]!;
+      for (const running of part.getAnimations()) if ((running as Animation & { id: string }).id === "follow") running.cancel();
+      if (Math.abs(from) < 0.5) return;
+      const follow = part.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], flow.transformTiming ?? { duration: 900, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+      follow.id = "follow";
+    });
+  });
   return (
-    <span className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown}>
+    <span ref={root} className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown}>
       <span className="typed-sign">{sign}</span>
       {full ? (
         <>

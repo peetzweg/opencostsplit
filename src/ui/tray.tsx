@@ -7,7 +7,12 @@ import { Morph } from "./type";
 
 export { AnimatePresence as Trays } from "motion/react";
 
-const SWAP = { duration: 0.2, ease: [0.25, 1, 0.5, 1] } as const;
+/**
+ * Between steps the old one is gone before the new one is there to read: a quick fade out, then the
+ * new step settles in. Both at once for the same time put two layouts on top of each other.
+ */
+const ARRIVE = { duration: 0.22, delay: 0.07, ease: [0.25, 1, 0.5, 1] } as const;
+const LEAVE = { duration: 0.09, ease: "linear" } as const;
 const DISMISS_DISTANCE = 120;
 /** A flick this fast (px/ms) dismisses, however short the drag. Only the last stretch of it counts. */
 const DISMISS_FLICK = 0.6;
@@ -127,7 +132,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
               </button>
             </header>
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)" }} exit={away} transition={tier === "none" ? { duration: 0 } : SWAP}>
+              <motion.div key={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)", transition: tier === "none" ? { duration: 0 } : ARRIVE }} exit={{ opacity: 0, transition: tier === "none" ? { duration: 0 } : LEAVE }}>
                 {children}
               </motion.div>
             </AnimatePresence>

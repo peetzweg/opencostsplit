@@ -9,7 +9,7 @@ import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { Keypad, press, type Key } from "./keypad";
 import { PAYMENT_OBJECT } from "./objects";
-import { launch, shake } from "./play";
+import { shake } from "./play";
 import { Tray } from "./tray";
 import { Money, Morph, Typed } from "./type";
 
@@ -64,7 +64,6 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   const [payee, setPayee] = useState(to ?? "");
   const [amountText, setAmountText] = useState(amount ? plainAmount(amount, currency) : "");
   const [date, setDate] = useState(today());
-  const thing = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const chips = useRef<HTMLDivElement>(null);
   const value = parseAmount(amountText, currency) ?? 0;
@@ -74,7 +73,6 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   async function save() {
     if (!payer || !payee || payer === payee) return shake(chips.current);
     if (!value || typeof parsePayment(body) === "string") return shake(figure.current);
-    launch(paymentId, thing.current?.querySelector("img"));
     await client.dispatch("payment.add", body, { id: paymentId });
     haptic();
     back(home);
@@ -85,7 +83,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
       {step === "amount" ? (
         <>
           <div className="entry">
-            <div className="entry-thing" ref={thing}>
+            <div className="entry-thing">
               <Thing id={PAYMENT_OBJECT} size={72} />
             </div>
             <div className="figure" ref={figure} data-testid="amount">

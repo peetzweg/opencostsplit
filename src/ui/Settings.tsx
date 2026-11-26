@@ -8,6 +8,10 @@ import { PasteLink } from "./Home";
 import { ChevronIcon } from "./icons";
 import { Tray } from "./tray";
 
+/** Asked once, ahead of time: a row that turns up while the tray is still sliding in makes it grow on the way. */
+let persistedBefore: boolean | undefined;
+void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
+
 type Step = "main" | "device" | "paste" | "install" | "about";
 const TITLES: Record<Step, string> = { main: "Settings", device: "Another device", paste: "Open a link", install: "Add to Home Screen", about: `About ${APP_NAME}` };
 
@@ -17,12 +21,12 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
   const update = usePwa((s) => s.update);
   const installed = usePwa((s) => s.installed);
   const canPrompt = usePwa((s) => s.canPrompt);
-  const [persisted, setPersisted] = useState<boolean>();
+  const [persisted, setPersisted] = useState(persistedBefore);
   const [name, setName] = useState(() => store.lastName());
   const [step, setStep] = useState<Step>("main");
   const [build, setBuild] = useState(false);
   const press = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const refreshStorage = async () => setPersisted(await navigator.storage?.persisted?.());
+  const refreshStorage = async () => setPersisted((persistedBefore = await navigator.storage?.persisted?.()));
   useEffect(() => void refreshStorage(), []);
   const canMove = spaces?.some((s) => s.shared && s.key && !s.denied);
   const row = (label: string, onClick: () => void, value?: string) => (

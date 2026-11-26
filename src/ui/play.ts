@@ -45,12 +45,13 @@ export function launch(id: string, el: HTMLElement | null | undefined) {
   const copy = el.cloneNode(true) as HTMLElement;
   Object.assign(copy.style, { position: "fixed", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, margin: "0", zIndex: "60", pointerEvents: "none", transformOrigin: "0 0" });
   document.body.appendChild(copy);
-  el.style.visibility = "hidden";
+  // (Opacity, not visibility: the picture's own load handler sets visibility, and would bring it back.)
+  el.style.opacity = "0";
   // Nowhere to land (the row is on another tab, or far down the list): the copy just goes.
   const timer = setTimeout(() => {
     flying = undefined;
     copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished.then(() => copy.remove(), () => copy.remove());
-  }, 500);
+  }, 300);
   flying = { id, copy, from, timer };
 }
 
@@ -64,7 +65,7 @@ export function land(id: string, target: HTMLElement | null | undefined) {
   flying = undefined;
   const to = target.getBoundingClientRect();
   const [dx, dy, scale] = [to.left - from.left, to.top - from.top, to.width / from.width];
-  target.style.visibility = "hidden";
+  target.style.opacity = "0";
   const flight = copy.animate(
     [
       { transform: "translate(0, 0) scale(1)", offset: 0 },
@@ -76,7 +77,7 @@ export function land(id: string, target: HTMLElement | null | undefined) {
   );
   const done = () => {
     copy.remove();
-    target.style.visibility = "";
+    target.style.opacity = "";
     squash(target);
   };
   flight.finished.then(done, done);

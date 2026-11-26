@@ -64,10 +64,10 @@ export function useSettled() {
 }
 
 /** A segmented control: the highlight slides to the choice instead of jumping. */
-export function Segments<T extends string>({ value, options, onChange, kind, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; kind: "tab" | "radio"; label?: string }) {
+export function Segments<T extends string>({ value, options, onChange, kind, label, fade }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; kind: "tab" | "radio"; label?: string; fade?: string }) {
   const index = Math.max(0, options.findIndex(([v]) => v === value));
   return (
-    <div className="segments" role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label}>
+    <div className="segments" role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} data-fade={fade}>
       <span className="segment-thumb" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
       {options.map(([v, text]) => (
         <button type="button" key={v} role={kind} {...(kind === "tab" ? { "aria-selected": v === value } : { "aria-checked": v === value })} className="segment" onClick={() => onChange(v)}>

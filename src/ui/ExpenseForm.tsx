@@ -93,6 +93,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const [selected, setSelected] = useState<string>();
   const [typing, setTyping] = useState(false);
   const [query, setQuery] = useState("");
+  // The picture pops in when the words being typed point to a new one, not each time this step comes back.
+  const [popped, setPopped] = useState<string>();
   // "Next" was pressed where the description field wasn't on screen: it takes the focus once it is.
   const [wanted, setWanted] = useState(false);
   const thing = useRef<HTMLButtonElement>(null);
@@ -193,7 +195,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           <div className="entry">
             {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label="Choose a picture" onClick={() => (setQuery(""), setStep("object"))}>
-              <span key={object}>
+              <span key={object} data-pop={popped === object ? "" : undefined}>
                 <Thing id={object} size={72} still />
               </span>
             </button>
@@ -206,7 +208,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} sign={sign} caret={!typing} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTimeout(() => setTyping(false), 160)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => setTyping(true)} onBlur={() => setTimeout(() => setTyping(false), 160)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
           <div className="chips" hidden={typing}>

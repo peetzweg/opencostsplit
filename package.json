@@ -13,7 +13,8 @@
     "deploy": "pnpm build && wrangler deploy",
     "cli": "tsx cli/index.ts",
     "e2e": "tsx scripts/e2e.ts",
-    "ui": "tsx scripts/ui-smoke.ts"
+    "ui": "tsx scripts/ui-smoke.ts",
+    "motion": "tsx scripts/motion-audit.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

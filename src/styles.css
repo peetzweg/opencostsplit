@@ -826,8 +826,12 @@ code {
   gap: 24px;
 }
 
-/* Changing tabs: the new list fades in. Not when the screen itself is arriving. */
-.panel[data-fade] {
+/* Changing tabs: the new list fades in. Not when the screen itself is arriving. The same for what
+   turns up at the top with a group's first expense, and for the figure when it becomes words. */
+.panel[data-fade],
+.hero[data-fade],
+.segments[data-fade],
+.hero[data-fade] .hero-figure > * {
   transition: opacity 200ms var(--ease-out);
 
   @starting-style {
@@ -1136,6 +1140,11 @@ code {
   display: inline-block;
 }
 
+/* A label that shares nothing with the one before just changes, with a short fade. */
+.morph[data-swapped] {
+  animation: fade 160ms var(--ease-out);
+}
+
 /* ---------- Money ---------- */
 
 /* What an expense tray is about: its object, and the figure, as big as the tray allows. */
@@ -1158,6 +1167,9 @@ code {
 /* The object pops in when the words point to a different one. */
 .entry-thing > span {
   display: block;
+}
+
+.entry-thing > span[data-pop] {
   animation: pop 500ms var(--spring) both;
 }
 
@@ -1195,6 +1207,10 @@ code {
 .typed-sign {
   margin-right: 0.04em;
   color: var(--label-3);
+}
+
+.typed number-flow-react {
+  transition: color 200ms var(--ease-out);
 }
 
 .typed[data-empty] number-flow-react {
@@ -1712,7 +1728,7 @@ html[data-motion="light"] .avatar {
   transition-timing-function: var(--ease-out);
 }
 
-html[data-motion="light"] .entry-thing > span,
+html[data-motion="light"] .entry-thing > span[data-pop],
 html[data-motion="light"] .hero[data-moment] .hero-crowd > span,
 html[data-motion="light"] .hero[data-moment] .hero-settled {
   animation: fade 200ms var(--ease-out) both;
@@ -1733,7 +1749,7 @@ html[data-motion="none"] .tray-layer[data-leaving] .tray {
   opacity: 0;
 }
 
-html[data-motion="none"] .entry-thing > span {
+html[data-motion="none"] .entry-thing > span[data-pop] {
   animation: none;
 }
 

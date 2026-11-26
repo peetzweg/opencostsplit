@@ -62,9 +62,9 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
         </div>
       )}
       <Rejected group={group} />
-      {started && <Hero group={group} />}
+      {started && <Hero group={group} fade={settled} />}
       <Status group={group} />
-      {(started || tab !== "expenses") && <Segments kind="tab" value={tab} options={TABS} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
+      {(started || tab !== "expenses") && <Segments kind="tab" fade={settled} value={tab} options={TABS} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
       <div className="panel" key={tab} data-fade={settled}>
         {tab === "expenses" && <Expenses group={group} id={id} />}
         {tab === "balances" && <Balances group={group} id={id} />}
@@ -126,7 +126,7 @@ function Rejected({ group }: { group: Group }) {
  * the group is paid while you watch, it gets its moment: the figure rolls down to nothing, a check
  * draws itself, and everyone hops. Once; after that it's just "All settled".
  */
-function Hero({ group }: { group: Group }) {
+function Hero({ group, fade }: { group: Group; fade?: string }) {
   const { net, me, state, watching, currency, people } = group;
   const mine = (me && net.get(me)) || 0;
   // (Settled with whom? A group of one has nobody to be square with.)
@@ -139,7 +139,7 @@ function Hero({ group }: { group: Group }) {
     was.current = allSettled;
   }, [allSettled]);
   return (
-    <section className="hero" data-moment={moment ? "" : undefined}>
+    <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
       <div className="hero-label">{watching ? "Spent so far" : allSettled ? "Everyone's square" : mine > 0 ? "You're owed" : mine < 0 ? "You owe" : "Nothing to pay"}</div>
       <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? "All settled" : mine === 0 ? "You're settled" : group.money(Math.abs(mine))}>
         {watching ? (
