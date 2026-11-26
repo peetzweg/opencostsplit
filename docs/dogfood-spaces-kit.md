@@ -196,12 +196,20 @@ Both lean on people having a colour or an animal of their own, so they only make
 
 ## Tests
 
+As of round 5 (2026-11-27):
+
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
-| Core unit tests (`pnpm -F costsplit test`) | 32 | pass | n/a |
-| `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 84 | pass | pass |
-| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 87 against `vite dev`, 95 against a build (8 PWA checks) | pass | pass (95) |
-| `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | pass | not rerun |
+| Unit tests (`pnpm -F costsplit test`): the core, and the translations | 41 (36 core, 5 for the three dictionaries) | pass | n/a |
+| `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 98 | pass | pass |
+| `scripts/ui-smoke.ts`: phones at 390 px, a German, a Spanish and a French phone, and a 1440 px window in Chrome, Firefox and WebKit | 193 against `vite dev`, 201 against a build (8 PWA checks) | pass | pass (201) |
+| `scripts/motion-audit.ts` (`pnpm -F costsplit motion`): 48 interactions recorded frame by frame in each motion tier, at phone or desktop size | contact sheets to look at, plus numbers per frame | nothing flagged | n/a |
+| iOS simulator (iPhone 17, iOS 27, Safari, software keyboard), driven by a throwaway XCUITest | by eye, from screenshots and `recordVideo` frames: one caret, the keyboard coming and going, the swipe between balances, a phone set to German | done | German checked against production |
+| `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | not rerun: the kit wasn't touched this round | not rerun |
+
+What the new checks cover: one caret at a time (six states); German grouping, the comma key, the sign after the amount, money in the device's format whatever the group's currency, Spanish sentences, English for a language the app doesn't speak, the override in Settings; unknown fields refused and `x` kept through edits (unit and against the server); the total under the hero; everyone else's balance by swipe and by dot; the desktop layout, an expense by keyboard alone, focus, hover, paste, three window sizes; the avatar switch, both ways, across phones.
+
+Two things only production's speed showed, both fixed: a tray step that's leaving kept its number pad mounted for 90 ms next to the new step's, so a key in that moment could be entered twice (`useIsPresent` in `keypad.tsx`); and what had the focus behind a tray kept it for a moment after becoming unreachable, so letters meant for the tray went nowhere (`held` in `tray.tsx`). And one only a German phone showed: three German chips didn't fit a row, and the second row pushed the tray's button under Safari's toolbar. The labels are shorter now, and when chips do wrap (a long name will do it in any language) the pad gives the height back.
 
 Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control and caching the app's files (without announcing it), a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
 
@@ -212,6 +220,8 @@ pnpm -F costsplit test
 pnpm -F costsplit exec vite --port 5175 --strictPort     # never 5173 (otomo) or 5174 (todo)
 BASE=http://localhost:5175 pnpm -F costsplit e2e
 BASE=http://localhost:5175 SHOTS=1 pnpm -F costsplit ui  # SHOTS=1 rewrites apps/costsplit/docs/screens/
+BASE=http://localhost:5175 pnpm -F costsplit motion      # frame-by-frame sheets in /tmp/split-motion; WIDTH=1440 HEIGHT=900 for a desktop, TIERS=full, ONLY=save
+pnpm -F costsplit exec playwright-core install firefox webkit   # once, for the desktop checks in the other two engines
 pnpm -F costsplit run deploy
 BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit e2e
 BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit ui
