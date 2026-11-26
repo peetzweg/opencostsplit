@@ -58,7 +58,7 @@ const tray = (page: Page) => page.locator(".tray-layer:not([data-leaving]) .tray
 /** Type on the app's own number pad. "<" is backspace. */
 async function keys(page: Page, text: string) {
   // By what a key is, not what it's called: the decimal key reads "," on a German phone.
-  for (const c of text) await tray(page).locator(`.keypad [data-key="${c === "<" ? "back" : c}"]`).click();
+  for (const c of text) await tray(page).locator(`.keypad:not([data-gone]) [data-key="${c === "<" ? "back" : c}"]`).click();
 }
 /** What a figure in the tray reads: the amount being typed, or the total. */
 const figure = (page: Page, which: "amount" | "total") => tray(page).getByTestId(which).locator("[data-text]").getAttribute("data-text");
@@ -490,7 +490,7 @@ await closeSheet(alice);
   await hans.getByLabel("Dein Name").fill("Hans");
   await hans.getByRole("button", { name: "Gruppe anlegen" }).click();
   await hans.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
-  check("the pad's decimal key is a comma there", (await tray(hans).locator('.keypad [data-key="."]').innerText()) === "," && (await tray(hans).getByRole("button", { name: "Komma" }).count()) === 1);
+  check("the pad's decimal key is a comma there", (await tray(hans).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "," && (await tray(hans).getByRole("button", { name: "Komma" }).count()) === 1);
   await keys(hans, "1234.5");
   check("…the amount is grouped and marked the German way as it's typed", (await tray(hans).locator(".typed").getAttribute("data-shown")) === "1.234,5", await tray(hans).locator(".typed").getAttribute("data-shown"));
   check("…and the currency's sign stands after it, where Germans write it", (await tray(hans).locator(".typed-sign[data-after]").innerText()) === "$" && (await tray(hans).locator(".typed > *").last().evaluate((el) => el.className)) === "typed-sign");
@@ -544,7 +544,7 @@ await closeSheet(alice);
   await fleur.getByLabel("Your name").fill("Fleur");
   await fleur.getByRole("button", { name: "Create group" }).click();
   await startExpense(fleur, "Vin", "7.5");
-  check("…while numbers stay the device's own: a comma on the pad, \"7,50 €\" on the button", (await tray(fleur).locator('.keypad [data-key="."]').innerText()) === "," && (await seen(tray(fleur).getByRole("button", { name: /^Add 7,50\s€$/ }).waitFor({ timeout: 3000 }))));
+  check("…while numbers stay the device's own: a comma on the pad, \"7,50 €\" on the button", (await tray(fleur).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "," && (await seen(tray(fleur).getByRole("button", { name: /^Add 7,50\s€$/ }).waitFor({ timeout: 3000 }))));
 }
 
 // 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------

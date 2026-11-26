@@ -1481,6 +1481,11 @@ code {
   font-weight: 600;
 }
 
+/* The pad of a step that's leaving takes no more taps. */
+.keypad[data-gone] {
+  pointer-events: none;
+}
+
 /* Under a finger, or as its key on a real keyboard goes down. */
 .key:active,
 .key[data-pressed] {

@@ -1,3 +1,4 @@
+import { useIsPresent } from "motion/react";
 import { useEffect, useRef } from "react";
 import { BackspaceIcon } from "./icons";
 import { decimalMark, t } from "../i18n";
@@ -23,7 +24,11 @@ export function press(text: string, key: Key, decimals: number): string {
  */
 export function Keypad({ onKey, onPaste, decimals }: { onKey: (key: Key) => void; onPaste?: (text: string) => void; decimals: number }) {
   const pad = useRef<HTMLDivElement>(null);
+  // A step that's on its way out of the tray is still in the page for a moment, pad and all, next to the
+  // step that's arriving. Only the pad that's staying listens: a key typed in that moment goes in once.
+  const present = useIsPresent();
   useEffect(() => {
+    if (!present) return;
     const elsewhere = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
     const onDown = (e: KeyboardEvent) => {
       if (elsewhere(e) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -47,10 +52,10 @@ export function Keypad({ onKey, onPaste, decimals }: { onKey: (key: Key) => void
       removeEventListener("keydown", onDown);
       removeEventListener("paste", onPasted);
     };
-  }, [onKey, onPaste]);
+  }, [onKey, onPaste, present]);
   const keys: (Key | undefined)[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", decimals > 0 ? "." : undefined, "0", "back"];
   return (
-    <div className="keypad" ref={pad}>
+    <div className="keypad" ref={pad} data-gone={present ? undefined : ""}>
       {keys.map((key, i) =>
         key ? (
           <button

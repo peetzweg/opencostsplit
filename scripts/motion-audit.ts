@@ -128,7 +128,7 @@ for (const tier of TIERS) {
     });
   const cdp = await context.newCDPSession(page);
   const tray = () => page.locator(".tray-layer:not([data-leaving]) .tray");
-  const key = (k: string) => tray().locator(`.keypad [data-key="${k}"]`).click();
+  const key = (k: string) => tray().locator(`.keypad:not([data-gone]) [data-key="${k}"]`).click();
   let n = 0;
   const rec = (name: string, action: () => Promise<unknown>, ms?: number) => record(page, cdp, dir, `${String(++n).padStart(2, "0")}-${name}`, action, ms);
 
