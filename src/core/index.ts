@@ -5,5 +5,6 @@
 export * from "./balances.ts";
 export * from "./csv.ts";
 export * from "./money.ts";
+export * from "./names.ts";
 export * from "./ops.ts";
 export * from "./rules.ts";

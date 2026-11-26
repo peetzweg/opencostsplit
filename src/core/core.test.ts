@@ -11,6 +11,8 @@ import {
   formatMoney,
   groupReducer,
   parseAmount,
+  groupInitials,
+  initials,
   parseExpense,
   plainAmount,
   settle,
@@ -380,4 +382,24 @@ test("a draft becomes a body the rules accept, for each kind of split", async ()
   assert.equal(rule("expense.add", shares), true);
   assert.match(String(draftExpense({ ...base, split: { mode: "exact", amounts: { [ANNA]: 400, [BOB]: 500 } } }, "e")), /add up/);
   assert.match(String(draftExpense({ ...base, split: { mode: "equal", among: [] } }, "e")), /at least one person/);
+});
+
+test("initials: two letters, by what a person would call a letter", () => {
+  assert.equal(initials("Phil Czek"), "PC");
+  assert.equal(initials("Phil"), "Ph");
+  assert.equal(initials("  anna maria   von trapp "), "AT");
+  assert.equal(initials("p"), "P");
+  assert.equal(initials(""), "?");
+  assert.equal(initials("Émile"), "Ém");
+  assert.equal(initials("李小龍"), "李小");
+  assert.equal(initials("👩‍🚀 Sam"), "👩‍🚀S", "an emoji made of several code points is one letter");
+  assert.equal(initials("🇩🇪"), "🇩🇪");
+  const group = groupInitials([
+    { id: "a", name: "Phil" },
+    { id: "b", name: "Philippa" },
+    { id: "c", name: "Paula" },
+    { id: "d", name: "Pia Czerny" },
+    { id: "e", name: "Per Carlsen" },
+  ]);
+  assert.deepEqual([...group.values()], ["Phi", "Phi", "Pa", "PCz", "PCa"], "people who would share initials get a third letter");
 });
