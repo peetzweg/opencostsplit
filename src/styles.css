@@ -228,10 +228,22 @@ input::placeholder {
   outline-offset: 2px;
 }
 
-/* A text field shows it has focus with its caret. */
+/* A text field shows it has focus with its caret. A menu or a date has no caret: the row or chip it sits in gets the ring. */
 input:focus-visible,
 select:focus-visible {
   outline: none;
+}
+
+.form-row:has(select:focus-visible),
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--label);
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+
+.chip:has(input:focus-visible) {
+  outline-offset: 2px;
+  border-radius: 19px;
 }
 
 code {
@@ -1345,7 +1357,9 @@ code {
   font-weight: 600;
 }
 
-.key:active {
+/* Under a finger, or as its key on a real keyboard goes down. */
+.key:active,
+.key[data-pressed] {
   transform: scale(0.92);
   background: var(--fill);
   transition-duration: 0s;
@@ -1739,6 +1753,270 @@ html[data-nav="fade"]::view-transition-new(root) {
   from {
     transform: translateY(22px) scale(0.4);
     opacity: 0;
+  }
+}
+
+/* ---------- A wide window, a mouse, a keyboard ---------- */
+
+/*
+ * The decisions behind this section are in docs/desktop.md. In short: the list of groups stays on the
+ * left with the group beside it; a tray is a dialog near the top of the window instead of a sheet at
+ * the bottom; things answer to a mouse over them only where there is a mouse; and whatever was reached
+ * with the keyboard shows where it is.
+ */
+.panes {
+  --list: clamp(300px, 26vw, 360px);
+  display: grid;
+  grid-template-columns: var(--list) minmax(0, 1fr);
+  height: 100%;
+}
+
+/* A dialog belongs to what it's about: it sits over the group, in line with its column, not over the seam. */
+html:has(.panes) .tray-layer {
+  padding-left: calc(clamp(300px, 26vw, 360px) + 24px);
+}
+
+.pane-list,
+.pane-main {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pane-list {
+  border-right: 0.5px solid var(--separator);
+}
+
+/* Its own layer when the address changes: the group changes, the list beside it holds still. */
+.pane-main {
+  view-transition-name: pane;
+}
+
+.pane-main .screen {
+  max-width: 640px;
+}
+
+/* The list is right there: no way back to it is needed. */
+.pane-main .nav-back[data-to-list] {
+  display: none;
+}
+
+/* In its column the list is a list, not a title page: names a size down, and the one that's open marked. */
+.pane-list .large-title {
+  font-size: 34px;
+}
+
+.pane-list .groups > li + li {
+  border-top: 0;
+}
+
+.pane-list .group-row {
+  margin: 0 -14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.pane-list .group-name {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.pane-list .group-line {
+  margin-top: 3px;
+}
+
+.pane-list .group-row[aria-current] {
+  background: var(--fill);
+}
+
+html[data-nav="pane"]::view-transition-old(pane) {
+  animation: page-out 110ms var(--ease-out) both;
+}
+
+html[data-nav="pane"]::view-transition-new(pane) {
+  animation: fade 180ms 60ms var(--ease-out) both;
+}
+
+/* A tray in a wide window: a dialog, a fixed distance from the top, so its title and its close button
+   stay put while it grows and shrinks downwards. It fades and scales a little; it doesn't travel. */
+@media (min-width: 700px) {
+  .tray-layer {
+    align-items: flex-start;
+    padding: max(48px, 11vh) 24px 24px;
+  }
+
+  .tray {
+    max-width: 440px;
+    transform-origin: 50% 0;
+    transition:
+      transform 180ms var(--ease-out),
+      opacity 180ms var(--ease-out);
+
+    @starting-style {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+  }
+
+  .tray-layer[data-leaving] .tray {
+    transform: scale(0.98);
+    opacity: 0;
+    transition-duration: 130ms;
+  }
+
+  .tray-scrim {
+    transition-duration: 180ms;
+  }
+
+  .tray-size {
+    max-height: calc(100dvh - max(48px, 11vh) - 24px);
+  }
+
+  .tray-head {
+    touch-action: auto;
+  }
+
+  /* Keys for a pointer needn't be as tall as keys for a thumb. */
+  .key {
+    height: 48px;
+  }
+}
+
+/* A short window (a 13-inch laptop with the browser's bars): the dialog starts higher and its pad is
+   lower, so that the button under it is in the window without scrolling. */
+@media (min-width: 700px) and (max-height: 800px) {
+  .tray-layer {
+    padding-top: 24px;
+  }
+
+  .tray-size {
+    max-height: calc(100dvh - 48px);
+  }
+
+  .key {
+    height: 42px;
+    font-size: 25px;
+  }
+}
+
+/* Closed with Escape: gone, without ceremony. */
+.tray-layer[data-instant] .tray,
+.tray-layer[data-instant] .tray-scrim {
+  transition: none;
+  opacity: 0;
+}
+
+/* A mouse over something that can be pressed. Only where there is a mouse: a finger would leave the
+   state behind after every tap. */
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: var(--fill-2);
+  }
+
+  .button.primary:hover:not(:disabled),
+  .capsule:hover {
+    background: var(--label);
+    opacity: 0.84;
+  }
+
+  .button.danger:hover:not(:disabled) {
+    background: var(--bad);
+    opacity: 0.88;
+  }
+
+  .button[data-dim]:hover {
+    opacity: 0.45;
+  }
+
+  .chip:hover,
+  .tray-icon:hover,
+  .hint:hover {
+    background: var(--fill-2);
+  }
+
+  .icon-button {
+    border-radius: 50%;
+  }
+
+  .icon-button:hover,
+  .key:hover,
+  .person:hover,
+  .objects button:hover {
+    background: var(--fill);
+  }
+
+  .segment:hover {
+    color: var(--label);
+  }
+
+  .text-button:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .text-button.quiet:hover {
+    color: var(--label);
+  }
+
+  /* A row on the page lights up to its full width and a little beyond, like the row of a list on a Mac. */
+  .scroll .list .row-link,
+  .groups .group-row {
+    transition:
+      opacity 300ms var(--ease-out),
+      background-color 140ms var(--ease-out);
+  }
+
+  .scroll .list .row-link {
+    margin: 0 -12px;
+    padding-left: 12px;
+    padding-right: 12px;
+    width: calc(100% + 24px);
+    border-radius: 14px;
+  }
+
+  .scroll .list .row-link:hover:not(:disabled),
+  .groups .group-row:hover,
+  .tray .list .row-link:hover:not(:disabled) {
+    background: var(--fill);
+  }
+
+  .groups .group-row {
+    margin: 0 -14px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 16px;
+  }
+
+  .tray .list .row-link {
+    margin: 0 -16px;
+    padding: 10px 16px;
+    width: calc(100% + 32px);
+  }
+
+  .tray .list > li:first-child .row-link {
+    border-radius: 18px 18px 0 0;
+  }
+
+  .tray .list > li:last-child .row-link {
+    border-radius: 0 0 18px 18px;
+  }
+
+  .tray .list > li:only-child .row-link {
+    border-radius: 18px;
+  }
+
+  select,
+  label.chip,
+  .chip input {
+    cursor: pointer;
+  }
+
+  /* Scrollbars that keep to themselves. */
+  .scroll,
+  .tray-scroll,
+  .tray-size {
+    scrollbar-width: thin;
+    scrollbar-color: var(--label-3) transparent;
   }
 }
 

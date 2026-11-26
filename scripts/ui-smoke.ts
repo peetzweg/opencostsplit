@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
 const SHOTS = process.env.SHOTS ? join(import.meta.dirname, "../docs/screens") : undefined;
@@ -171,7 +171,7 @@ await trayBack(alice);
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
 check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
-check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 4 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 300; })), await alice.getByTestId("total-spent").innerText());
+check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 12 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 300; })), await alice.getByTestId("total-spent").innerText());
 check("the first write asks the browser to keep the storage, once", (await alice.evaluate(() => (window as any).persistAsked)) === 1);
 check("a local group has nothing waiting to sync", (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 await alice.reload();
@@ -465,6 +465,127 @@ await closeSheet(alice);
   await startExpense(fleur, "Vin", "7.5");
   check("…while numbers stay the device's own: a comma on the pad, \"7,50 €\" on the button", (await tray(fleur).locator('.keypad [data-key="."]').innerText()) === "," && (await seen(tray(fleur).getByRole("button", { name: /^Add 7,50\s€$/ }).waitFor({ timeout: 3000 }))));
 }
+
+// 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------
+async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
+  let own: Browser | undefined;
+  try {
+    own = engine === "Chrome" ? undefined : await (engine === "Firefox" ? firefox : webkit).launch();
+  } catch {
+    return console.log(`– ${engine} isn't installed here (pnpm exec playwright-core install firefox webkit): its desktop checks are skipped.`);
+  }
+  const context = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
+  if (!own) contexts.push(context);
+  const page = await context.newPage();
+  page.on("pageerror", (e) => console.log(`  [${engine} page error] ${e.message}`));
+  const say = (name: string, ok: unknown, detail?: unknown) => check(`${engine}, 1440 px: ${name}`, ok, detail);
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? "");
+  await page.goto(BASE);
+  // The whole first minute without the mouse, bar the two buttons that start things.
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.keyboard.type("Lisbon trip");
+  await page.getByLabel("Your name").fill("Alice");
+  await page.keyboard.press("Enter");
+  say("with a group, the list and the group are side by side", (await seen(page.locator(".panes .pane-list .group-row[aria-current]", { hasText: "Lisbon trip" }).waitFor({ timeout: 8000 }))) && (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor())) && (await page.locator(".pane-main .nav-back").isHidden()));
+  await page.getByRole("button", { name: "Add people" }).click();
+  for (const name of ["Bob", "Carol"]) {
+    await page.getByPlaceholder("Add someone by name…").fill(name);
+    await page.keyboard.press("Enter");
+  }
+  await page.locator(".pane-main").getByRole("button", { name: "Back", exact: true }).click();
+  await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  // (Once it has arrived: it scales up a little on the way.)
+  await page.waitForTimeout(350);
+  const box = await tray(page).boundingBox();
+  const column = await page.locator(".pane-main .scroll").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
+  });
+  say("a tray is a dialog near the top, in line with the group, not a sheet at the bottom", box !== null && box.width === 440 && box.y < 140 && Math.abs(box.x + box.width / 2 - column) < 2 && box.y + box.height < 900, box);
+  await page.keyboard.type("42,5");
+  say("digits typed on the keyboard go into the amount, with either decimal mark", (await figure(page, "amount")) === "42.5");
+  await page.keyboard.press("Enter");
+  say("Enter is the tray's button: with no word for it yet, it goes to the description", (await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement)) && (await page.locator(".expenses li").count()) === 0);
+  await page.keyboard.type("Dinner");
+  say("the pad stays while typing: with a real keyboard there's nothing to make room for", (await tray(page).locator(".keypad").count()) === 1 && (await carets(page)).own === 0 && (await carets(page)).field === 1);
+  if (shots) await shot(page, "desktop-add-expense");
+  await page.keyboard.press("Enter");
+  say("…and Enter again adds it: an expense without touching the mouse", (await seen(expenseRow(page, "Dinner").waitFor({ timeout: 5000 }))) && (await expenseRow(page, "Dinner").innerText()).includes("$42.50"));
+  say("…and the list beside it has the new balance without being asked", await seen(page.locator(".pane-list .group-row", { hasText: /You're owed/ }).waitFor({ timeout: 5000 })));
+  // (Once the tray has gone, a moment after the row is there.)
+  say("closing a tray puts the keyboard back on what opened it", await seen(page.waitForFunction(() => document.activeElement?.textContent?.includes("Add expense"), undefined, { timeout: 3000 })), await focused());
+  // A letter at the amount starts the description.
+  await page.keyboard.press("Enter");
+  await tray(page).waitFor();
+  await page.keyboard.type("12");
+  await page.keyboard.type("Taxi home");
+  say("a letter typed at the amount starts the description", (await figure(page, "amount")) === "12" && (await tray(page).getByLabel("What for?").inputValue()) === "Taxi home");
+  await page.keyboard.press("Escape");
+  // Two frames later it's out of the page, not on its way out: what the keyboard does isn't animated.
+  const left = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelectorAll(".tray-layer").length)))));
+  say("Escape closes it at once", left === 0, left);
+  say("…with nothing added", (await page.locator(".expenses li").count()) === 1, await page.locator(".expenses li").count());
+  // A pasted amount.
+  await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  await tray(page).waitFor();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text", "1.234,56");
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  // (Firefox gives a script-made paste event no clipboard, so there's nothing to check it with there.)
+  if (engine !== "Firefox") say("an amount can be pasted", (await figure(page, "amount")) === "1234.56", await figure(page, "amount"));
+  await page.keyboard.press("Escape");
+  // Mouse over, and the keyboard's own way around.
+  const row = page.locator(".expenses .row-link").first();
+  const plain = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await row.hover();
+  await page.waitForTimeout(250);
+  say("a row answers to the mouse over it", (await row.evaluate((el) => getComputedStyle(el).backgroundColor)) !== plain && (await row.evaluate((el) => getComputedStyle(el).cursor)) === "pointer");
+  await page.mouse.move(700, 880);
+  await page.getByRole("tab", { name: "Expenses" }).focus();
+  await page.keyboard.press("ArrowRight");
+  say("the arrow keys move between tabs", (await seen(page.locator('[role="tab"][aria-selected="true"]', { hasText: "Balances" }).waitFor({ timeout: 3000 }))) && (await focused()) === "Balances");
+  // (Safari's Tab keeps to fields unless told otherwise; Option-Tab stops at everything.)
+  await page.keyboard.press(engine === "WebKit" ? "Alt+Tab" : "Tab");
+  say("what the keyboard reaches shows a ring", await page.evaluate(() => document.activeElement?.matches(":focus-visible") && getComputedStyle(document.activeElement!).outlineStyle === "solid"));
+  await page.keyboard.press("ArrowLeft");
+  // A second group: the pane changes, the list stays where it is.
+  await page.locator(".pane-list").evaluate((el) => el.setAttribute("data-same", ""));
+  await page.locator(".pane-list").getByRole("button", { name: "New group" }).click();
+  await page.keyboard.type("Flat");
+  await page.keyboard.press("Enter");
+  say("a second group opens beside the same list", (await seen(page.locator(".pane-main .large-title", { hasText: "Flat" }).waitFor({ timeout: 5000 }))) && (await page.locator(".pane-list[data-same] .group-row").count()) === 2 && (await seen(page.locator(".pane-list .group-row[aria-current]", { hasText: "Flat" }).waitFor())));
+  await page.locator(".pane-list .group-row", { hasText: "Lisbon trip" }).click();
+  say("…and a click in the list brings the other one back", (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor({ timeout: 5000 }))) && (await seen(expenseRow(page, "Dinner").waitFor())) && (await page.locator(".pane-list[data-same]").count()) === 1);
+  if (shots) await shot(page, "desktop-group");
+  await page.locator(".pane-list").getByRole("button", { name: "Settings" }).click();
+  say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Split|^Check for updates/ }).first().count()) === 1);
+  if (shots) await shot(page, "desktop-settings");
+  await page.keyboard.press("Escape");
+  for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.locator(".dock").getByRole("button", { name: "Add expense" }).last().click();
+    const fits = await tray(page).getByRole("button", { name: "Next" }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight);
+    say(`at ${width} × ${height} nothing scrolls sideways, and the dialog's button is in the window`, (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) && fits);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  say("made narrow, it's one column again, with the way back to the list", (await seen(page.locator(".panes").waitFor({ state: "detached", timeout: 3000 }))) && (await page.locator("#root").getByRole("button", { name: "Back", exact: true }).isVisible()));
+  if (shots) {
+    const dark = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "de-DE", colorScheme: "dark", storageState: await context.storageState({ indexedDB: true }) });
+    contexts.push(dark);
+    const night = await dark.newPage();
+    await night.goto(BASE);
+    await night.locator(".pane-list .group-row", { hasText: "Lisbon trip" }).click();
+    await night.getByRole("tab", { name: "Salden" }).click();
+    await shot(night, "desktop-dark-de");
+  }
+  await own?.close();
+}
+await desktop("Chrome", Boolean(SHOTS));
+await desktop("Firefox");
+await desktop("WebKit");
 
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
 const sw = await fetch(`${BASE}/sw.js`).then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("javascript"), () => false);

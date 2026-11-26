@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { inviteFromLocation, transferFromLocation } from "@peetzweg/spaces-kit/client";
+import { isWide } from "./wide";
 
 export type Tab = "expenses" | "balances" | "activity";
 
@@ -45,11 +46,38 @@ const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.na
 const NAME = "group-name";
 const rowName = (id: string) => document.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"] .fly-name`);
 
-/** How a change of screen moves: forward, back, a plain swap, or (same screen) not at all. */
-type Motion = "push" | "pop" | "fade" | "none";
+/**
+ * In a wide window the list of groups stays where it is and the group beside it changes. The list's own
+ * address (and Settings, a tray over it) has no group in it, so the pane keeps showing the last one.
+ */
+const LAST = "split.last";
+let lastGroup: string | undefined = (() => {
+  try {
+    return localStorage.getItem(LAST) ?? undefined;
+  } catch {
+    return undefined;
+  }
+})();
+/** The group that was last on screen: what the pane beside the list shows when the address names none. */
+export const lastShownGroup = () => lastGroup;
+/** What the pane beside the list shows for a route. */
+const paneOf = (r: Route) => ("id" in r ? pageOf(r) : r.name === "home" || r.name === "settings" ? `group:${lastGroup}` : r.name);
+function remember(r: Route) {
+  if (!("id" in r) || r.id === lastGroup) return;
+  lastGroup = r.id;
+  try {
+    localStorage.setItem(LAST, r.id);
+  } catch {
+    // Private mode: remembered until the page is closed.
+  }
+}
+
+/** How a change of screen moves: forward, back, a plain swap, only the pane beside the list, or (same screen) not at all. */
+type Motion = "push" | "pop" | "fade" | "pane" | "none";
 
 const listeners = new Set<() => void>();
 let current = currentRoute();
+remember(current);
 /** How many screens deep we are inside the app, so Back knows whether there's something to go back to. */
 const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
 let lastDepth = depth();
@@ -75,6 +103,7 @@ const settled = () =>
 
 function commit() {
   current = currentRoute();
+  remember(current);
   lastDepth = depth();
   for (const fn of listeners) fn();
 }
@@ -83,7 +112,11 @@ function commit() {
 function show(previous: Route, previousPath: string, wanted: Motion) {
   const el = scroller();
   if (el) scrolls.set(previousPath, el.scrollTop);
-  const motion = pageOf(previous) === pageOf(currentRoute()) ? "none" : wanted;
+  // Side by side, nothing slides across the window: the pane changes, with a short fade, and the list stays.
+  // (Wide but not side by side yet, on the way to the first group or in through a link: a plain fade.)
+  const wide = isWide();
+  const paned = wide && document.querySelector(".panes") !== null;
+  const motion: Motion = paned ? (paneOf(previous) === paneOf(currentRoute()) ? "none" : "pane") : pageOf(previous) === pageOf(currentRoute()) ? "none" : wide ? "fade" : wanted;
   lastMotion = motion;
   if (motion === "none" || !canTransition()) return commit();
   const root = document.documentElement;
@@ -96,7 +129,8 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   delete root.dataset.fly;
   root.dataset.nav = motion;
   const next = currentRoute();
-  const group = previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
+  // A name only travels between two screens that take turns. Side by side, the row and the title are both there.
+  const group = wide ? undefined : previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
   const carry = (el: HTMLElement | null) => el && ((el.style.viewTransitionName = NAME), named.push(el));
   if (group) {
     root.dataset.fly = "";
@@ -107,7 +141,9 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
     await settled();
     if (group && mine === serial) carry(rowName(group));
   });
-  void transition.finished.finally(() => {
+  // (Cut short by the next one, or by the window being hidden: nothing to do about it, and nothing lost.)
+  void transition.ready.catch(() => {});
+  void transition.finished.catch(() => {}).finally(() => {
     if (mine !== serial) return;
     for (const el of named) el.style.viewTransitionName = "";
     named = [];

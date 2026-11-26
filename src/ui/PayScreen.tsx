@@ -1,5 +1,5 @@
 import { useIsPresent } from "motion/react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
 import { rich, t } from "../i18n";
@@ -75,6 +75,24 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
     haptic();
     back(home);
   }
+  const paste = useCallback(
+    (text: string) => {
+      const pasted = parseAmount(text, currency);
+      if (pasted === undefined) return shake(figure.current);
+      if (step === "amount") setAmountText(plainAmount(pasted, currency));
+    },
+    [step, currency],
+  );
+  // With a real keyboard, Enter is the tray's button.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.defaultPrevented || step !== "amount" || (e.target as HTMLElement | null)?.closest?.("input, select, button, a")) return;
+      e.preventDefault();
+      void save();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
   const pick = step === "from" ? setPayer : setPayee;
   return (
     <Tray title={t(step === "from" ? "pay.whoPaid" : step === "to" ? "pay.whoGot" : "pay.record.title")} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
@@ -105,7 +123,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
             })}
             <DateChip value={date} label={dayLabel(date)} onChange={setDate} />
           </div>
-          <Keypad onKey={type} decimals={decimals} />
+          <Keypad onKey={type} onPaste={paste} decimals={decimals} />
           <button className="button primary big" onClick={() => void save()}>
             <Morph text={value > 0 ? t("pay.record", { amount: group.money(value) }) : t("pay.recordEmpty")} />
           </button>

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type R
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useTier } from "../tier";
+import { finePointer, isDialog } from "../wide";
 import { BackIcon, CloseIcon } from "./icons";
 import { Morph } from "./type";
 
@@ -18,6 +19,10 @@ const DISMISS_DISTANCE = 120;
 /** A flick this fast (px/ms) dismisses, however short the drag. Only the last stretch of it counts. */
 const DISMISS_FLICK = 0.6;
 const VELOCITY_WINDOW_MS = 80;
+
+/** The last thing pressed. Safari doesn't give a button the focus when it's clicked, so "what had the focus" isn't always what opened a tray. */
+let pressed: Element | null = null;
+addEventListener("pointerdown", (e) => (pressed = e.target instanceof Element ? e.target.closest("button, a") : null), true);
 
 let trays = 0;
 const held = (by: number) => void (document.getElementById("root")!.inert = (trays += by) > 0);
@@ -40,7 +45,12 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
   const drag = useRef<{ id: number; startY: number; dy: number; samples: { y: number; t: number }[] }>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (onBack ?? onClose)();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Closed from the keyboard, it's simply gone: what's done by key, often and fast, isn't animated.
+      if (!onBack) card.current?.parentElement?.setAttribute("data-instant", "");
+      (onBack ?? onClose)();
+    };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [onClose, onBack]);
@@ -68,6 +78,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     el.style.transition = "";
     el.style.transform = "";
     const done = () => remove?.();
+    if (el.parentElement?.hasAttribute("data-instant")) return done();
     const onEnd = (e: TransitionEvent) => e.target === el && done();
     el.addEventListener("transitionend", onEnd);
     const timer = setTimeout(done, 600);
@@ -76,6 +87,18 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
       clearTimeout(timer);
     };
   }, [present, remove]);
+
+  // With a keyboard, closing a tray puts you back on what opened it.
+  // (Noted as the tray is made: a moment later the page behind is out of reach, and the focus has left it.)
+  const [opener] = useState(() => (document.activeElement && document.activeElement !== document.body ? document.activeElement : pressed));
+  useEffect(() => {
+    const layer = card.current?.parentElement;
+    return () => {
+      // Unless they've gone somewhere else meanwhile: the focus is nowhere, or still on something in the tray that's going.
+      const at = document.activeElement;
+      if (finePointer() && opener instanceof HTMLElement && opener.isConnected && (!at || at === document.body || layer?.contains(at))) opener.focus({ preventScroll: true });
+    };
+  }, [opener]);
 
   // Not `autoFocus`: focusing something that is still below the screen would scroll the page to it.
   useEffect(() => inner.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true }), []);
@@ -88,7 +111,8 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
   const handle = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       // One finger moves the tray; buttons in its head are buttons.
-      if (drag.current || tier === "none" || (e.target as HTMLElement).closest("button")) return;
+      // (As a dialog in a wide window it isn't a sheet, and there's nothing to drag away.)
+      if (drag.current || tier === "none" || isDialog() || (e.target as HTMLElement).closest("button")) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { id: e.pointerId, startY: e.clientY, dy: 0, samples: [{ y: e.clientY, t: e.timeStamp }] };
     },

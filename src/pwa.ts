@@ -28,7 +28,8 @@ export const usePwa = <S>(selector: (state: ReturnType<typeof pwa.get>) => S) =>
  * iOS has no install prompt, only Share > Add to Home Screen. `navigator.standalone` exists only in
  * iOS Safari, which makes it a capability check rather than user-agent sniffing.
  */
-export const isIosSafari = "standalone" in navigator;
+// (Safari on a Mac has the property too, and "Add to Dock" in a menu instead: touch tells them apart.)
+export const isIosSafari = "standalone" in navigator && navigator.maxTouchPoints > 0;
 
 let installPrompt: InstallPromptEvent | undefined;
 

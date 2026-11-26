@@ -8,13 +8,17 @@ import { DeviceLink, FormRow, InstallSteps } from "./bits";
 import { PasteLink } from "./Home";
 import { ChevronIcon } from "./icons";
 import { Tray } from "./tray";
+import { finePointer } from "../wide";
 
 /** Asked once, ahead of time: a row that turns up while the tray is still sliding in makes it grow on the way. */
 let persistedBefore: boolean | undefined;
 void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 
+/** On a computer it's "Install Split"; there is no Home Screen to add it to. */
+export const installLabel = () => (finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("settings.install"));
+
 type Step = "main" | "device" | "paste" | "install" | "about";
-const title = (step: Step) => (step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? t("settings.install") : t("settings.about", { app: APP_NAME }));
+const title = (step: Step) => (step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : t("settings.about", { app: APP_NAME }));
 
 /** The app itself, as a tray over the list of groups: your name, moving to another device, installing it, updates. */
 export function SettingsTray({ onClose }: { onClose: () => void }) {
@@ -67,7 +71,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           <ul className="list">
             {canMove && row(t("settings.useOther"), () => setStep("device"))}
             {row(t("settings.openInvite"), () => setStep("paste"))}
-            {!installed && row(t("settings.install"), () => (canPrompt ? void promptInstall() : setStep("install")))}
+            {!installed && row(installLabel(), () => (canPrompt ? void promptInstall() : setStep("install")))}
             {persisted === false && typeof navigator.storage?.persist === "function" && row(t("settings.keep"), () => void navigator.storage.persist().then(refreshStorage), "")}
             {row(t(update === "ready" ? "settings.restart" : "settings.check"), () => (update === "ready" ? applyUpdate() : void checkForUpdate()), update === "checking" ? t("update.checking") : update === "current" ? t("update.current") : update === "failed" ? t("update.failed") : update === "ready" ? t("update.ready") : "")}
             {row(t("settings.about", { app: APP_NAME }), () => setStep("about"))}

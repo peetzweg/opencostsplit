@@ -315,7 +315,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
               <li key={`${x.from}-${x.to}`} className="row-static">
                 <div className="grow">
                   <div className="row-title">{t("transfer.line", { pair: pair(x.from, x.to), from: name(x.from), to: name(x.to) })}</div>
-                  <div className="row-sub">{statusNote(member(x.from)) ? t("transfer.note", { amount: money(x.amount), name: name(x.from), status: statusNote(member(x.from)) }) : money(x.amount)}</div>
+                  <div className="row-sub">{statusNote(member(x.from)) ? t("transfer.note", { amount: money(x.amount), status: statusNote(member(x.from)) }) : money(x.amount)}</div>
                 </div>
                 {canEdit && (
                   <button className="capsule" onClick={() => go(`/g/${id}/pay?from=${x.from}&to=${x.to}&amount=${x.amount}`)}>

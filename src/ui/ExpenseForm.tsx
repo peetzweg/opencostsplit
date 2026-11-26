@@ -6,6 +6,7 @@ import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, to
 import { t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
+import { finePointer } from "../wide";
 import { Avatar, DateChip, Thing } from "./bits";
 import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
@@ -130,6 +131,18 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     [step, mode, selected, decimals],
   );
 
+  /** An amount from the clipboard goes where the pad's keys would. */
+  const paste = useCallback(
+    (text: string) => {
+      const pasted = parseAmount(text, currency);
+      if (pasted === undefined) return shake(figure.current);
+      const plain = trim(plainAmount(pasted, currency));
+      if (step === "amount" && mode !== "exact") setAmountText(plain);
+      if (step === "split" && mode === "exact" && selected) setExact((old) => ({ ...old, [selected]: plain }));
+    },
+    [step, mode, selected, currency],
+  );
+
   /** To per-person amounts: start from what the split comes to now, so it's a small change from there. */
   function byAmount() {
     if (mode === "exact") return;
@@ -156,6 +169,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   function next() {
     if (amount <= 0) return setStep(mode === "exact" ? "split" : "amount"), shake(figure.current);
     setStep("amount");
+    // Already in the field, and still nothing in it: that's what is missing.
+    if (what.current && document.activeElement === what.current) return shake(what.current);
     // On the way back from the split tray the field isn't there yet.
     if (what.current) what.current.focus();
     else setWanted(true);
@@ -178,6 +193,23 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     haptic();
     back(home);
   }
+
+  // With a real keyboard: Enter is the tray's button (Next, then Add), and a letter typed at the amount
+  // starts the description, so "42.5", Enter, "Dinner", Enter adds an expense without touching the mouse.
+  // Enter on a row or a button that has the focus is that row's or button's own.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (step !== "amount" && step !== "split")) return;
+      const busy = (e.target as HTMLElement | null)?.closest?.("input, select, textarea, button, a");
+      if (busy) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void save();
+      } else if (step === "amount" && e.key.length === 1 && /\p{L}/u.test(e.key)) what.current?.focus();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
 
   const everyone = mode === "equal" && among.length === candidates.length;
   const splitLabel = mode === "exact" ? t("split.exact") : mode === "shares" ? t("split.shares") : everyone ? t("split.equal") : t("split.between", { n: among.length });
@@ -212,7 +244,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
           <div className="chips" hidden={squeezed}>
@@ -226,7 +258,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           </div>
           {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back a beat
               after the keyboard goes, so the tap that ended the typing lands on what was under the finger. */}
-          {!squeezed && mode !== "exact" && <Keypad onKey={type} decimals={decimals} />}
+          {!squeezed && mode !== "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} />}
           {action}
           {existing && (
             <button type="button" className="text-button quiet" onClick={() => setStep("delete")}>
@@ -293,7 +325,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
               );
             })}
           </ul>
-          {mode === "exact" && <Keypad onKey={type} decimals={decimals} />}
+          {mode === "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} />}
           {action}
         </>
       )}

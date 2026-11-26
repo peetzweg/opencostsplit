@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
 import { APP_NAME } from "../../app.config";
@@ -11,6 +11,7 @@ import { BackIcon, CloseIcon, ShareIcon } from "./icons";
 import { objectUrl } from "./objects";
 import { boop } from "./play";
 import { toast } from "./toast";
+import { finePointer } from "../wide";
 
 // ---- layout ----
 
@@ -22,6 +23,8 @@ import { toast } from "./toast";
  * screen back for a moment when it's navigated to, so it arrives with its content.
  */
 export function Screen({ title, inline, flies, subtitle, onBack, backTo, action, dock, children, busy, loading }: { title?: ReactNode; inline?: boolean; flies?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
+  // Back to the list of groups: beside the list (a wide window), there's nowhere to go back to.
+  const toList = !onBack && backTo === "/";
   const goBack = onBack ?? (backTo !== undefined ? () => back(backTo) : undefined);
   const scroll = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -33,7 +36,7 @@ export function Screen({ title, inline, flies, subtitle, onBack, backTo, action,
     <div className="screen" data-busy={busy ? "" : undefined} data-loading={loading ? "" : undefined}>
       <header className="nav" data-scrolled={scrolled ? "" : undefined} data-inline={inline ? "" : undefined}>
         {goBack && (
-          <button className="icon-button nav-back" aria-label={t("nav.back")} onClick={goBack}>
+          <button className="icon-button nav-back" data-to-list={toList ? "" : undefined} aria-label={t("nav.back")} onClick={goBack}>
             <BackIcon />
           </button>
         )}
@@ -67,11 +70,20 @@ export function useSettled() {
 /** A segmented control: the highlight slides to the choice instead of jumping. */
 export function Segments<T extends string>({ value, options, onChange, kind, label, fade }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; kind: "tab" | "radio"; label?: string; fade?: string }) {
   const index = Math.max(0, options.findIndex(([v]) => v === value));
+  // Left and right move between the choices, as in any tab bar or radio group.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const next = options[index + step];
+    if (!step || !next) return;
+    e.preventDefault();
+    onChange(next[0]);
+    e.currentTarget.querySelectorAll<HTMLElement>(".segment")[index + step]?.focus();
+  };
   return (
-    <div className="segments" role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} data-fade={fade}>
+    <div className="segments" role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} data-fade={fade} onKeyDown={onKeyDown}>
       <span className="segment-thumb" style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
       {options.map(([v, text]) => (
-        <button type="button" key={v} role={kind} {...(kind === "tab" ? { "aria-selected": v === value } : { "aria-checked": v === value })} className="segment" onClick={() => onChange(v)}>
+        <button type="button" key={v} role={kind} tabIndex={v === value ? 0 : -1} {...(kind === "tab" ? { "aria-selected": v === value } : { "aria-checked": v === value })} className="segment" onClick={() => onChange(v)}>
           {text}
         </button>
       ))}
@@ -232,7 +244,7 @@ export function InstallHint({ onOpen }: { onOpen: () => void }) {
     <aside className="hint">
       <button className="hint-main" onClick={onOpen}>
         <img src="/apple-touch-icon-180x180.png" alt="" />
-        <span>{t("install.hint", { app: APP_NAME })}</span>
+        <span>{finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("install.hint", { app: APP_NAME })}</span>
       </button>
       <button className="icon-button hint-close" aria-label={t("install.dismiss")} onClick={dismissInstallHint}>
         <CloseIcon size={16} />

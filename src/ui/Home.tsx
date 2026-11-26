@@ -9,7 +9,7 @@ import { back, go } from "../router";
 import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
 import { haptic } from "./haptics";
 import { GearIcon, PlusIcon } from "./icons";
-import { SettingsTray } from "./Settings";
+import { installLabel, SettingsTray } from "./Settings";
 import { Tray, Trays } from "./tray";
 
 /** The currency people around here most likely use, from the browser's region. */
@@ -64,7 +64,8 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
       timer = setTimeout(() => void read(), 150);
     };
     const unsubscribe = (spaces ?? [])
-      .filter((s) => s.shared && !s.denied)
+      // Groups that only live here too: beside an open group (a wide window) the list stays on screen while that group changes.
+      .filter((s) => !s.denied)
       .slice(0, LIVE_ROWS)
       .map((s) => openSpace(s.id, groupReducer).subscribe(later));
     const onVisible = () => document.visibilityState === "visible" && void read();
@@ -79,7 +80,7 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
   return summaries;
 }
 
-export function Home({ settings = false }: { settings?: boolean }) {
+export function Home({ settings = false, current }: { settings?: boolean; current?: string }) {
   const { spaces } = useSpaces();
   const summaries = useSummaries(spaces);
   const [tray, setTray] = useState<"new" | "paste" | "install" | undefined>(() => (new URLSearchParams(location.search).has("new") ? "new" : undefined));
@@ -127,6 +128,7 @@ export function Home({ settings = false }: { settings?: boolean }) {
                 <a
                   className="group-row"
                   href={`/g/${s.id}`}
+                  aria-current={s.id === current ? "page" : undefined}
                   onClick={(e) => {
                     e.preventDefault();
                     go(`/g/${s.id}`);
@@ -161,7 +163,7 @@ export function Home({ settings = false }: { settings?: boolean }) {
           </Tray>
         )}
         {tray === "install" && (
-          <Tray key="install" title={t("settings.install")} onClose={close}>
+          <Tray key="install" title={installLabel()} onClose={close}>
             <InstallSteps />
           </Tray>
         )}
