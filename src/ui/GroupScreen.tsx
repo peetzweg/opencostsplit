@@ -224,7 +224,7 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
         <div className="hero-crowd" aria-hidden="true">
           {people.slice(0, 8).map((m, i) => (
             <span key={m.id} style={{ animationDelay: `${500 + i * 70}ms` }}>
-              <Avatar text={group.initials(m.id)} size={32} />
+              <Avatar {...group.face(m.id)} size={32} />
             </span>
           ))}
         </div>
@@ -339,7 +339,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
           return (
             <li key={m.id} className="row-static" data-member={m.name}>
               <span onPointerDown={(e) => boop(e.currentTarget, "scale(1.2) translateY(-3px)")}>
-                <Avatar text={group.initials(m.id)} />
+                <Avatar {...group.face(m.id)} />
               </span>
               <div className="grow">
                 <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>

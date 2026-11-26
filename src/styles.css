@@ -645,6 +645,66 @@ code {
     scale 300ms var(--spring);
 }
 
+/* The experiment (src/ui/animals.ts): an animal in place of the letters, on its own soft colour. */
+.avatar[data-animal] {
+  background: var(--animal);
+}
+
+.avatar[data-animal] img {
+  display: block;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .avatar[data-animal] {
+    background: color-mix(in srgb, var(--animal) 84%, #000);
+  }
+}
+
+/* Picked from a list of people (who paid, who got it), an animal keeps its colour and gets a ring; in or
+   out of a split it's bright or faint, as the letters are. */
+.person[aria-pressed="true"] .avatar[data-animal],
+.hero-crowd .avatar[data-animal] {
+  background: var(--animal);
+}
+
+.people:not([data-mode]) .person[aria-pressed="true"] .avatar[data-animal] {
+  box-shadow:
+    0 0 0 2px var(--tray),
+    0 0 0 4px var(--label);
+}
+
+.animals {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px 4px;
+  justify-items: center;
+}
+
+.animals button {
+  display: flex;
+  border-radius: 50%;
+  transition: transform 320ms var(--spring);
+}
+
+.animals button:active {
+  transform: scale(0.9);
+  transition-duration: 0s;
+}
+
+.animals button[aria-checked="true"] .avatar {
+  box-shadow:
+    0 0 0 2.5px var(--bg),
+    0 0 0 5px var(--label);
+}
+
+.tray .animals button[aria-checked="true"] .avatar {
+  box-shadow:
+    0 0 0 2.5px var(--tray),
+    0 0 0 5px var(--label);
+}
+
 /* The objects: the only colour in the app. They sit straight on the page. */
 .thing {
   flex: none;
@@ -1649,6 +1709,55 @@ blockquote {
 .about img {
   display: block;
   border-radius: 15px;
+}
+
+/* A switch: the one in the app, for the experiment that lives next to the build. */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch-row input {
+  position: relative;
+  flex: none;
+  width: 46px;
+  min-height: 0;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--fill-2);
+  cursor: pointer;
+  transition: background-color 200ms var(--ease-out);
+}
+
+.switch-row input::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 220ms var(--ease-out);
+}
+
+.switch-row input:checked {
+  background: var(--label);
+}
+
+.switch-row input:checked::before {
+  transform: translateX(18px);
+  background: var(--bg);
+}
+
+.switch-row input:focus-visible {
+  outline: 2px solid var(--label);
+  outline-offset: 2px;
 }
 
 .build {

@@ -459,3 +459,18 @@ test("an edit by a client that has never heard of `x` keeps it; `null` removes a
   // An op with a field nobody knows isn't folded at all: the server would never have taken it.
   assert.equal(fold([op("expense.add", { ...expense("op-junk", 1000, ANNA, [ANNA]), junk: 1 })]).expenses.length, 0);
 });
+
+// ---- avatars (an experiment) ----
+
+test("an avatar is one's own: it's folded for whoever wrote the op, and only its shape is checked", () => {
+  const state = fold([op("avatar.set", { animal: "fox" }, ANNA), op("avatar.set", { animal: "frog" }, BOB), op("avatar.set", { animal: "wolf" }, ANNA)]);
+  assert.deepEqual(state.avatars, { [ANNA]: "wolf", [BOB]: "frog" });
+  assert.equal(state.activity.length, 0);
+  assert.equal(rule("avatar.set", { animal: "fox" }), true);
+  // Any short id: a newer app may know animals this one doesn't, and shows its own pick for them.
+  assert.equal(rule("avatar.set", { animal: "axolotl" }), true);
+  assert.match(String(rule("avatar.set", { animal: "A Fox!" })), /short id/);
+  assert.match(String(rule("avatar.set", { animal: "fox", memberId: BOB })), /an avatar has no field "memberId"/);
+  assert.match(String(rule("avatar.set", { animal: "fox" }, context(member(BOB, "viewer")))), /can look/);
+  assert.deepEqual(fold([op("avatar.set", { animal: "fox", for: BOB }, ANNA)]).avatars, {});
+});

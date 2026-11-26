@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
+import { acceptTransfer, lastName, openSpace } from "@peetzweg/spaces-kit/client";
 import { useInvite } from "@peetzweg/spaces-kit/react";
-import { currencyOf } from "../core/index.ts";
+import { currencyOf, groupReducer } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
 import { go } from "../router";
-import { Screen, Thing } from "./bits";
+import { ANIMALS, lastAnimal, rememberAnimal, useAnimals, type Animal } from "./animals";
+import { AnimalPicker, Screen, Thing } from "./bits";
 import { haptic } from "./haptics";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
@@ -13,6 +14,9 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
   const [name, setName] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [joining, setJoining] = useState(false);
+  // The experiment: someone joining picks an animal with their name. One is picked already, so it's a choice, not a chore.
+  const animals = useAnimals();
+  const [animal, setAnimal] = useState<Animal>(() => lastAnimal() ?? ANIMALS[Math.floor(Math.random() * ANIMALS.length)]![0]);
   const open = () => go(`/g/${spaceId}`, { replace: true });
 
   if (loading)
@@ -45,7 +49,10 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
     e.preventDefault();
     setJoining(true);
     setFailed(undefined);
-    accept(suggested).then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : t("error.joinOffline")), setJoining(false)));
+    accept(suggested)
+      // Joining happens over HTTP and can't carry it, so the animal follows as the new member's first op.
+      .then(() => (animals && !view && invite?.kind !== "device" ? (rememberAnimal(animal), openSpace(spaceId, groupReducer).dispatch("avatar.set", { animal })) : undefined))
+      .then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : t("error.joinOffline")), setJoining(false)));
   }
 
   // Already in, and the link isn't about becoming someone else: just open the group.
@@ -76,6 +83,12 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
               <h3 className="heading">{t("field.yourName")}</h3>
               <input className="field-input" value={suggested} onChange={(e) => setName(e.target.value)} placeholder={t("field.namePlaceholder")} aria-label={t("field.yourName")} maxLength={40} autoComplete="given-name" autoFocus enterKeyHint="go" />
               {claim && <p className="footnote">{t("join.claimNote", { who, name: invite.forName })}</p>}
+            </div>
+          )}
+          {animals && !view && invite.kind !== "device" && (
+            <div>
+              <h3 className="heading">{t("join.animal")}</h3>
+              <AnimalPicker value={animal} onChange={setAnimal} label={t("join.animal")} />
             </div>
           )}
           {/* Joining needs a press, so a link preview that runs scripts can't use up the invite. */}

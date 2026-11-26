@@ -141,6 +141,59 @@ Record, don't watch. For every interaction that moves, in every motion tier:
 13. **Tiers.** At 30 fps and under reduced motion: nothing per-frame from script, nothing left half-way, the same end state.
 14. **Stacking.** Does anything pop over or under something mid-way (a flight under a tray, a page over an overlay)?
 
+## Round 5: languages, a computer, and what the kit was asked for (2026-11-26)
+
+The animation audit has its own section above. The rest of the round, and what it means for the kit and the next apps:
+
+### Languages and formats
+
+English, German and Spanish, with `intl-messageformat` and one typed dictionary per language (`src/i18n/`).
+
+- **Why not Lingui.** It wants a macro in the build (Babel or SWC), an extraction step and a compile step, to save a few kilobytes at run time. For 290 strings in three languages that is more machinery than message. What was asked for, and how it's met without it:
+  - *ICU plurals and placeholders:* `intl-messageformat` is the reference implementation of ICU MessageFormat in JavaScript, on the browser's own `Intl.PluralRules`.
+  - *Type-safe keys, missing translations caught:* `en.ts` is `as const`; `de.ts` and `es.ts` are `Record<keyof typeof en, string>`, so a missing or misspelt key doesn't compile, and `t("…")` only takes keys that exist. `i18n.test.ts` parses every message and checks that each translation has the same placeholders, plurals, choices and tags as the English, that every choice has an `other`, and that nothing was left in English.
+  - *Small:* about 14 kB gzipped for the formatter and all three dictionaries, in the main bundle, so they're precached with it.
+- **A typed dictionary with only `Intl.PluralRules` was not enough.** "You paid" and "Bob paid" are two sentences in German ("Du hast … bezahlt", "Bob hat … bezahlt") and one word each in Spanish ("Pagaste", "Pagó"). Every sentence about a person is a `select` on who it's about; some are a `select` inside a `select`. That is what MessageFormat is for.
+- **Language and formats are three things, not one** (`resolveLocale`): the language (first of `navigator.languages` the app speaks, else English, or the choice in Settings); numbers and money (the device's own locale, so a French phone gets English words and `7,50 €`); and anything with words in it, like dates (the app's language, in the device's region). The group's currency is a fourth, and has nothing to do with any of them: a dollar group on a German phone reads `25,50 $`.
+- **The test caught a real one on its first run:** `'…'</code>` in a message. In MessageFormat an apostrophe before `<` or `{` starts a quotation. Worth a line in the kit's README if it ever ships an i18n recipe.
+- **What stayed English:** the CLI, the CSV export's column names, and whatever the kit itself says in an error. The server's own refusals are English sentences; the app maps the ones it knows to a key (`REASONS` in `GroupScreen.tsx`) and shows the rest as they came. **For the kit:** a refusal should carry a code next to its sentence, so an app doesn't match on English.
+
+### A computer
+
+`apps/costsplit/docs/desktop.md` has the decisions. For the kit and the starter: nothing was needed from either, again. Two things for the starter's PWA base when it gets one (open item 1): `"standalone" in navigator` is true in Safari on a Mac as well, so it isn't a test for iOS; and Safari doesn't focus a button that's clicked, so "return focus to what opened this" has to remember what was pressed.
+
+### Fields nobody knows
+
+Closed: `docs/open-split/spec-draft.md`, section 11. One finding for the kit: `canApply` is the only place an app can bound what goes into its log, and nothing in the README says an app should check for unknown fields. The todo example doesn't. One sentence, and one line in the example, would do.
+
+### Everyone else's balance
+
+A swipe to the side of your own figure, one person per page, a dot each (`Hero` in `GroupScreen.tsx`). It's the browser's own scroll-snap, so it's as smooth as the phone's own scrolling in every motion tier, and there was nothing to tune. Shipped.
+
+### The animal experiment
+
+Behind a switch (Settings → About → hold the icon; or `?avatars=animals`), off by default. Screenshots of both: `apps/costsplit/docs/screens/avatars-*.png`.
+
+**Where the animal lives: an app op, not the kit.** `avatar.set { animal }`, folded into `state.avatars` by who wrote it.
+
+| | An app op (done) | Member metadata in the kit |
+| --- | --- | --- |
+| Kit changes | None | A field on `Member`, in the join call, the protocol, both example apps |
+| Arrives | As the member's first op after joining: a moment with none | With the join; could show in the invite's preview |
+| Placeholders (added by name) | Can't have one (it's the author's own) | Could be given one by whoever adds them |
+| Who pays for it | This app | Every app on the kit carries a field most won't use |
+| Reverting the experiment | Stop sending the op; old ones are ignored | A protocol field doesn't go away |
+
+For an experiment the op is right. If animals stay, ask the kit for `member.info` (a small app-defined object, like `space.info`): it also gives open item 3 ("joining isn't an op") a second reason.
+
+### Ideas, not built (the owner to decide)
+
+Both lean on people having a colour or an animal of their own, so they only make sense if the animal experiment stays. Both risk making a calm app busy; neither is started.
+
+- **A timeline.** The group's history as one line through time, left to right: each expense its object, placed on its day, sized by its amount, with the payer's animal under it. Scrub along it and the hero figure rolls to what the balance was that day. It answers "how did we get here?", which the activity list answers only in words. The honest doubt: most groups are a weekend or a trip, a dozen expenses, and the list already shows them in order.
+- **A heat map of who paid when.** A row per person, a column per day, a cell as dark as what they paid that day, in the person's colour. On a long-running group (a flat, a year) it shows at a glance who has been carrying it lately, which a single net balance hides. The doubt: it's a chart in an app that has none, and "who has been carrying it" is one sentence ("Anna paid for most of November") that could be said under the hero instead, with no chart at all.
+- A cheaper first step for either: that one sentence. If it earns its place, the picture can follow.
+
 ## Tests
 
 | Suite | Checks | Local | Production |

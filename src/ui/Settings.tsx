@@ -4,6 +4,7 @@ import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
 import { applyUpdate, checkForUpdate, promptInstall, usePwa } from "../pwa";
+import { setAnimals, useAnimals } from "./animals";
 import { DeviceLink, FormRow, InstallSteps } from "./bits";
 import { PasteLink } from "./Home";
 import { ChevronIcon } from "./icons";
@@ -30,6 +31,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(() => store.lastName());
   const [step, setStep] = useState<Step>("main");
   const [build, setBuild] = useState(false);
+  const animals = useAnimals();
   const press = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refreshStorage = async () => setPersisted((persistedBefore = await navigator.storage?.persisted?.()));
   useEffect(() => void refreshStorage(), []);
@@ -108,6 +110,13 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
             <p className="build" data-testid="build">
               build {__COMMIT__} · {__BUILT_AT__.slice(0, 16).replace("T", " ")} UTC
             </p>
+          )}
+          {/* An experiment, kept with the build for now: animals in place of initials. One tap each way. */}
+          {build && (
+            <label className="switch-row">
+              <span>{t("settings.animals")}</span>
+              <input type="checkbox" role="switch" checked={animals} onChange={(e) => setAnimals(e.target.checked)} />
+            </label>
           )}
         </div>
       )}

@@ -3,12 +3,14 @@ import { useSpace } from "@peetzweg/spaces-kit/react";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { balances, currencyOf, formatMoney, groupInitials, groupReducer } from "../core/index.ts";
 import { numberLocale, t, useLocale } from "../i18n";
+import { animalFor, isAnimal, useAnimals } from "./animals";
 
 /** One group, with what every screen asks of it: the currency, names, who I am and what I may do. */
 export function useGroup(id: string) {
   const view = useSpace(id, groupReducer);
   const { space, members, state } = view;
   const locale = useLocale();
+  const animals = useAnimals();
   return useMemo(() => {
     const currency = currencyOf(space?.info);
     const me = space?.me;
@@ -39,10 +41,17 @@ export function useGroup(id: string) {
       pair: (from: string | undefined, to: string | undefined): "youTo" | "toYou" | "other" => (from !== undefined && from === me ? "youTo" : to !== undefined && to === me ? "toYou" : "other"),
       /** What goes in someone's avatar: two letters, three where two people would otherwise share them. */
       initials: (memberId: string | undefined) => (memberId && letters.get(memberId)) || "?",
+      /** What `Avatar` shows for someone: their letters, and (with the experiment switched on) their animal: the one they picked, else one that goes with their id. */
+      face: (memberId: string | undefined) => {
+        const text = (memberId && letters.get(memberId)) || "?";
+        if (!animals || !memberId) return { text };
+        const picked = state.avatars?.[memberId];
+        return { text, animal: isAnimal(picked) ? picked : animalFor(memberId) };
+      },
       money: (minor: number, sign = false) => formatMoney(minor, currency, { sign, locale: numberLocale() }),
     };
     // (The locale: `money` and the names of people who have none are written in it.)
-  }, [view, space, members, state, locale]);
+  }, [view, space, members, state, locale, animals]);
 }
 
 export type Group = ReturnType<typeof useGroup>;

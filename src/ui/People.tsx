@@ -5,7 +5,8 @@ import { APP_NAME } from "../../app.config";
 import { toCsv } from "../core/index.ts";
 import { rich, t } from "../i18n";
 import { go } from "../router";
-import { Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
+import { rememberAnimal, useAnimals } from "./animals";
+import { AnimalPicker, Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "./icons";
 import { Tray, Trays } from "./tray";
@@ -76,7 +77,7 @@ export function PeopleScreen({ id }: { id: string }) {
   const row = (m: Member) => (
     <li key={m.id} data-member={m.name}>
       <button className="row-link" onClick={() => setOpen({ member: m.id })}>
-        <Avatar text={group.initials(m.id)} />
+        <Avatar {...group.face(m.id)} />
         <div className="grow">
           <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
           {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
@@ -201,6 +202,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   const canRename = (mine && !group.watching) || (placeholder && canEdit);
   const canRemove = !mine && isPresent(member) && isAdmin && RANK[member.role] < RANK[role];
   const balance = net.get(member.id) ?? 0;
+  const animals = useAnimals();
   function rename(e: FormEvent) {
     e.preventDefault();
     if (name.trim() && name.trim() !== member.name) void client.dispatch("member.name", { name: name.trim(), ...(mine ? {} : { memberId: member.id }) });
@@ -218,6 +220,13 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
             {t("member.rename")}
           </button>
         </form>
+      )}
+      {/* The experiment: your own animal, changed with a tap. */}
+      {animals && mine && canEdit && (
+        <div>
+          <h3 className="heading">{t("member.animal")}</h3>
+          <AnimalPicker value={group.face(member.id).animal} onChange={(animal) => (rememberAnimal(animal), void client.dispatch("avatar.set", { animal }))} label={t("member.animal")} />
+        </div>
       )}
       {placeholder && canEdit && (
         <button className="button primary" disabled={working} onClick={() => onInvite(member)}>

@@ -380,6 +380,73 @@ await alice.locator('input[name="title"]').fill("Lisbon 2026");
 await alice.locator('input[name="title"]').press("Enter");
 check("renaming the group reaches the others", (await backButton(alice), await visible(alice, "Lisbon 2026")) && (await visible(carol, "Lisbon 2026")));
 
+// 15b. An experiment behind a switch: animals for avatars ------------------------------------------------------
+{
+  const faces = (page: Page) => page.locator(".balances .avatar").evaluateAll((els) => els.map((el) => el.getAttribute("data-animal") ?? el.textContent).join());
+  await tab(alice, "Balances");
+  check("by default avatars are initials", /^[A-Za-z,]+$/.test(await faces(alice)) && (await alice.locator(".avatar[data-animal]").count()) === 0, await faces(alice));
+  await shot(alice, "avatars-initials");
+  // The switch lives with the build, behind a long press on the app's icon.
+  await backButton(alice);
+  await alice.getByRole("button", { name: "Settings" }).click();
+  await tray(alice).getByRole("button", { name: /^About/ }).click();
+  check("…and the switch is out of sight until the icon is held", (await tray(alice).getByRole("switch").count()) === 0);
+  await tray(alice).getByRole("button", { name: /hold for the build/ }).dispatchEvent("pointerdown");
+  await tray(alice).getByRole("switch", { name: "Animal avatars" }).check();
+  await trayBack(alice);
+  await closeSheet(alice);
+  await alice.getByText("Lisbon 2026").click();
+  await tab(alice, "Balances");
+  const animals = (await faces(alice)).split(",");
+  check("switched on, everyone has an animal, with no letters left", animals.length === 3 && animals.every((a) => /^[a-z-]+$/.test(a)) && (await alice.locator(".balances .avatar img").count()) === 3, animals);
+  // Bob's phone has the switch on too (by address), and shows the same animals for the same people.
+  await bob.goto(`${BASE}/?avatars=animals`);
+  await bob.getByText("Lisbon 2026").click();
+  await tab(bob, "Balances");
+  check("…the same ones on another phone, though nobody has picked yet", (await seen(bob.locator(".balances .avatar[data-animal]").nth(2).waitFor())) && (await faces(bob)) === animals.join(), [await faces(bob), animals]);
+  // Alice picks her own.
+  await people(alice);
+  await alice.locator(".members li", { hasText: "(you)" }).click();
+  const wanted = animals[0] === "octopus" ? "fox" : "octopus";
+  await tray(alice).getByRole("radio", { name: wanted }).click();
+  check("you pick your own animal under your name", await seen(tray(alice).locator(`.animals [role="radio"][aria-label="${wanted}"][aria-checked="true"]`).waitFor({ timeout: 3000 })));
+  await shot(alice, "avatars-animals-pick");
+  await closeSheet(alice);
+  await backButton(alice);
+  check("…and it's what the others see", (await seen(bob.locator(`.balances li[data-member="Alice"] .avatar[data-animal="${wanted}"]`).waitFor({ timeout: 10_000 }))) && (await seen(alice.locator(`.balances li[data-member="Alice"] .avatar[data-animal="${wanted}"]`).waitFor())));
+  await shot(alice, "avatars-animals");
+  await tab(alice, "Expenses");
+  await expenseRow(alice, "Dinner").click();
+  await tray(alice).locator(".chips .chip").nth(1).click();
+  await shot(alice, "avatars-animals-split");
+  await trayBack(alice);
+  await closeSheet(alice);
+  // Someone joining picks one with their name.
+  await people(alice);
+  await inviteWith(alice, "One person");
+  const emilLink = await linkFromSheet(alice);
+  await closeSheet(alice);
+  await backButton(alice);
+  const emil = await device("emil");
+  await emil.goto(`${BASE}/?avatars=animals`);
+  await emil.goto(emilLink);
+  await emil.getByLabel("Your name").fill("Emil");
+  await emil.getByRole("radio", { name: "turtle" }).click();
+  await shot(emil, "avatars-animals-join");
+  await emil.getByRole("button", { name: "Join group" }).click();
+  check("someone joining picks an animal with their name, and arrives with it", (await tab(alice, "Balances"), await seen(alice.locator('.balances li[data-member="Emil"] .avatar[data-animal="turtle"]').waitFor({ timeout: 10_000 }))));
+  // Carol never switched it on: nothing changes for her.
+  check("a phone with the switch off still shows initials, for everyone", (await tab(carol, "Balances"), await seen(carol.locator('.balances li[data-member="Emil"]').waitFor({ timeout: 10_000 }))) && (await carol.locator(".avatar[data-animal]").count()) === 0 && (await carol.locator('.balances li[data-member="Emil"] .avatar').innerText()) === "Em");
+  await tab(carol, "Expenses");
+  // And back, as easily.
+  await alice.goto(`${BASE}/?avatars=initials`);
+  await alice.getByText("Lisbon 2026").click();
+  check("switched off again, it's initials as before", (await tab(alice, "Balances"), await seen(alice.locator(".balances .avatar").first().waitFor())) && (await alice.locator(".avatar[data-animal]").count()) === 0);
+  await tab(alice, "Expenses");
+  await bob.goto(`${BASE}/?avatars=initials`);
+  await bob.getByText("Lisbon 2026").click();
+}
+
 // 16. Leaving: still in the balances ----------------------------------------------------------------------
 await people(carol);
 await carol.getByRole("button", { name: "Leave group" }).click();

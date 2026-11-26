@@ -8,6 +8,7 @@ import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
 import { haptic } from "./haptics";
 import { BackIcon, CloseIcon, ShareIcon } from "./icons";
+import { ANIMALS, animalColour, animalUrl, type Animal } from "./animals";
 import { objectUrl } from "./objects";
 import { boop } from "./play";
 import { toast } from "./toast";
@@ -260,14 +261,38 @@ export function Amount({ value, text }: { value: number; text: string }) {
   return <span className={value > 0 ? "amount pos" : value < 0 ? "amount neg" : "amount"}>{text}</span>;
 }
 
-/** A circle with someone's initials (`group.initials`). Black and white, like everything that isn't an object. */
-export function Avatar({ text, size = 40 }: { text: string; size?: number }) {
+/**
+ * A circle with someone's initials (`group.face`). Black and white, like everything that isn't an
+ * object. With the animal experiment switched on it's their animal instead, on the animal's own soft colour.
+ */
+export function Avatar({ text, animal, size = 40 }: { text: string; animal?: string; size?: number }) {
+  if (animal)
+    return (
+      <span className="avatar" data-animal={animal} style={{ width: size, height: size, ["--animal" as string]: animalColour(animal) }} aria-hidden="true">
+        <img src={animalUrl(animal)} width={Math.round(size * 0.74)} height={Math.round(size * 0.74)} alt="" draggable={false} />
+      </span>
+    );
   // Two letters fit comfortably; a third (two people with the same initials) or an emoji gets a little less room each.
   const scale = [...text].length > 2 ? 0.32 : 0.38;
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * scale) }} aria-hidden="true">
       {text}
     </span>
+  );
+}
+
+/** The animals to choose from: tap one and it's yours. */
+export function AnimalPicker({ value, onChange, label }: { value?: string; onChange: (animal: Animal) => void; label: string }) {
+  return (
+    <ul className="animals" role="radiogroup" aria-label={label}>
+      {ANIMALS.map(([id]) => (
+        <li key={id}>
+          <button type="button" role="radio" aria-checked={id === value} aria-label={id.replace(/-face$/, "")} onClick={(e) => (onChange(id), boop(e.currentTarget.firstElementChild, "scale(1.18) rotate(-6deg)"))}>
+            <Avatar text="" animal={id} size={48} />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

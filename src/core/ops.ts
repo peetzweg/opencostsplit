@@ -9,6 +9,7 @@ import { MAX_AMOUNT, MAX_WEIGHT, splitByWeights, splitEqually, sum } from "./mon
  *   expense.remove  { id }
  *   payment.add     PaymentBody                a settle-up: `from` gave `to` money. The op's id is the payment's id
  *   payment.remove  { id }
+ *   avatar.set      { animal }                 the author's own avatar: the id of a picture (an experiment, see src/ui/animals.ts)
  *
  * The group's currency lives in the space's info (`{ currency: "EUR" }`), its title is the space's title.
  */
@@ -95,6 +96,8 @@ export interface GroupState {
   /** In the order they were added. */
   expenses: Expense[];
   payments: Payment[];
+  /** The picture each member chose for themselves, by member id. Members who chose none aren't in it. */
+  avatars: Record<string, string>;
   /** Oldest first. */
   activity: Activity[];
 }
@@ -268,6 +271,15 @@ const EXPENSE_FIELDS = ["description", "amount", "payer", "date", "split", "owed
 const EXPENSE_FIELDS_EDIT = [...EXPENSE_FIELDS, "id"] as const;
 const PAYMENT_FIELDS = ["from", "to", "amount", "date", "x"] as const;
 
+/** The body of `avatar.set`: `{ animal }`, a short id like an icon's. A sentence if it's anything else. */
+export function parseAvatar(body: unknown): { animal: string } | string {
+  if (!isRecord(body)) return "not an avatar";
+  const extra = unknownField(body, ["animal"], "an avatar");
+  if (extra) return extra;
+  if (typeof body.animal !== "string" || !/^[a-z0-9-]{1,40}$/.test(body.animal)) return "the avatar isn't a short id";
+  return { animal: body.animal };
+}
+
 /** The body of `expense.remove` and `payment.remove`: `{ id }` and nothing else. A sentence if it's anything more. */
 export function parseRemoval(body: unknown): { id: string } | string {
   if (!isRecord(body) || !isId(body.id)) return "which one?";
@@ -277,7 +289,7 @@ export function parseRemoval(body: unknown): { id: string } | string {
 const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
 
 export const groupReducer = {
-  initial: { expenses: [], payments: [], activity: [] } as GroupState,
+  initial: { expenses: [], payments: [], avatars: {}, activity: [] } as GroupState,
   /** Folds one op. Kinds, versions and bodies this build doesn't understand leave the state as it is. */
   apply(state: GroupState, op: Op): GroupState {
     const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
@@ -354,6 +366,12 @@ export const groupReducer = {
           payments: state.payments.filter((x) => x.id !== id),
           activity: log({ ...stamp, type: "payment.remove", from: old.from, to: old.to, amount: old.amount }),
         };
+      }
+      case "avatar.set": {
+        // One's own, and nobody else's: it goes by who wrote the op. Not a line in the activity list.
+        const avatar = parseAvatar(body);
+        if (typeof avatar === "string" || !op.author) return state;
+        return { ...state, avatars: { ...state.avatars, [op.author]: avatar.animal } };
       }
       default:
         return state;

@@ -53,7 +53,7 @@ function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Ex
       <ul className="people">
         {Object.entries(expense.owed).map(([memberId, share]) => (
           <li key={memberId} className="person">
-            <Avatar text={group.initials(memberId)} />
+            <Avatar {...group.face(memberId)} />
             <span className="grow">{name(memberId)}</span>
             <span className="person-amount">{money(share)}</span>
           </li>
@@ -273,7 +273,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           {candidates.map((m) => (
             <li key={m.id}>
               <button type="button" className="person" aria-pressed={m.id === payer} onClick={() => (setPayer(m.id), setStep("amount"))}>
-                <Avatar text={group.initials(m.id)} />
+                <Avatar {...group.face(m.id)} />
                 <span className="grow">{label(m, me)}</span>
               </button>
             </li>
@@ -309,7 +309,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                     aria-label={mode === "exact" ? t("split.amountFor", { name: displayName(m) }) : displayName(m)}
                     onClick={(e) => (mode === "exact" ? setSelected(m.id) : mode === "equal" ? toggle(m.id, e.currentTarget.querySelector(".avatar")) : (equally(), undefined))}
                   >
-                    <Avatar text={group.initials(m.id)} />
+                    <Avatar {...group.face(m.id)} />
                     <span className="grow">{label(m, me)}</span>
                     {mode === "exact" ? (
                       <span className="person-amount" data-testid="share">

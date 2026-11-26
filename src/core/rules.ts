@@ -1,5 +1,5 @@
 import { RANK, type Member, type Op } from "@peetzweg/spaces-kit/protocol";
-import { OP_VERSION, parseExpense, parsePayment, parseRemoval } from "./ops.ts";
+import { OP_VERSION, parseAvatar, parseExpense, parsePayment, parseRemoval } from "./ops.ts";
 
 /** What the rules need to know about the space. The Worker answers from its tables; a test from a map. */
 export interface RuleContext {
@@ -55,6 +55,10 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body">, ctx: RuleCo
       const removal = parseRemoval(op.body);
       if (typeof removal === "string") return removal;
       return refersTo("payment") ? true : "there's no such payment";
+    }
+    case "avatar.set": {
+      const avatar = parseAvatar(op.body);
+      return typeof avatar === "string" ? avatar : true;
     }
     default:
       return "unknown op kind; update the app";

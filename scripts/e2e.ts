@@ -453,6 +453,15 @@ const cleanup: (() => Promise<unknown>)[] = [];
   check("…and the expense goes like any other", gone.ok && (await a1.got(gone.id)) && !a1.state().expenses.some((e) => e.id === tagged.id));
 }
 
+// 11c. An avatar of one's own (the animal experiment) ------------------------------------------------------------
+{
+  const mine = await b1.push("avatar.set", { animal: "fox" });
+  check("a member sets their own avatar, and everyone folds it", mine.ok && (await a1.got(mine.id)) && a1.state().avatars[B] === "fox" && a1.state().avatars[A] === undefined, a1.state().avatars);
+  const forOther = await b1.push("avatar.set", { animal: "frog", memberId: A });
+  check("…but nobody else's", !forOther.ok && /no field "memberId"/.test(forOther.reason ?? ""), forOther);
+  check("…and not with anything that isn't a short id", !(await b1.push("avatar.set", { animal: "y".repeat(500) })).ok);
+}
+
 // 12. Clean up ------------------------------------------------------------------------------------------
 for (const s of [a1, b1, c1, v1]) s.close();
 for (const fn of cleanup) await fn();
