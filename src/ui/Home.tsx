@@ -4,11 +4,12 @@ import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
 import { balances, currencyOf, formatMoney, groupReducer, isCurrency } from "../core/index.ts";
-import { go } from "../router";
-import { Amount, CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, useSettled } from "./bits";
+import { back, go } from "../router";
+import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
 import { haptic } from "./haptics";
-import { ChevronIcon, CoinsIcon, GearIcon, PlusIcon } from "./icons";
-import { Sheet, Sheets } from "./sheet";
+import { GearIcon, PlusIcon } from "./icons";
+import { SettingsTray } from "./Settings";
+import { Tray, Trays } from "./tray";
 
 /** The currency people around here most likely use, from the browser's region. */
 function localCurrency(): string {
@@ -77,12 +78,12 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
   return summaries;
 }
 
-export function Home() {
+export function Home({ settings = false }: { settings?: boolean }) {
   const { spaces } = useSpaces();
   const summaries = useSummaries(spaces);
-  const [sheet, setSheet] = useState<"new" | "paste" | "install" | undefined>(() => (new URLSearchParams(location.search).has("new") ? "new" : undefined));
+  const [tray, setTray] = useState<"new" | "paste" | "install" | undefined>(() => (new URLSearchParams(location.search).has("new") ? "new" : undefined));
   const settled = useSettled();
-  const close = () => setSheet(undefined);
+  const close = () => setTray(undefined);
   const empty = spaces?.length === 0;
 
   return (
@@ -96,7 +97,7 @@ export function Home() {
       }
       dock={
         spaces && !empty ? (
-          <button className="button primary big" onClick={() => setSheet("new")}>
+          <button className="button primary big" onClick={() => setTray("new")}>
             <PlusIcon size={20} /> New group
           </button>
         ) : undefined
@@ -104,68 +105,72 @@ export function Home() {
     >
       {empty && (
         <section className="empty">
-          <CoinsIcon size={56} className="empty-icon" />
+          <Thing id="pizza" size={96} />
           <h2>Split the bill</h2>
           <p>Make a group, add what everyone paid, and see who owes whom.</p>
-          <button className="button primary" onClick={() => setSheet("new")}>
+          <button className="button primary" onClick={() => setTray("new")}>
             New group
           </button>
-          <button className="text-button" onClick={() => setSheet("paste")}>
+          <button className="text-button" onClick={() => setTray("paste")}>
             I have an invite link
           </button>
         </section>
       )}
       {spaces && !empty && (
-        <ul className="list groups" data-settled={settled}>
+        <ul className="groups" data-settled={settled}>
           {spaces.map((s) => {
             const sum = summaries[s.id];
             const currency = currencyOf(s.info);
             return (
-              <li key={s.id}>
+              <li key={s.id} data-group={s.id}>
                 <a
-                  className="row-link"
+                  className="group-row"
                   href={`/g/${s.id}`}
                   onClick={(e) => {
                     e.preventDefault();
                     go(`/g/${s.id}`);
                   }}
                 >
-                  <div className="grow">
-                    <div className="row-title">{s.title || "Untitled group"}</div>
-                    <div className="row-sub">
-                      {s.denied ? (
-                        "No access any more"
-                      ) : s.viewToken ? (
-                        "View only"
-                      ) : !sum ? (
-                        "\u00a0"
-                      ) : sum.mine === 0 ? (
-                        sum.expenses ? "All settled" : "No expenses yet"
-                      ) : (
-                        <>
-                          {sum.mine > 0 ? "You're owed " : "You owe "}
-                          <Amount value={sum.mine} text={formatMoney(Math.abs(sum.mine), currency)} />
-                        </>
-                      )}
-                    </div>
+                  <div className="group-name">
+                    <span className="fly-name">{s.title || "Untitled group"}</span>
                   </div>
-                  <ChevronIcon />
+                  <div className="group-line">
+                    {s.denied ? (
+                      "No access any more"
+                    ) : s.viewToken ? (
+                      "View only"
+                    ) : !sum ? (
+                      "\u00a0"
+                    ) : sum.mine === 0 ? (
+                      sum.expenses ? "All settled" : "Nothing yet"
+                    ) : (
+                      <>
+                        {sum.mine > 0 ? "You're owed " : "You owe "}
+                        <b className="amount">{formatMoney(Math.abs(sum.mine), currency)}</b>
+                      </>
+                    )}
+                  </div>
                 </a>
               </li>
             );
           })}
         </ul>
       )}
-      {spaces && !empty && <InstallHint onOpen={() => setSheet("install")} />}
-      <Sheets>
-        {sheet === "new" && <NewGroup key="new" onClose={close} />}
-        {sheet === "paste" && <PasteLink key="paste" onClose={close} />}
-        {sheet === "install" && (
-          <Sheet key="install" title="Add to Home Screen" onClose={close}>
-            <InstallSteps />
-          </Sheet>
+      {spaces && !empty && <InstallHint onOpen={() => setTray("install")} />}
+      <Trays>
+        {tray === "new" && <NewGroup key="new" onClose={close} />}
+        {tray === "paste" && (
+          <Tray key="paste" title="Open a link" onClose={close}>
+            <PasteLink onDone={close} />
+          </Tray>
         )}
-      </Sheets>
+        {tray === "install" && (
+          <Tray key="install" title="Add to Home Screen" onClose={close}>
+            <InstallSteps />
+          </Tray>
+        )}
+        {settings && <SettingsTray key="settings" onClose={() => back("/")} />}
+      </Trays>
     </Screen>
   );
 }
@@ -189,7 +194,7 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     go(`/g/${space.id}`, { replace: new URLSearchParams(location.search).has("new") });
   }
   return (
-    <Sheet title="New group" onClose={onClose}>
+    <Tray title="New group" onClose={onClose}>
       <form onSubmit={(e) => void create(e)} className="stack">
         <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lisbon trip" aria-label="What's it for?" maxLength={120} data-autofocus enterKeyHint="next" />
         <ul className="list">
@@ -204,46 +209,44 @@ function NewGroup({ onClose }: { onClose: () => void }) {
           Create group
         </button>
       </form>
-    </Sheet>
+    </Tray>
   );
 }
 
 /**
  * Links open in the browser, and on iOS the installed app keeps its own storage: someone who was sent
- * an invite needs a way to bring it in here.
+ * an invite needs a way to bring it in here. The inside of a tray.
  */
-export function PasteLink({ onClose }: { onClose: () => void }) {
+export function PasteLink({ onDone }: { onDone: () => void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
   function open(value: string) {
     const link = parseLink(value);
     if (!link) return setError("That isn't an invite link.");
     const url = new URL(value.trim(), location.origin);
-    onClose();
+    onDone();
     go(url.pathname + url.hash);
   }
   return (
-    <Sheet title="Open a link" onClose={onClose}>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          open(text);
-        }}
-      >
-        <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder="Paste an invite link" aria-label="Invite link" data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
-        {error && <p className="error-text">{error}</p>}
-        <div className="row">
-          {typeof navigator.clipboard?.readText === "function" && (
-            <button type="button" className="button grow" onClick={() => void navigator.clipboard.readText().then((t) => (setText(t), open(t)), () => setError("Couldn't read the clipboard. Paste the link into the field."))}>
-              Paste
-            </button>
-          )}
-          <button className="button primary grow" disabled={!text.trim()}>
-            Open
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        open(text);
+      }}
+    >
+      <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder="Paste an invite link" aria-label="Invite link" data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
+      {error && <p className="error-text">{error}</p>}
+      <div className="row">
+        {typeof navigator.clipboard?.readText === "function" && (
+          <button type="button" className="button grow" onClick={() => void navigator.clipboard.readText().then((t) => (setText(t), open(t)), () => setError("Couldn't read the clipboard. Paste the link into the field."))}>
+            Paste
           </button>
-        </div>
-      </form>
-    </Sheet>
+        )}
+        <button className="button primary grow" disabled={!text.trim()}>
+          Open
+        </button>
+      </div>
+    </form>
   );
 }

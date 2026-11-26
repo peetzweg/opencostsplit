@@ -1,9 +1,13 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, type Payment } from "../core/index.ts";
 import { go, type Tab } from "../router";
-import { Amount, Avatar, Screen, Segments, Status, useSettled } from "./bits";
+import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, statusNote, timeAgo, useGroup, type Group } from "./group";
-import { ArrowIcon, ClockIcon, PeopleIcon, PlusIcon, ReceiptIcon } from "./icons";
+import { ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
+import { PAYMENT_OBJECT, objectOf } from "./objects";
+import { awaited, boop, land } from "./play";
+import { Money } from "./type";
 
 const TABS = [
   ["expenses", "Expenses"],
@@ -20,11 +24,11 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
     return (
       <Screen backTo="/">
         <section className="empty">
-          <ReceiptIcon size={56} className="empty-icon" />
-          <h2>This group isn't on this device</h2>
-          <p>Open your invite link again to get it back.</p>
+          <Thing id="key" size={88} />
+          <h2>Not on this phone</h2>
+          <p>Open your invite link again to get this group back.</p>
           <button className="button" onClick={() => go("/", { replace: true })}>
-            Go to my groups
+            My groups
           </button>
         </section>
       </Screen>
@@ -34,7 +38,7 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   return (
     <Screen
       title={space.title || "Untitled group"}
-      inline
+      flies
       backTo="/"
       action={
         <button className="icon-button" aria-label="People and sharing" onClick={() => go(`/g/${id}/people`)}>
@@ -53,7 +57,7 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
         <div className="notice">
           <p>{space.denied === "deleted" ? "This group was deleted by its owner." : "You no longer have access to this group."}</p>
           <button className="text-button" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
-            Remove it from this device
+            Remove it from this phone
           </button>
         </div>
       )}
@@ -117,17 +121,59 @@ function Rejected({ group }: { group: Group }) {
   );
 }
 
-/** The one thing the screen is for: where you stand. */
+/**
+ * The one thing the screen is for: where you stand, in the biggest type on it. When the last debt in
+ * the group is paid while you watch, it gets its moment: the figure rolls down to nothing, a check
+ * draws itself, and everyone hops. Once; after that it's just "All settled".
+ */
 function Hero({ group }: { group: Group }) {
-  const { net, me, money, state, watching } = group;
+  const { net, me, state, watching, currency, people } = group;
   const mine = (me && net.get(me)) || 0;
+  const allSettled = [...net.values()].every((n) => n === 0);
+  const was = useRef(allSettled);
+  const [moment, setMoment] = useState(false);
+  useEffect(() => {
+    if (allSettled && !was.current) setMoment(true);
+    if (!allSettled) setMoment(false);
+    was.current = allSettled;
+  }, [allSettled]);
   return (
-    <section className="hero">
-      {(watching || mine !== 0) && <div className="hero-label">{watching ? "Spent so far" : mine > 0 ? "You're owed" : "You owe"}</div>}
-      <div className="hero-figure" data-testid="my-balance" data-words={!watching && mine === 0 ? "" : undefined}>
-        {watching ? money(totals(state).spent) : mine === 0 ? "All settled" : <Amount value={mine} text={money(Math.abs(mine))} />}
+    <section className="hero" data-moment={moment ? "" : undefined}>
+      <div className="hero-label">{watching ? "Spent so far" : allSettled ? "Everyone's square" : mine > 0 ? "You're owed" : mine < 0 ? "You owe" : "Nothing to pay"}</div>
+      <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? "All settled" : mine === 0 ? "You're settled" : group.money(Math.abs(mine))}>
+        {watching ? (
+          <Money minor={totals(state).spent} currency={currency} />
+        ) : allSettled ? (
+          <span className="hero-settled">
+            All settled <DrawnCheck size={44} />
+          </span>
+        ) : mine === 0 ? (
+          <span className="hero-settled">You're settled</span>
+        ) : (
+          <Money minor={Math.abs(mine)} currency={currency} />
+        )}
       </div>
+      {allSettled && !watching && (
+        <div className="hero-crowd" aria-hidden="true">
+          {people.slice(0, 8).map((m, i) => (
+            <span key={m.id} style={{ animationDelay: `${500 + i * 70}ms` }}>
+              <Avatar name={displayName(m)} size={32} />
+            </span>
+          ))}
+        </div>
+      )}
     </section>
+  );
+}
+
+/** The object at the head of a row. If it's on its way here from the tray, this is where it lands. */
+function RowThing({ id, object }: { id: string; object: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => land(id, ref.current?.querySelector("img")), [id]);
+  return (
+    <span className="row-thing" ref={ref}>
+      <Thing id={object} size={40} />
+    </span>
   );
 }
 
@@ -142,8 +188,8 @@ function Expenses({ group, id }: { group: Group; id: string }) {
   if (!rows.length)
     return (
       <section className="empty">
-        <ReceiptIcon size={56} className="empty-icon" />
-        <h2>No expenses yet</h2>
+        <Thing id="receipt" size={88} />
+        <h2>Nothing yet</h2>
         {people.length < 2 && canEdit ? (
           <>
             <p>Start with who's in. They can join later.</p>
@@ -152,7 +198,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
             </button>
           </>
         ) : (
-          <p>{canEdit ? "Add the first thing someone paid for." : "Nothing has been added yet."}</p>
+          <p>{canEdit ? "Add the first thing someone paid for." : "Nobody has added anything."}</p>
         )}
       </section>
     );
@@ -169,17 +215,15 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                 if ("payment" in r) {
                   const p = r.payment;
                   return (
-                    <li key={p.id}>
+                    <li key={p.id} data-landing={awaited(p.id) ? "" : undefined}>
                       <button className="row-link" onClick={() => canEdit && go(`/g/${id}/pay?edit=${p.id}`)}>
-                        <span className="pay-mark">
-                          <ArrowIcon size={18} />
-                        </span>
+                        <RowThing id={p.id} object={PAYMENT_OBJECT} />
                         <div className="grow">
                           <div className="row-title">
                             {name(p.from)} paid {name(p.to, { you: "you" })}
                           </div>
+                          <div className="row-sub">Settling up {p.pending && shared && <Waiting />}</div>
                         </div>
-                        {p.pending && shared && <Waiting />}
                         <span className="amount">{money(p.amount)}</span>
                       </button>
                     </li>
@@ -188,15 +232,16 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                 const e = r.expense;
                 const effect = effectOn(e, me);
                 return (
-                  <li key={e.id}>
+                  <li key={e.id} data-landing={awaited(e.id) ? "" : undefined}>
                     <button className="row-link" onClick={() => go(`/g/${id}/e/${e.id}`)}>
+                      <RowThing id={e.id} object={objectOf(e)} />
                       <div className="grow">
                         <div className="row-title">{e.description}</div>
                         <div className="row-sub">
                           {name(e.payer)} paid {money(e.amount)} {e.pending && shared && <Waiting />}
                         </div>
                       </div>
-                      {effect !== 0 && <Amount value={effect} text={money(effect, true)} />}
+                      {effect !== 0 && <span className="amount">{money(effect, true)}</span>}
                     </button>
                   </li>
                 );
@@ -204,7 +249,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       ))}
-      {!group.watching && <p className="footnote center">{money(totals(state).spent)} spent in total</p>}
+      {!group.watching && <p className="footnote">{money(totals(state).spent)} spent in total</p>}
     </div>
   );
 }
@@ -221,12 +266,14 @@ function Balances({ group, id }: { group: Group; id: string }) {
   const transfers = settle(net);
   return (
     <div className="stack">
-      <ul className="list balances with-avatars">
+      <ul className="list balances">
         {people.map((m) => {
           const amount = net.get(m.id) ?? 0;
           return (
             <li key={m.id} className="row-static" data-member={m.name}>
-              <Avatar id={m.id} name={displayName(m)} />
+              <span onPointerDown={(e) => boop(e.currentTarget, "scale(1.2) translateY(-3px)")}>
+                <Avatar name={displayName(m)} />
+              </span>
               <div className="grow">
                 <div className="row-title">
                   {displayName(m)}
@@ -234,14 +281,14 @@ function Balances({ group, id }: { group: Group; id: string }) {
                 </div>
                 {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
               </div>
-              <div className="right">{amount === 0 ? <span className="muted">settled</span> : <Amount value={amount} text={money(amount, true)} />}</div>
+              <div className="right">{amount === 0 ? <span className="muted">settled</span> : <span className="amount">{money(amount, true)}</span>}</div>
             </li>
           );
         })}
       </ul>
       {transfers.length > 0 && (
         <section>
-          <h3 className="heading">Settle up</h3>
+          <h3 className="heading">To settle up</h3>
           <ul className="list transfers">
             {transfers.map((t) => (
               <li key={`${t.from}-${t.to}`} className="row-static">
@@ -276,7 +323,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
 function ActivityList({ group }: { group: Group }) {
   const { state, members, name, money, me } = group;
   const feed = activityFeed(state, members);
-  if (!feed.length) return <p className="footnote center">Nothing has happened yet.</p>;
+  if (!feed.length) return <p className="footnote">Nothing has happened yet.</p>;
   const line = (a: FeedEntry) => {
     const by = name(a.by);
     switch (a.type) {

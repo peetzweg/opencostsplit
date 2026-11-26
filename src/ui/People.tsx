@@ -7,7 +7,7 @@ import { go } from "../router";
 import { Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "./icons";
-import { Sheet, Sheets } from "./sheet";
+import { Tray, Trays } from "./tray";
 
 type LinkKind = "personal" | "group" | "view";
 type Made = { url: string; heading: string; text: string; note: ReactNode };
@@ -93,7 +93,7 @@ export function PeopleScreen({ id }: { id: string }) {
 
   return (
     <Screen title="People" subtitle={<Status group={group} />} backTo={`/g/${id}`}>
-      <ul className="list members with-avatars" data-settled={settled}>
+      <ul className="list members" data-settled={settled}>
         {present.map(row)}
         {canEdit && (
           <li>
@@ -120,7 +120,7 @@ export function PeopleScreen({ id }: { id: string }) {
       {gone.length > 0 && (
         <section>
           <h3 className="heading">No longer in the group</h3>
-          <ul className="list members with-avatars">{gone.map(row)}</ul>
+          <ul className="list members">{gone.map(row)}</ul>
         </section>
       )}
 
@@ -151,14 +151,14 @@ export function PeopleScreen({ id }: { id: string }) {
       </ul>
       {watching && <p className="footnote">You're watching through a view-only link.</p>}
 
-      <Sheets>
+      <Trays>
         {selected && (
-          <Sheet key={`member-${selected.id}`} title={made ? made.heading : displayName(selected)} onClose={close}>
+          <Tray key={`member-${selected.id}`} title={made ? made.heading : displayName(selected)} step={made ? "link" : "person"} onClose={close}>
             {linkCard || <MemberDetails group={group} member={selected} onClose={close} onInvite={(m) => void invite("personal", m)} working={working === selected.id} error={error} />}
-          </Sheet>
+          </Tray>
         )}
         {open === "invite" && (
-          <Sheet key="invite" title={made ? made.heading : "Invite"} onClose={close}>
+          <Tray key="invite" title={made ? made.heading : "Invite"} step={made ? "link" : "kinds"} onClose={close}>
             {linkCard || (
               <div className="stack">
                 <ul className="list">
@@ -180,22 +180,22 @@ export function PeopleScreen({ id }: { id: string }) {
                     </li>
                   ))}
                 </ul>
-                {error && <p className="error-text center">{error}</p>}
+                {error && <p className="error-text">{error}</p>}
               </div>
             )}
-          </Sheet>
+          </Tray>
         )}
         {open === "device" && (
-          <Sheet key="device" title="Another device" onClose={close}>
+          <Tray key="device" title="Another device" onClose={close}>
             <DeviceLink spaceId={id} />
-          </Sheet>
+          </Tray>
         )}
         {open === "leave" && (
-          <Sheet key="leave" title={leaving.label} onClose={close}>
+          <Tray key="leave" title={leaving.label} onClose={close}>
             <Confirm question={leaving.question} yes={leaving.yes} error={error} onYes={() => void leaving.action().then(() => go("/", { replace: true }), (e: Error) => setError(navigator.onLine ? e.message : "That needs a connection."))} />
-          </Sheet>
+          </Tray>
         )}
-      </Sheets>
+      </Trays>
     </Screen>
   );
 }
@@ -216,7 +216,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   }
   return (
     <div className="stack">
-      <p className="sheet-text center">
+      <p className="tray-text">
         {mine ? "That's you." : placeholder ? "Hasn't joined yet." : member.status === "active" ? "" : "No longer in the group."} {balance === 0 ? "Settled up." : balance > 0 ? `Gets back ${money(balance)}.` : `Owes ${money(-balance)}.`}
       </p>
       {canRename && (
@@ -237,7 +237,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
           {working ? "Making the link…" : member.status === "active" ? `New phone? Link to get ${member.name} back in` : `Link to bring ${member.name} back`}
         </button>
       )}
-      {error && <p className="error-text center">{error}</p>}
+      {error && <p className="error-text">{error}</p>}
       {role === "owner" && !mine && member.status === "active" && group.space?.shared && <HandOver group={group} member={member} onDone={onClose} />}
       {canRemove &&
         (confirm ? (
@@ -254,7 +254,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
             Remove from the group
           </button>
         ))}
-      {canRemove && confirm && <p className="footnote center">They stay in the balances, but can't open the group any more.</p>}
+      {canRemove && confirm && <p className="footnote">They stay in the balances, but can't open the group any more.</p>}
     </div>
   );
 }

@@ -35,19 +35,16 @@ export const ShareIcon = (p: IconProps) => (
     <path d="M7.5 10.5H6a1.5 1.5 0 00-1.5 1.5v7.5A1.5 1.5 0 006 21h12a1.5 1.5 0 001.5-1.5V12a1.5 1.5 0 00-1.5-1.5h-1.5" />
   </Svg>
 );
+export const BackspaceIcon = (p: IconProps) => (
+  <Svg width={2} {...p}>
+    <path d="M9.2 5.5h9.3A1.5 1.5 0 0 1 20 7v10a1.5 1.5 0 0 1-1.5 1.5H9.2a1.5 1.5 0 0 1-1.1-.5L3 12l5.1-6a1.5 1.5 0 0 1 1.1-.5z" />
+    <path d="M11.5 9.5l5 5M16.5 9.5l-5 5" />
+  </Svg>
+);
+/** A check that can draw itself: its length is 1, so a dash offset from 1 to 0 writes it. */
+export const DrawnCheck = ({ size = 24 }: IconProps) => (
+  <svg className="icon drawn-check" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path pathLength={1} d="M4.5 12.5l5 5L19.5 7" />
+  </svg>
+);
 export const ClockIcon = (p: IconProps) => <Svg size={14} width={2.2} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>;
-/** Two coins: the empty list. */
-export const CoinsIcon = (p: IconProps) => (
-  <Svg width={1.5} {...p}>
-    <circle cx="9" cy="9" r="6" />
-    <path d="M18.1 10.4A6 6 0 1110.4 18.1" />
-    <path d="M7.5 7.5L9 6.5v5" />
-  </Svg>
-);
-/** A receipt: a group with nothing in it yet. */
-export const ReceiptIcon = (p: IconProps) => (
-  <Svg width={1.5} {...p}>
-    <path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3v-17z" />
-    <path d="M9 8.5h6M9 12h6" />
-  </Svg>
-);

@@ -6,5 +6,5 @@
 export const APP_NAME = "Split";
 export const APP_TAGLINE = "Shared expenses, settled simply";
 export const APP_DESCRIPTION = "Split costs with friends: who paid, who owes whom, and the fewest payments to settle up. No account, no limits, works offline.";
-/** Light and dark page backgrounds; the browser's toolbars and the launch screens take them too. */
-export const THEME = { light: "#f5f5f2", dark: "#0e0f0f", accent: "#12a37f" };
+/** Black and white. Light and dark page backgrounds (the browser's toolbars and the launch screens take them too), and the icon's own colour. */
+export const THEME = { light: "#ffffff", dark: "#000000", accent: "#000000" };

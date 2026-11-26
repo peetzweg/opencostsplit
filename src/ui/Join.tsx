@@ -3,9 +3,8 @@ import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
 import { useInvite } from "@peetzweg/spaces-kit/react";
 import { currencyOf } from "../core/index.ts";
 import { go } from "../router";
-import { Screen } from "./bits";
+import { Screen, Thing } from "./bits";
 import { haptic } from "./haptics";
-import { CoinsIcon } from "./icons";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
 export function Join({ spaceId, token }: { spaceId: string; token: string }) {
@@ -25,7 +24,7 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
     return (
       <Screen backTo="/">
         <section className="empty">
-          <CoinsIcon size={56} className="empty-icon" />
+          <Thing id="key" size={88} />
           <h2>{why ? `This invite link ${why}` : navigator.onLine ? "This invite link doesn't work" : "You're offline"}</h2>
           <p>{why ? "Ask whoever sent it for a new one." : navigator.onLine ? "Ask whoever sent it for a new one." : "Opening an invite needs a connection."}</p>
           <button className="button" onClick={() => go("/", { replace: true })}>
@@ -100,7 +99,7 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
   return (
     <Screen backTo="/" busy={!result}>
       <section className="empty">
-        <CoinsIcon size={56} className="empty-icon" />
+        <Thing id="luggage" size={88} />
         <h2>{result ? "You're all set" : "Add your groups to this device"}</h2>
         {result ? (
           <>

@@ -51,9 +51,25 @@ const statusText = async (page: Page) => ((await page.locator(".status").first()
 const waiting = (page: Page) => page.locator(".waiting");
 const tab = (page: Page, name: "Expenses" | "Balances" | "Activity") => page.getByRole("tab", { name }).click();
 const expenseRow = (page: Page, text: string) => page.locator(".expenses li", { hasText: text });
-const myBalance = (page: Page) => page.getByTestId("my-balance").innerText();
-/** Wait until "my balance" reads a certain way. */
-const balanceIs = (page: Page, text: string, timeout = 10_000) => seen(page.locator('[data-testid="my-balance"]', { hasText: text }).waitFor({ timeout }));
+/** Wait until "my balance" reads a certain way. (Its digits roll, so the plain text is on `data-text`.) */
+const balanceIs = (page: Page, text: string, timeout = 10_000) => seen(page.locator(`[data-testid="my-balance"][data-text*="${text}"]`).waitFor({ timeout }));
+/** The tray that's up (not one that's on its way out). */
+const tray = (page: Page) => page.locator(".tray-layer:not([data-leaving]) .tray");
+/** Type on the app's own number pad. "<" is backspace. */
+async function keys(page: Page, text: string) {
+  for (const c of text) await tray(page).locator(".keypad").getByRole("button", { name: c === "<" ? "Backspace" : c === "." ? "Decimal point" : c, exact: true }).click();
+}
+/** What a figure in the tray reads: the amount being typed, or the total. */
+const figure = (page: Page, which: "amount" | "total") => tray(page).getByTestId(which).locator("[data-text]").getAttribute("data-text");
+/** One person's share in the split tray. */
+const share = (page: Page, member: string) => tray(page).locator(`.people li[data-member="${member}"] [data-text]`).getAttribute("data-text");
+/** By amount: type what one person owes, over whatever was there. */
+async function amountFor(page: Page, member: string, amount: string) {
+  await tray(page).getByRole("button", { name: `Amount for ${member}` }).click();
+  await keys(page, "<<<<<<<<" + amount);
+}
+/** Whether an expense has this picture, in the tray or in the list. (In the tray the old one is still leaving for a moment.) */
+const hasObject = (el: ReturnType<Page["locator"]>, id: string) => seen(el.locator(`img.thing[data-object="${id}"]`).first().waitFor({ timeout: 5000 }));
 /** The balances tab as plain text per person, the same on every device ("(you)" aside). */
 async function balancesOf(page: Page) {
   await tab(page, "Balances");
@@ -63,27 +79,34 @@ async function balancesOf(page: Page) {
   return rows.sort().join(" | ");
 }
 
-/** Fill the top of the expense form. The split is left for the caller. */
-async function startExpense(page: Page, description: string, amount: string) {
+/** Open the expense tray, say what it's for and (unless the split will decide it) how much. */
+async function startExpense(page: Page, description: string, amount?: string) {
   await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
-  await page.getByLabel("What for?").fill(description);
-  await page.getByLabel(/^Amount/).fill(amount);
+  if (amount) await keys(page, amount);
+  await tray(page).getByLabel("What for?").fill(description);
+  await tray(page).getByLabel("What for?").blur();
 }
-const save = (page: Page, label = "Add expense") => page.locator(".sheet-foot").getByRole("button", { name: label }).click();
+/** The tray's one button: "Add €90.00", "Save €100.00", "Record €2.67". */
+const save = (page: Page, verb: "Add" | "Save" | "Record" = "Add") => tray(page).getByRole("button", { name: new RegExp(`^${verb}\\b`) }).click();
 /** Read the link out of the share sheet, then close it. */
 async function linkFromSheet(page: Page) {
   await page.locator(".link-url").waitFor();
   const url = await page.locator(".link-url").inputValue();
   return url;
 }
-const closeSheet = (page: Page) => page.getByRole("button", { name: "Close" }).click();
+const closeSheet = (page: Page) => tray(page).getByRole("button", { name: "Close" }).click();
+/** Back a step in a tray, and let the step that's leaving go. */
+const trayBack = async (page: Page) => {
+  await tray(page).getByRole("button", { name: "Back", exact: true }).click();
+  await page.waitForTimeout(350);
+};
 /** Open the ways to invite, and pick one. */
 async function inviteWith(page: Page, kind: "One person" | "A group chat" | "View only") {
   await page.getByRole("button", { name: "Invite with a link" }).click();
   await page.getByRole("button", { name: kind }).click();
 }
 const people = (page: Page) => page.getByRole("button", { name: "People and sharing" }).click();
-const backButton = (page: Page) => page.getByRole("button", { name: "Back" }).click();
+const backButton = (page: Page) => page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();
 
 const alice = await device("alice");
 const bob = await device("bob");
@@ -105,14 +128,26 @@ await alice.getByLabel("Currency").selectOption("EUR");
 await alice.getByLabel("Your name").fill("Alice");
 check("inputs are 16 px, so iOS doesn't zoom the page on focus", await alice.evaluate(() => [...document.querySelectorAll("input, select")].every((el) => parseFloat(getComputedStyle(el).fontSize) >= 16)));
 await alice.getByRole("button", { name: "Create group" }).click();
-check("a new group opens on this device only, and has nothing to say about syncing", (await visible(alice, "No expenses yet")) && (await statusIs(alice, "local")) && (await statusText(alice)) === "");
+check("a new group opens on this device only, and has nothing to say about syncing", (await visible(alice, "Nothing yet")) && (await statusIs(alice, "local")) && (await statusText(alice)) === "");
 await alice.getByRole("button", { name: "Add people" }).click();
 await alice.getByPlaceholder("Add someone by name…").fill("Carol");
 await alice.getByRole("button", { name: "Add", exact: true }).click();
 check("before sharing, alice adds Carol by name", await seen(alice.locator(".members li", { hasText: /Carol.*not joined yet/ }).waitFor({ timeout: 5000 })));
 await backButton(alice);
-await startExpense(alice, "Dinner", "90");
-check("the form shows each person's share as you type", (await alice.locator('.split li[data-member="Carol"] .share').innerText()) === "€45.00");
+// The amount goes in on the app's own pad, and reads the way money is written.
+await alice.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+await keys(alice, "1234.5");
+check("the pad types the amount: separators move in as it grows, and the button says what it will add", (await figure(alice, "amount")) === "1234.5" && (await tray(alice).locator(".typed .sr-only").innerText()) === "1,234.5" && (await tray(alice).getByRole("button", { name: "Add €1,234.50" }).count()) === 1, await tray(alice).locator(".typed .sr-only").innerText());
+check("no more decimals than the currency has", (await keys(alice, "07"), await figure(alice, "amount")) === "1234.50");
+await keys(alice, "<<<<<<<90");
+await tray(alice).getByLabel("What for?").fill("Dinner");
+await tray(alice).getByLabel("What for?").blur();
+check("an expense gets a picture from what it's called", await hasObject(tray(alice), "fork-and-knife-with-plate"));
+await tray(alice).getByRole("button", { name: "Split equally" }).click();
+check("the split tray shows each person's share", (await share(alice, "Carol")) === "€45.00" && (await share(alice, "Alice")) === "€45.00");
+await tray(alice).getByRole("button", { name: "Carol", exact: true }).click();
+check("…tap someone out and the rest is shared again; tap them back in", (await share(alice, "Alice")) === "€90.00" && (await tray(alice).getByRole("button", { name: "Carol", exact: true }).click(), await share(alice, "Carol")) === "€45.00");
+await trayBack(alice);
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
 check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
@@ -143,26 +178,44 @@ await bob.getByRole("button", { name: "Join group" }).click();
 check("bob lands in the group and sees alice's expense", (await seen(expenseRow(bob, "Dinner").waitFor({ timeout: 10_000 }))) && !/[+\-−]€/.test(await expenseRow(bob, "Dinner").innerText()));
 
 // 5. The other two kinds of split ---------------------------------------------------------------------
-await startExpense(bob, "Taxi", "25");
-await bob.getByRole("radio", { name: "Amounts" }).click();
-await bob.getByLabel("Amount for Alice").fill("10");
-await bob.getByLabel("Amount for Bob").fill("14");
-await bob.getByLabel("Amount for Carol").fill("");
-check("exact amounts that don't add up say how much is left", (await bob.getByTestId("left").innerText()) === "€1.00 left to assign.");
+// By amount: nobody types the total. Each person's amount goes in, and the total is what they come to.
+await startExpense(bob, "Taxi");
+check("the picture follows the words", await hasObject(tray(bob), "taxi"));
 await save(bob);
-check("…and can't be saved", (await visible(bob, /doesn't add up/)) && bob.url().endsWith("/add"));
-await bob.getByLabel("Amount for Bob").fill("15");
+check("with no amount there's nothing to add yet", bob.url().endsWith("/add") && (await tray(bob).count()) === 1);
+await tray(bob).getByRole("button", { name: "Split equally" }).click();
+await tray(bob).getByRole("radio", { name: "By amount" }).click();
+check("by amount starts at nothing", (await figure(bob, "total")) === "€0.00");
+await amountFor(bob, "Alice", "10");
+check("one amount in, and the total is that amount", (await figure(bob, "total")) === "€10.00");
+await amountFor(bob, "Bob", "14");
+check("a second, and the total is their sum", (await figure(bob, "total")) === "€24.00" && (await tray(bob).getByRole("button", { name: "Add €24.00" }).count()) === 1);
+await amountFor(bob, "Bob", "15");
+check("change one, and the total follows", (await figure(bob, "total")) === "€25.00");
+await shot(bob, "split-by-amount");
+await trayBack(bob);
+check("back on the first tray the total is the sum, and there's no pad to overtype it", (await figure(bob, "amount")) === "€25.00" && (await tray(bob).locator(".keypad").count()) === 0 && (await tray(bob).getByRole("button", { name: "By amount" }).count()) === 1);
 await shot(bob, "add-expense");
 await save(bob);
-check("bob's taxi, split by amounts, appears on alice's phone live", (await seen(expenseRow(alice, "Taxi").waitFor({ timeout: 10_000 }))) && (await expenseRow(alice, "Taxi").innerText()).includes("€10.00"));
+check("bob's taxi, split by amount, appears on alice's phone live", (await seen(expenseRow(alice, "Taxi").waitFor({ timeout: 10_000 }))) && (await expenseRow(alice, "Taxi").innerText()).includes("€10.00") && (await expenseRow(alice, "Taxi").innerText()).includes("Bob paid €25.00"));
+check("…with its picture", await hasObject(expenseRow(alice, "Taxi"), "taxi"));
 
+// A total typed first, then split by amount: it starts from the equal split, and from there the amounts decide.
 await startExpense(alice, "Wine", "10");
-await alice.getByRole("radio", { name: "Shares" }).click();
-await alice.getByRole("button", { name: "Fewer shares for Carol" }).click();
-await alice.getByRole("button", { name: "More shares for Bob" }).click();
-check("shares show what they come to, cent for cent", (await alice.locator('.split li[data-member="Bob"] .share').innerText()) === "€6.67" && (await alice.locator('.split li[data-member="Alice"] .share').innerText()) === "€3.33");
+await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
+await tray(alice).getByLabel("Search pictures").fill("pizza");
+await tray(alice).getByRole("button", { name: "pizza", exact: true }).click();
+check("a picture can be chosen by hand", await hasObject(tray(alice), "pizza"));
+await tray(alice).getByRole("button", { name: "Split equally" }).click();
+await tray(alice).getByRole("radio", { name: "By amount" }).click();
+check("switching to amounts keeps the total and starts everyone at their equal share", (await figure(alice, "total")) === "€10.00" && [await share(alice, "Alice"), await share(alice, "Bob"), await share(alice, "Carol")].sort().join() === "3.33,3.33,3.34");
+await amountFor(alice, "Carol", "");
+await amountFor(alice, "Alice", "3.33");
+await amountFor(alice, "Bob", "6.67");
+check("the amounts add up to the cent", (await figure(alice, "total")) === "€10.00");
 await save(alice);
-check("alice's wine, split by shares, appears on bob's phone", (await seen(expenseRow(bob, "Wine").waitFor({ timeout: 10_000 }))) && (await expenseRow(bob, "Wine").innerText()).includes("€6.67"));
+check("alice's wine appears on bob's phone with his part of it", (await seen(expenseRow(bob, "Wine").waitFor({ timeout: 10_000 }))) && (await expenseRow(bob, "Wine").innerText()).includes("€6.67"));
+check("…and the picture she chose, not the one the word would give", await hasObject(expenseRow(bob, "Wine"), "pizza"));
 
 // 6. Carol claims the name alice added for her -------------------------------------------------------
 await people(alice);
@@ -202,11 +255,11 @@ check("…and nothing is waiting on bob's phone any more", (await statusIs(bob, 
 await bob.context().setOffline(true);
 await statusIs(bob, "offline");
 await expenseRow(bob, "Taxi").click();
-await bob.getByLabel("What for?").fill("Taxi home");
-await save(bob, "Save changes");
+await tray(bob).getByLabel("What for?").fill("Taxi home");
+await save(bob, "Save");
 await expenseRow(alice, "Taxi").click();
-await alice.getByRole("button", { name: "Delete expense" }).click();
-await alice.getByRole("button", { name: "Yes, delete it" }).click();
+await tray(alice).getByRole("button", { name: "Delete", exact: true }).click();
+await tray(alice).getByRole("button", { name: "Delete expense" }).click();
 check("alice deletes the taxi while bob, offline, edits it", (await gone(alice, "Taxi")) && (await seen(expenseRow(bob, "Taxi home").waitFor())));
 // The delete shows on alice's phone before the server has it: wait for the server, or bob's edit may get there first and win.
 await statusIs(alice, "live", 0);
@@ -227,10 +280,11 @@ check("who owes whom, in the fewest payments", (await seen(alice.locator(".trans
 await shot(alice, "group-balances");
 await tab(bob, "Balances");
 await bob.locator(".transfers li", { hasText: "You pay Alice" }).getByRole("button", { name: "Mark as paid" }).click();
-check("'mark as paid' fills in the payment", (await bob.getByLabel(/^Amount/).inputValue()) === "2.67" && (await bob.getByLabel("To whom").locator("option:checked").innerText()).startsWith("Alice"));
+check("'mark as paid' fills in the payment", (await figure(bob, "amount")) === "2.67" && (await tray(bob).getByRole("button", { name: "To whom" }).innerText()) === "Alice" && (await tray(bob).getByRole("button", { name: "Record €2.67" }).count()) === 1);
 await shot(bob, "settle-up");
-await save(bob, "Record payment");
-check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "All settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
+await save(bob, "Record");
+await shot(bob, "settled");
+check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "You're settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
 check("one payment is left to make", (await alice.locator(".transfers li").count()) === 1);
 await tab(alice, "Activity");
 check("the activity list says who did what", (await visible(alice, /Bob paid you/)) && (await visible(alice, /You deleted/)) && (await visible(alice, /Bob joined/)) && (await visible(alice, /You added Carol/)));
@@ -240,8 +294,8 @@ check("the payment is in the list too", await seen(alice.locator(".expenses li",
 
 // 11. Editing ---------------------------------------------------------------------------------------------
 await expenseRow(alice, "Dinner").click();
-await alice.getByLabel(/^Amount/).fill("100");
-await save(alice, "Save changes");
+await keys(alice, "<<100");
+await save(alice, "Save");
 check("alice corrects dinner to 100; carol's phone follows", (await balanceIs(carol, "€52.00")) && (await expenseRow(carol, "Dinner").innerText()).includes("€100.00"));
 
 // 12. A view-only link ------------------------------------------------------------------------------------
@@ -303,13 +357,15 @@ check("the list shows each group with your balance in it", (await seen(alice.loc
 check("still nothing scrolls sideways", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 await shot(alice, "group-list");
 await alice.getByRole("button", { name: "Settings" }).click();
-check("settings offer the move to another device", await visible(alice, "Use on another device"));
+check("settings are a tray over the list, and offer the move to another device", (await tray(alice).count()) === 1 && (await visible(alice, "Use on another device")));
 await shot(alice, "settings");
-check("…and keep which build this is out of sight", (await alice.getByTestId("build").count()) === 0);
-// A long press on the app's name at the foot of the screen.
-await alice.getByRole("button", { name: /^About/ }).dispatchEvent("pointerdown");
-check("…until the app's name is held down", (await seen(alice.getByTestId("build").waitFor({ timeout: 3000 }))) && /build \w+/.test(await alice.getByTestId("build").innerText()));
-await backButton(alice);
+await tray(alice).getByRole("button", { name: /^About/ }).click();
+check("about says where the pictures are from, and keeps which build this is out of sight", (await visible(alice, /Fluent Emoji/)) && (await alice.getByTestId("build").count()) === 0);
+// A long press on the app's icon.
+await tray(alice).getByRole("button", { name: /hold for the build/ }).dispatchEvent("pointerdown");
+check("…until the icon is held down", (await seen(alice.getByTestId("build").waitFor({ timeout: 3000 }))) && /build \w+/.test(await alice.getByTestId("build").innerText()));
+await trayBack(alice);
+await closeSheet(alice);
 
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
 const sw = await fetch(`${BASE}/sw.js`).then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("javascript"), () => false);
@@ -329,10 +385,10 @@ if (sw) {
   await pwa.getByLabel("What's it for?").fill("Offline group");
   await pwa.getByLabel("Your name").fill("Pat");
   await pwa.getByRole("button", { name: "Create group" }).click();
-  await visible(pwa, "No expenses yet");
+  await visible(pwa, "Nothing yet");
   await pwa.context().setOffline(true);
   await pwa.reload();
-  check("with no network, a reload still loads the app and the group", (await visible(pwa, "Offline group", 10_000)) && (await visible(pwa, "No expenses yet")));
+  check("with no network, a reload still loads the app and the group", (await visible(pwa, "Offline group", 10_000)) && (await visible(pwa, "Nothing yet")));
   await startExpense(pwa, "Candles", "4.50");
   await save(pwa);
   check("…and it takes an expense", await seen(expenseRow(pwa, "Candles").waitFor()));

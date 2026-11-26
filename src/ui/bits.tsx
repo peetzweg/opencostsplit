@@ -7,6 +7,8 @@ import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
 import { haptic } from "./haptics";
 import { BackIcon, CloseIcon, ShareIcon } from "./icons";
+import { objectUrl } from "./objects";
+import { boop } from "./play";
 import { toast } from "./toast";
 
 // ---- layout ----
@@ -14,10 +16,11 @@ import { toast } from "./toast";
 /**
  * A screen: a large title that scrolls away under a bar, the content, and optionally a button that
  * floats at the bottom. The bar is clear until something scrolls under it. `inline` keeps the title in
- * the bar, for a screen whose content has a headline of its own. `loading` holds the
+ * the bar, for a screen whose content has a headline of its own. `flies` marks the title as the one
+ * that travels here from the list of groups (see the router). `loading` holds the
  * screen back for a moment when it's navigated to, so it arrives with its content.
  */
-export function Screen({ title, inline, subtitle, onBack, backTo, action, dock, children, busy, loading }: { title?: ReactNode; inline?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
+export function Screen({ title, inline, flies, subtitle, onBack, backTo, action, dock, children, busy, loading }: { title?: ReactNode; inline?: boolean; flies?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
   const goBack = onBack ?? (backTo !== undefined ? () => back(backTo) : undefined);
   const scroll = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -39,7 +42,7 @@ export function Screen({ title, inline, subtitle, onBack, backTo, action, dock, 
       <main className="scroll" ref={scroll} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > (title && !inline ? 30 : 4))} data-dock={dock ? "" : undefined}>
         {title && !inline && (
           <div className="title-block">
-            <h1 className="large-title">{title}</h1>
+            <h1 className="large-title">{flies ? <span className="fly-name" data-fly-to="">{title}</span> : title}</h1>
             {subtitle}
           </div>
         )}
@@ -91,7 +94,7 @@ export function FormRow({ label, children }: { label: string; children: ReactNod
 export function Confirm({ question, yes, onYes, error }: { question: ReactNode; yes: string; onYes: () => void; error?: string }) {
   return (
     <div className="stack">
-      <p className="sheet-text">{question}</p>
+      <p className="tray-text">{question}</p>
       <button className="button danger" onClick={onYes}>
         {yes}
       </button>
@@ -178,7 +181,7 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
     );
   return (
     <div className="stack">
-      <p className="sheet-text">Open a link on your other device and {spaceId ? "this group comes" : "your shared groups come"} along. You're the same person on both.</p>
+      <p className="tray-text">Open a link on your other device and {spaceId ? "this group comes" : "your shared groups come"} along. You're the same person on both.</p>
       <button
         className="button primary"
         disabled={working}
@@ -203,7 +206,7 @@ export function InstallSteps() {
   return (
     <div className="stack">
       <img className="install-icon" src="/apple-touch-icon-180x180.png" alt="" />
-      <p className="sheet-text center">
+      <p className="tray-text center">
         {canPrompt ? (
           "Opens full screen, and keeps your groups on this device."
         ) : isIosSafari ? (
@@ -252,14 +255,27 @@ export function Amount({ value, text }: { value: number; text: string }) {
   return <span className={value > 0 ? "amount pos" : value < 0 ? "amount neg" : "amount"}>{text}</span>;
 }
 
-/** A coloured circle with someone's initial. The colour comes from their id, so it's the same on every device. */
-export function Avatar({ id, name }: { id: string; name: string }) {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+/** A circle with someone's initial. Black and white, like everything that isn't an object. */
+export function Avatar({ name, size }: { id?: string; name: string; size?: number }) {
   return (
-    <span className="avatar" style={{ background: `hsl(${h} 45% 52%)` }} aria-hidden="true">
+    <span className="avatar" style={size ? { width: size, height: size, fontSize: size * 0.42 } : undefined} aria-hidden="true">
       {[...(name.trim() || "?")][0]!.toUpperCase()}
     </span>
+  );
+}
+
+/** One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. */
+export function Thing({ id, size = 40, still }: { id: string; size?: number; still?: boolean }) {
+  return <img className="thing" src={objectUrl(id)} width={size} height={size} alt="" draggable={false} data-object={id} onPointerDown={still ? undefined : (e) => boop(e.currentTarget)} />;
+}
+
+/** The day, as a chip: it says "Today", and opens the system's date picker. */
+export function DateChip({ value, label, onChange }: { value: string; label: string; onChange: (date: string) => void }) {
+  return (
+    <label className="chip">
+      {label}
+      <input type="date" value={value} aria-label="When" onChange={(e) => e.target.value && onChange(e.target.value)} onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()} />
+    </label>
   );
 }
 

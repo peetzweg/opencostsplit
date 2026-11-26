@@ -35,7 +35,15 @@ export function currentRoute(): Route {
  * Which screen a route sits on. Adding an expense and recording a payment are sheets over the group,
  * and the group's tabs are one screen: moving between those isn't a page change.
  */
-const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.name === "pay" ? `group:${r.id}` : r.name === "people" ? `people:${r.id}` : r.name);
+const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.name === "pay" ? `group:${r.id}` : r.name === "people" ? `people:${r.id}` : r.name === "settings" ? "home" : r.name);
+
+/**
+ * Between the list of groups and a group, the group's name isn't drawn twice: it travels from its row
+ * to the top of the group's screen, and back. One element carries the transition name at a time: the
+ * row's name is given it here, the screen's title has it while `data-fly` is set (styles.css).
+ */
+const NAME = "group-name";
+const rowName = (id: string) => document.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"] .fly-name`);
 
 /** How a change of screen moves: forward, back, a plain swap, or (same screen) not at all. */
 type Motion = "push" | "pop" | "fade" | "none";
@@ -76,12 +84,23 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   if (motion === "none" || !canTransition()) return commit();
   const root = document.documentElement;
   root.dataset.nav = motion;
+  const next = currentRoute();
+  const group = previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
+  const named: HTMLElement[] = [];
+  const carry = (el: HTMLElement | null) => el && ((el.style.viewTransitionName = NAME), named.push(el));
+  if (group) {
+    root.dataset.fly = "";
+    carry(rowName(group));
+  }
   const transition = document.startViewTransition(async () => {
     flushSync(commit);
     await settled();
+    if (group) carry(rowName(group));
   });
   void transition.finished.finally(() => {
+    for (const el of named) el.style.viewTransitionName = "";
     if (root.dataset.nav === motion) delete root.dataset.nav;
+    delete root.dataset.fly;
   });
 }
 
