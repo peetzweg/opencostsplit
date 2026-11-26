@@ -41,6 +41,10 @@ export default defineConfig({
         // The objects (webp) and the display face (woff2) too: an expense has its picture with no network.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
         globIgnores: ["**/apple-splash-*", "**/og.*"],
+        // The first time the app is opened, the service worker takes the page over as soon as it has the
+        // files, not at the next launch: an object that was never shown still loads with no network. (A
+        // later version still waits until src/pwa.ts lets it in.)
+        clientsClaim: true,
         // The API must always reach the Worker. Everything else is the app: /join/… and /g/… open offline too.
         navigateFallbackDenylist: [/^\/api\//],
       },

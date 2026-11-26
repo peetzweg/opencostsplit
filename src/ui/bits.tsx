@@ -264,9 +264,12 @@ export function Avatar({ name, size }: { id?: string; name: string; size?: numbe
   );
 }
 
-/** One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. */
+/**
+ * One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. With no
+ * network in the app's very first minute it may not be on the phone yet; then there's a gap, not a broken image.
+ */
 export function Thing({ id, size = 40, still }: { id: string; size?: number; still?: boolean }) {
-  return <img className="thing" src={objectUrl(id)} width={size} height={size} alt="" draggable={false} data-object={id} onPointerDown={still ? undefined : (e) => boop(e.currentTarget)} />;
+  return <img className="thing" src={objectUrl(id)} width={size} height={size} alt="" draggable={false} data-object={id} onError={(e) => (e.currentTarget.style.visibility = "hidden")} onLoad={(e) => (e.currentTarget.style.visibility = "")} onPointerDown={still ? undefined : (e) => boop(e.currentTarget)} />;
 }
 
 /** The day, as a chip: it says "Today", and opens the system's date picker. */
