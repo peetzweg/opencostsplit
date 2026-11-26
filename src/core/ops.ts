@@ -1,0 +1,303 @@
+import type { Op } from "@peetzweg/spaces-kit/protocol";
+import { MAX_AMOUNT, MAX_WEIGHT, splitByWeights, splitEqually, sum } from "./money.ts";
+
+/**
+ * The app's ops. Ids of members are the kit's member ids; amounts are minor units.
+ *
+ *   expense.add     ExpenseBody                the op's id is the expense's id
+ *   expense.edit    ExpenseBody & { id }       replaces the expense; the last edit wins
+ *   expense.remove  { id }
+ *   payment.add     PaymentBody                a settle-up: `from` gave `to` money. The op's id is the payment's id
+ *   payment.remove  { id }
+ *
+ * The group's currency lives in the space's info (`{ currency: "EUR" }`), its title is the space's title.
+ */
+export const OP_VERSION = 1;
+
+export const MAX_DESCRIPTION = 140;
+export const MAX_PARTICIPANTS = 200;
+
+/** How the total was divided. `owed` always holds the result; this says how to redo it when editing. */
+export type Split =
+  | { mode: "equal" }
+  /** Amounts typed in per person. */
+  | { mode: "exact" }
+  /** In proportion: 2 shares for the couple, 1 for everyone else. */
+  | { mode: "shares"; weights: Record<string, number> };
+
+export interface ExpenseBody {
+  description: string;
+  /** The total, in minor units, above zero. */
+  amount: number;
+  /** Member id of who paid. */
+  payer: string;
+  /** The day it happened, `YYYY-MM-DD`. */
+  date: string;
+  split: Split;
+  /** What each participant owes of the total, by member id. Sums to `amount`. */
+  owed: Record<string, number>;
+}
+
+export interface PaymentBody {
+  from: string;
+  to: string;
+  amount: number;
+  date: string;
+}
+
+export interface Expense extends ExpenseBody {
+  id: string;
+  createdBy?: string;
+  createdAt: number;
+  editedBy?: string;
+  editedAt?: number;
+  /** Not confirmed by the server yet. */
+  pending: boolean;
+}
+
+export interface Payment extends PaymentBody {
+  id: string;
+  createdBy?: string;
+  createdAt: number;
+  pending: boolean;
+}
+
+/** One line of the activity feed. Folded from every op, the kit's member and settings ops included. */
+export type Activity = { id: string; at: number; by?: string; pending: boolean } & (
+  | { type: "expense.add" | "expense.edit" | "expense.remove"; expenseId: string; description: string; amount: number }
+  | { type: "payment.add" | "payment.remove"; from: string; to: string; amount: number }
+  | { type: "member.add"; memberId: string; name: string }
+  | { type: "member.remove"; memberId: string }
+  | { type: "member.name"; memberId?: string; name: string }
+  | { type: "group.title"; title: string }
+  | { type: "group.currency"; currency: string }
+);
+
+export interface GroupState {
+  /** In the order they were added. */
+  expenses: Expense[];
+  payments: Payment[];
+  /** Oldest first. */
+  activity: Activity[];
+}
+
+/** The app's part of `space.info`. */
+export interface GroupInfo {
+  currency: string;
+}
+
+export const DEFAULT_CURRENCY = "EUR";
+
+export const currencyOf = (info: unknown): string => {
+  const currency = (info as { currency?: unknown } | undefined)?.currency;
+  return typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : DEFAULT_CURRENCY;
+};
+
+const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= MAX_AMOUNT;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A real calendar day, written `YYYY-MM-DD`. */
+export function isDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+/** Today in the device's own timezone, as `YYYY-MM-DD`. */
+export function today(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** What everyone owes for a total divided this way. `weights` only matter for a split by shares. */
+export function computeOwed(amount: number, split: Split, participants: readonly string[], id: string): Record<string, number> {
+  if (split.mode === "shares") return splitByWeights(amount, split.weights, id);
+  return splitEqually(amount, participants, id);
+}
+
+const sameAmounts = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+
+/**
+ * Check an expense body's shape and arithmetic: the expense as a clean object, or a sentence saying
+ * what's wrong with it. `id` is the expense's id, which decides who gets the leftover cent. Whether the
+ * people in it are members is the caller's question (`canApply`).
+ */
+export function parseExpense(body: unknown, id: string): ExpenseBody | string {
+  if (!isRecord(body)) return "not an expense";
+  const { description, amount, payer, date, split, owed } = body;
+  if (typeof description !== "string" || !description.trim() || [...description].length > MAX_DESCRIPTION) return `an expense needs a description of at most ${MAX_DESCRIPTION} characters`;
+  if (!isAmount(amount) || amount <= 0) return "the amount must be a whole number of cents above zero";
+  if (!isId(payer)) return "someone has to have paid";
+  if (!isDate(date)) return "the date isn't a day";
+  if (!isRecord(owed) || !isRecord(split)) return "the split is missing";
+  const ids = Object.keys(owed);
+  if (!ids.length) return "an expense is split between at least one person";
+  if (ids.length > MAX_PARTICIPANTS) return "too many people in one expense";
+  if (!ids.every(isId) || !Object.values(owed).every(isAmount)) return "the split has to be whole cents per person";
+  const amounts = owed as Record<string, number>;
+  if (sum(Object.values(amounts)) !== amount) return "the split doesn't add up to the total";
+  let clean: Split;
+  switch (split.mode) {
+    case "equal":
+      clean = { mode: "equal" };
+      if (!sameAmounts(amounts, splitEqually(amount, ids, id))) return "that isn't an equal split";
+      break;
+    case "exact":
+      clean = { mode: "exact" };
+      if (Object.values(amounts).some((n) => n === 0)) return "everyone in an exact split owes something";
+      break;
+    case "shares": {
+      const weights = split.weights;
+      if (!isRecord(weights) || Object.keys(weights).length !== ids.length || !ids.every((k) => Number.isInteger(weights[k]) && (weights[k] as number) >= 1 && (weights[k] as number) <= MAX_WEIGHT))
+        return `shares are whole numbers from 1 to ${MAX_WEIGHT}, one per person`;
+      clean = { mode: "shares", weights: Object.fromEntries(ids.map((k) => [k, weights[k] as number])) };
+      if (!sameAmounts(amounts, splitByWeights(amount, clean.weights, id))) return "the amounts don't match the shares";
+      break;
+    }
+    default:
+      return "unknown kind of split; update the app";
+  }
+  return { description: description.trim(), amount, payer, date, split: clean, owed: { ...amounts } };
+}
+
+/** What a form or a command line knows about a new expense, before the arithmetic. */
+export interface ExpenseDraft {
+  description: string;
+  amount: number;
+  payer: string;
+  date: string;
+  split:
+    | { mode: "equal"; among: readonly string[] }
+    /** What each person owes, as typed. Zero and missing mean "not in it". */
+    | { mode: "exact"; amounts: Record<string, number> }
+    | { mode: "shares"; weights: Record<string, number> };
+}
+
+/**
+ * Do the split and check the result: the body for `expense.add` / `expense.edit`, or a sentence saying
+ * what's wrong. `id` is the expense's id (the add op's id), which decides who gets the leftover cent.
+ */
+export function draftExpense(draft: ExpenseDraft, id: string): ExpenseBody | string {
+  const { split } = draft;
+  let body: Pick<ExpenseBody, "split" | "owed">;
+  if (split.mode === "equal") body = { split: { mode: "equal" }, owed: splitEqually(draft.amount, [...new Set(split.among)], id) };
+  else if (split.mode === "exact") body = { split: { mode: "exact" }, owed: Object.fromEntries(Object.entries(split.amounts).filter(([, n]) => n > 0)) };
+  else {
+    const weights = Object.fromEntries(Object.entries(split.weights).filter(([, n]) => n > 0));
+    body = { split: { mode: "shares", weights }, owed: splitByWeights(draft.amount, weights, id) };
+  }
+  if (!Object.keys(body.owed).length) return "pick at least one person to split it between";
+  return parseExpense({ description: draft.description, amount: draft.amount, payer: draft.payer, date: draft.date, ...body }, id);
+}
+
+export function parsePayment(body: unknown): PaymentBody | string {
+  if (!isRecord(body)) return "not a payment";
+  const { from, to, amount, date } = body;
+  if (!isId(from) || !isId(to)) return "a payment goes from one person to another";
+  if (from === to) return "a payment goes from one person to another";
+  if (!isAmount(amount) || amount <= 0) return "the amount must be a whole number of cents above zero";
+  if (!isDate(date)) return "the date isn't a day";
+  return { from, to, amount, date };
+}
+
+const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
+
+export const groupReducer = {
+  initial: { expenses: [], payments: [], activity: [] } as GroupState,
+  /** Folds one op. Kinds, versions and bodies this build doesn't understand leave the state as it is. */
+  apply(state: GroupState, op: Op): GroupState {
+    const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
+    const log = (entry: Activity): GroupState["activity"] => [...state.activity, entry];
+    const body = op.body;
+    // The kit's own ops only feed the activity list; the member list itself comes from the kit.
+    if (op.kind.startsWith("member.") || op.kind.startsWith("space.")) {
+      const b = (isRecord(body) ? body : {}) as { name?: unknown; memberId?: unknown; title?: unknown; info?: unknown };
+      switch (op.kind) {
+        case "member.add":
+          return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.add", memberId: op.id, name: b.name }) } : state;
+        case "member.remove":
+          return typeof b.memberId === "string" ? { ...state, activity: log({ ...stamp, type: "member.remove", memberId: b.memberId }) } : state;
+        case "member.name":
+          return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.name", memberId: typeof b.memberId === "string" ? b.memberId : op.author, name: b.name }) } : state;
+        case "space.title":
+          return typeof b.title === "string" ? { ...state, activity: log({ ...stamp, type: "group.title", title: b.title }) } : state;
+        case "space.info":
+          return { ...state, activity: log({ ...stamp, type: "group.currency", currency: currencyOf(b.info) }) };
+        default:
+          return state;
+      }
+    }
+    if ((op.v ?? 1) !== OP_VERSION) return state;
+    switch (op.kind) {
+      case "expense.add": {
+        const e = parseExpense(body, op.id);
+        if (typeof e === "string" || state.expenses.some((x) => x.id === op.id)) return state;
+        return {
+          ...state,
+          expenses: [...state.expenses, { ...e, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
+          activity: log({ ...stamp, type: "expense.add", expenseId: op.id, description: e.description, amount: e.amount }),
+        };
+      }
+      case "expense.edit": {
+        const id = refId(body);
+        const old = state.expenses.find((x) => x.id === id);
+        const e = id ? parseExpense(body, id) : "no id";
+        if (!id || !old || typeof e === "string") return state;
+        return {
+          ...state,
+          expenses: state.expenses.map((x) => (x.id === id ? { ...old, ...e, editedBy: op.author, editedAt: op.at, pending: stamp.pending } : x)),
+          activity: log({ ...stamp, type: "expense.edit", expenseId: id, description: e.description, amount: e.amount }),
+        };
+      }
+      case "expense.remove": {
+        const id = refId(body);
+        const old = state.expenses.find((x) => x.id === id);
+        if (!id || !old) return state;
+        return {
+          ...state,
+          expenses: state.expenses.filter((x) => x.id !== id),
+          activity: log({ ...stamp, type: "expense.remove", expenseId: id, description: old.description, amount: old.amount }),
+        };
+      }
+      case "payment.add": {
+        const p = parsePayment(body);
+        if (typeof p === "string" || state.payments.some((x) => x.id === op.id)) return state;
+        return {
+          ...state,
+          payments: [...state.payments, { ...p, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
+          activity: log({ ...stamp, type: "payment.add", from: p.from, to: p.to, amount: p.amount }),
+        };
+      }
+      case "payment.remove": {
+        const id = refId(body);
+        const old = state.payments.find((x) => x.id === id);
+        if (!id || !old) return state;
+        return {
+          ...state,
+          payments: state.payments.filter((x) => x.id !== id),
+          activity: log({ ...stamp, type: "payment.remove", from: old.from, to: old.to, amount: old.amount }),
+        };
+      }
+      default:
+        return state;
+    }
+  },
+};
+
+/** A line of the feed that isn't an op: joining happens over HTTP, so it's read from the member list. */
+export type FeedEntry = Activity | { id: string; at: number; by: string; pending: false; type: "member.join"; memberId: string; founder: boolean };
+
+/**
+ * The activity list as shown: what the ops say, plus who joined when, newest first. People added by
+ * name already have their line ("Anna added Ben"); everyone else gets "joined" at the time they did.
+ */
+export function activityFeed(state: Pick<GroupState, "activity">, members: readonly { id: string; joinedAt: number; role: string }[]): FeedEntry[] {
+  const added = new Set(state.activity.flatMap((a) => (a.type === "member.add" ? [a.memberId] : [])));
+  const joins: FeedEntry[] = members.filter((m) => !added.has(m.id) && m.joinedAt > 0).map((m) => ({ id: `join-${m.id}`, at: m.joinedAt, by: m.id, pending: false, type: "member.join", memberId: m.id, founder: m.role === "owner" }));
+  // Stable for equal times: ops keep their log order.
+  return [...joins, ...state.activity].map((entry, i) => ({ entry, i })).sort((a, b) => b.entry.at - a.entry.at || b.i - a.i).map((x) => x.entry);
+}
+
+/** What an expense did to one person's balance: above zero, they're owed that much for it. */
+export const effectOn = (expense: Pick<ExpenseBody, "payer" | "amount" | "owed">, memberId: string | undefined): number =>
+  memberId === undefined ? 0 : (expense.payer === memberId ? expense.amount : 0) - (expense.owed[memberId] ?? 0);

@@ -1,0 +1,40 @@
+{
+  "name": "costsplit",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Split: shared expenses for groups, offline first. The first real app on spaces-kit.",
+  "author": "peetzweg <phil.czek@gmail.com>",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "pnpm typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p cli",
+    "test": "tsx --test src/core/*.test.ts",
+    "deploy": "pnpm build && wrangler deploy",
+    "cli": "tsx cli/index.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "ui": "tsx scripts/ui-smoke.ts"
+  },
+  "dependencies": {
+    "@peetzweg/spaces-kit": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.67.0",
+    "@cloudflare/workers-types": "^5.20261109.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "playwright-core": "^1.65.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-window": "^7.4.1",
+    "wrangler": "^4.158.0"
+  }
+}
