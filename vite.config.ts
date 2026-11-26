@@ -38,7 +38,8 @@ export default defineConfig({
       pwaAssets: { config: true, overrideManifestIcons: true, includeHtmlHeadLinks: true, injectThemeColor: false },
       workbox: {
         // No webmanifest here: the plugin adds it, and a duplicate breaks the whole precache.
-        globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
+        // The objects (webp) and the display face (woff2) too: an expense has its picture with no network.
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
         globIgnores: ["**/apple-splash-*", "**/og.*"],
         // The API must always reach the Worker. Everything else is the app: /join/… and /g/… open offline too.
         navigateFallbackDenylist: [/^\/api\//],
