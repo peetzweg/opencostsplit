@@ -1,5 +1,5 @@
 import { useIsPresent } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
@@ -106,6 +106,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const thing = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const what = useRef<HTMLInputElement>(null);
+  // A long name or a long language puts the chips on two rows. The pad under them gives the height back
+  // (styles.css), so the button at the bottom stays on the screen in a browser with its bars showing.
+  const chips = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const el = chips.current;
+    if (el && !el.hidden) setWrapped(el.offsetHeight > 56);
+  });
 
   useEffect(() => {
     if (!wanted || step !== "amount") return;
@@ -248,7 +256,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
-          <div className="chips" hidden={squeezed}>
+          <div className="chips" ref={chips} data-wrapped={wrapped ? "" : undefined} hidden={squeezed}>
             <button type="button" className="chip" onClick={() => setStep("payer")}>
               {t("chip.paid", { who: who(payer), name: name(payer) })}
             </button>

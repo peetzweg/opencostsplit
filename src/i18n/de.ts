@@ -129,7 +129,7 @@ export const de: Messages = {
   "expense.paidOn": "{who, select, you {Du hast bezahlt} other {{name} hat bezahlt}} · {day}",
   "expense.picture": "Bild auswählen",
   "expense.what": "Wofür?",
-  "chip.paid": "{who, select, you {Du hast bezahlt} other {{name} hat bezahlt}}",
+  "chip.paid": "{who, select, you {Du zahlst} other {{name} zahlt}}",
   "split.equal": "Gleich geteilt",
   "split.exact": "Nach Betrag",
   "split.shares": "Nach Anteilen",

@@ -1481,6 +1481,13 @@ code {
   font-weight: 600;
 }
 
+/* Two rows of chips above it, on a screen with little height to spare: the keys give up what the second row took. */
+@media (max-height: 800px) {
+  .chips[data-wrapped] ~ .keypad .key {
+    height: 42px;
+  }
+}
+
 /* The pad of a step that's leaving takes no more taps. */
 .keypad[data-gone] {
   pointer-events: none;

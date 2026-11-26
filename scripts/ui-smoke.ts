@@ -501,7 +501,8 @@ await closeSheet(alice);
   await tray(hans).getByLabel("Wofür?").blur();
   // The currency is the group's (dollars); how it's written is the phone's (German).
   check("money is written the device's way, whatever the group's currency: 25,50 $", await seen(tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).waitFor({ timeout: 3000 })));
-  check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Du hast bezahlt Gleich geteilt Heute", await tray(hans).locator(".chips").innerText());
+  check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Du zahlst Gleich geteilt Heute", await tray(hans).locator(".chips").innerText());
+  check("…on one row, with the tray's button on the screen", (await tray(hans).locator(".chips").evaluate((el) => el.offsetHeight)) < 56 && (await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)));
   await shot(hans, "de-add-expense");
   await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).click();
   check("the list says it in German, with the day and the total", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await visible(hans, /25,50\s\$ insgesamt ausgegeben/)), await expenseRow(hans, "Bier").innerText());
