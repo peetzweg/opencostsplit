@@ -87,13 +87,25 @@ After the owner used the polish pass on a phone: adding an expense is now a tray
 
 One finding for the starter's PWA setup (open item 1): with `registerType: "prompt"` the service worker doesn't control the page it was installed from until the next launch, so anything precached but not yet requested fails offline during the first session. `workbox.clientsClaim: true` fixes that without changing how updates wait.
 
+## Round 4: the real keyboard, and motion that knows when to stop (2026-11-26)
+
+Driven in the iOS 26 simulator (iPhone 17, Safari, software keyboard) with a throwaway XCUITest that taps points and types. `safaridriver` works against the simulator too, but shows no keyboard, and its taps only finish when the next command arrives. What the simulator showed that headless Chrome can't:
+
+- **Place what floats by `visualViewport`, not by "page height minus keyboard".** In Safari the page's own height changes when the keyboard comes up (the toolbar folds into a pill), so `100dvh - (innerHeight - visualViewport.height)` put the tray's button under the bar above the keyboard. `top: visualViewport.offsetTop; height: visualViewport.height` is right. The viewport already ends above Safari's floating bar and address pill; no allowance is needed for them.
+- **A translucent `background-color` on something fixed at the top edge tints Safari's status bar, and the tint stays** after the element is gone. A gradient of the same colour isn't sampled.
+- The first time the keyboard shows in a fresh simulator it is a taller onboarding panel; measure on every `visualViewport` resize, never once.
+
+Belongs in the starter's PWA base with the rest of `viewport.ts` (open item 1).
+
+Motion: `src/tier.ts` measures the frame rate (start, and each return to the foreground) and sets `full`, `light` (below 50 fps: Low Power Mode draws 30) or `none` (reduce motion) on `<html data-motion>`. Not verified on a phone in Low Power Mode; the simulator has no such mode, so the switch is tested with a 30 fps `requestAnimationFrame`.
+
 ## Tests
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
-| Core unit tests (`pnpm -F costsplit test`) | 31 | pass | n/a |
+| Core unit tests (`pnpm -F costsplit test`) | 32 | pass | n/a |
 | `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 84 | pass | pass |
-| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 77 against `vite dev`, 85 against a build (8 PWA checks) | pass | pass (85) |
+| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 87 against `vite dev`, 95 against a build (8 PWA checks) | pass | pass (95) |
 | `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | pass | not rerun |
 
 Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control and caching the app's files (without announcing it), a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
