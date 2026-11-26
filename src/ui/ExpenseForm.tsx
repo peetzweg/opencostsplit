@@ -200,7 +200,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (step !== "amount" && step !== "split")) return;
-      const busy = (e.target as HTMLElement | null)?.closest?.("input, select, textarea, button, a");
+      // (Something in the tray that has the focus. What's behind the tray is out of reach, and doesn't count.)
+      const busy = (e.target as HTMLElement | null)?.closest?.("#overlays :is(input, select, textarea, button, a)");
       if (busy) return;
       if (e.key === "Enter") {
         e.preventDefault();

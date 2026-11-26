@@ -86,7 +86,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   // With a real keyboard, Enter is the tray's button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.defaultPrevented || step !== "amount" || (e.target as HTMLElement | null)?.closest?.("input, select, button, a")) return;
+      if (e.key !== "Enter" || e.defaultPrevented || step !== "amount" || (e.target as HTMLElement | null)?.closest?.("#overlays :is(input, select, button, a)")) return;
       e.preventDefault();
       void save();
     };

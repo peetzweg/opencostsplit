@@ -602,9 +602,21 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.type("Taxi home");
   say("a letter typed at the amount starts the description", (await figure(page, "amount")) === "12" && (await tray(page).getByLabel("What for?").inputValue()) === "Taxi home");
   await page.keyboard.press("Escape");
-  // Two frames later it's out of the page, not on its way out: what the keyboard does isn't animated.
-  const left = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelectorAll(".tray-layer").length)))));
-  say("Escape closes it at once", left === 0, left);
+  // It's simply gone: no frame in which it's still there and on its way out. (Going back in the history takes the browser a moment of its own.)
+  // (As text: tsx wraps a named function in a helper the page doesn't have.)
+  const leaving = (await page.evaluate(`new Promise((done) => {
+    const started = performance.now();
+    let seenLeaving = 0;
+    const look = () => {
+      const layer = document.querySelector(".tray-layer");
+      if (!layer) return done("gone, " + seenLeaving + " frames leaving");
+      if (layer.hasAttribute("data-leaving") && getComputedStyle(layer.querySelector(".tray")).opacity !== "0") seenLeaving++;
+      if (performance.now() - started > 1500) return done("still there");
+      requestAnimationFrame(look);
+    };
+    look();
+  })`)) as string;
+  say("Escape closes it at once", leaving === "gone, 0 frames leaving", leaving);
   say("…with nothing added", (await page.locator(".expenses li").count()) === 1, await page.locator(".expenses li").count());
   // A pasted amount.
   await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();

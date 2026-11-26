@@ -25,7 +25,13 @@ let pressed: Element | null = null;
 addEventListener("pointerdown", (e) => (pressed = e.target instanceof Element ? e.target.closest("button, a") : null), true);
 
 let trays = 0;
-const held = (by: number) => void (document.getElementById("root")!.inert = (trays += by) > 0);
+function held(by: number) {
+  const root = document.getElementById("root")!;
+  root.inert = (trays += by) > 0;
+  // What had the focus behind the tray lets go of it at once, not whenever the browser gets round to it:
+  // until then, keys meant for the tray would still be going to a button nobody can reach.
+  if (root.inert && document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) document.activeElement.blur();
+}
 
 /**
  * A tray: a card that floats up over the screen for one thing at a time, and changes height as that
