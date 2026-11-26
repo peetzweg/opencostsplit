@@ -324,6 +324,17 @@ test("edits and removals need an expense that's still there", () => {
   assert.equal(rule("expense.remove", { id: "expense-0001" }, context(anna, { "expense-0001": { type: "expense", removed: true } })), true, "removing twice is harmless");
 });
 
+test("an expense may carry the id of a picture, and nothing longer than an id", () => {
+  const body = expense("expense-0001", 1000, ANNA, [ANNA, BOB]);
+  const parsed = parseExpense({ ...body, icon: "taxi" }, "expense-0001");
+  assert.equal(typeof parsed === "string" ? parsed : parsed.icon, "taxi");
+  const plain = parseExpense(body, "expense-0001");
+  assert.equal(typeof plain !== "string" && "icon" in plain, false, "no icon chosen, none stored");
+  assert.match(String(parseExpense({ ...body, icon: "x".repeat(41) }, "expense-0001")), /short id/);
+  assert.match(String(parseExpense({ ...body, icon: "<img>" }, "expense-0001")), /short id/);
+  assert.equal(rule("expense.add", { ...body, icon: "wine-glass" }), true);
+});
+
 test("payments are between two different members", () => {
   assert.equal(rule("payment.add", { from: BOB, to: ANNA, amount: 100, date: "2026-11-26" }), true);
   assert.match(String(rule("payment.add", { from: BOB, to: BOB, amount: 100, date: "2026-11-26" })), /one person to another/);

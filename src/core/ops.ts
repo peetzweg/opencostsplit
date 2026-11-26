@@ -36,6 +36,8 @@ export interface ExpenseBody {
   split: Split;
   /** What each participant owes of the total, by member id. Sums to `amount`. */
   owed: Record<string, number>;
+  /** The picture that stands for it, when someone chose one: the id of one of the app's objects. Without it, the app picks from the description. */
+  icon?: string;
 }
 
 export interface PaymentBody {
@@ -124,7 +126,9 @@ const sameAmounts = (a: Record<string, number>, b: Record<string, number>) => Ob
  */
 export function parseExpense(body: unknown, id: string): ExpenseBody | string {
   if (!isRecord(body)) return "not an expense";
-  const { description, amount, payer, date, split, owed } = body;
+  const { description, amount, payer, date, split, owed, icon } = body;
+  // Any short id: a newer app may know objects this build doesn't, and then shows its own pick instead.
+  if (icon !== undefined && (typeof icon !== "string" || !/^[a-z0-9-]{1,40}$/.test(icon))) return "the icon isn't a short id";
   if (typeof description !== "string" || !description.trim() || [...description].length > MAX_DESCRIPTION) return `an expense needs a description of at most ${MAX_DESCRIPTION} characters`;
   if (!isAmount(amount) || amount <= 0) return "the amount must be a whole number of cents above zero";
   if (!isId(payer)) return "someone has to have paid";
@@ -157,7 +161,7 @@ export function parseExpense(body: unknown, id: string): ExpenseBody | string {
     default:
       return "unknown kind of split; update the app";
   }
-  return { description: description.trim(), amount, payer, date, split: clean, owed: { ...amounts } };
+  return { description: description.trim(), amount, payer, date, split: clean, owed: { ...amounts }, ...(icon ? { icon } : {}) };
 }
 
 /** What a form or a command line knows about a new expense, before the arithmetic. */
@@ -166,6 +170,8 @@ export interface ExpenseDraft {
   amount: number;
   payer: string;
   date: string;
+  /** A picture chosen by hand, if one was. */
+  icon?: string;
   split:
     | { mode: "equal"; among: readonly string[] }
     /** What each person owes, as typed. Zero and missing mean "not in it". */
@@ -187,7 +193,7 @@ export function draftExpense(draft: ExpenseDraft, id: string): ExpenseBody | str
     body = { split: { mode: "shares", weights }, owed: splitByWeights(draft.amount, weights, id) };
   }
   if (!Object.keys(body.owed).length) return "pick at least one person to split it between";
-  return parseExpense({ description: draft.description, amount: draft.amount, payer: draft.payer, date: draft.date, ...body }, id);
+  return parseExpense({ description: draft.description, amount: draft.amount, payer: draft.payer, date: draft.date, ...(draft.icon ? { icon: draft.icon } : {}), ...body }, id);
 }
 
 export function parsePayment(body: unknown): PaymentBody | string {
