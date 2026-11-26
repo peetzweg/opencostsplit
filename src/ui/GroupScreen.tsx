@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, type Payment } from "../core/index.ts";
+import { rich, t, type MessageKey } from "../i18n";
 import { go, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, statusNote, timeAgo, useGroup, type Group } from "./group";
@@ -9,11 +10,26 @@ import { PAYMENT_OBJECT, objectOf } from "./objects";
 import { awaited, boop, land } from "./play";
 import { Money } from "./type";
 
-const TABS = [
-  ["expenses", "Expenses"],
-  ["balances", "Balances"],
-  ["activity", "Activity"],
-] as const;
+const tabs = () =>
+  [
+    ["expenses", t("tabs.expenses")],
+    ["balances", t("tabs.balances")],
+    ["activity", t("tabs.activity")],
+  ] as const;
+
+/** What the server says when it refuses a change (src/core/rules.ts), in the reader's language. Anything else is shown as it came. */
+const REASONS: Record<string, MessageKey> = {
+  "this expense was deleted in the meantime": "reason.deleted",
+  "there's no such expense": "reason.noExpense",
+  "there's no such payment": "reason.noPayment",
+  "you can look, but not change anything here": "reason.viewer",
+  "unknown op version; update the app": "reason.update",
+  "unknown op kind; update the app": "reason.update",
+  "unknown kind of split; update the app": "reason.update",
+  "whoever paid isn't in this group": "reason.notMember",
+  "someone in the split isn't in this group": "reason.notMember",
+  "a payment is between two people in this group": "reason.notMember",
+};
 
 export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   const group = useGroup(id);
@@ -25,10 +41,10 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
       <Screen backTo="/">
         <section className="empty">
           <Thing id="key" size={88} />
-          <h2>Not on this phone</h2>
-          <p>Open your invite link again to get this group back.</p>
+          <h2>{t("group.missing.title")}</h2>
+          <p>{t("group.missing.text")}</p>
           <button className="button" onClick={() => go("/", { replace: true })}>
-            My groups
+            {t("group.missing.button")}
           </button>
         </section>
       </Screen>
@@ -37,34 +53,34 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   const started = state.expenses.length + state.payments.length > 0;
   return (
     <Screen
-      title={space.title || "Untitled group"}
+      title={space.title || t("group.untitled")}
       flies
       backTo="/"
       action={
-        <button className="icon-button" aria-label="People and sharing" onClick={() => go(`/g/${id}/people`)}>
+        <button className="icon-button" aria-label={t("group.people")} onClick={() => go(`/g/${id}/people`)}>
           <PeopleIcon />
         </button>
       }
       dock={
         canEdit ? (
           <button className="button primary big" onClick={() => go(`/g/${id}/add`)}>
-            <PlusIcon size={20} /> Add expense
+            <PlusIcon size={20} /> {t("group.add")}
           </button>
         ) : undefined
       }
     >
       {space.denied && (
         <div className="notice">
-          <p>{space.denied === "deleted" ? "This group was deleted by its owner." : "You no longer have access to this group."}</p>
+          <p>{t(space.denied === "deleted" ? "group.deleted" : "group.noAccess")}</p>
           <button className="text-button" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
-            Remove it from this phone
+            {t("group.forget")}
           </button>
         </div>
       )}
       <Rejected group={group} />
       {started && <Hero group={group} fade={settled} />}
       <Status group={group} />
-      {(started || tab !== "expenses") && <Segments kind="tab" fade={settled} value={tab} options={TABS} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
+      {(started || tab !== "expenses") && <Segments kind="tab" fade={settled} value={tab} options={tabs()} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
       <div className="panel" key={tab} data-fade={settled}>
         {tab === "expenses" && <Expenses group={group} id={id} />}
         {tab === "balances" && <Balances group={group} id={id} />}
@@ -82,38 +98,39 @@ function Rejected({ group }: { group: Group }) {
     const b = (r.body ?? {}) as { description?: string; amount?: number; from?: string; to?: string; name?: string; title?: string };
     switch (r.kind) {
       case "expense.add":
-        return `Adding "${b.description}" (${money(b.amount ?? 0)})`;
+        return t("rejected.expense.add", { description: b.description, amount: money(b.amount ?? 0) });
       case "expense.edit":
-        return `Changing "${b.description}"`;
+        return t("rejected.expense.edit", { description: b.description });
       case "expense.remove":
-        return "Deleting an expense";
+        return t("rejected.expense.remove");
       case "payment.add":
-        return `The payment from ${name(b.from)} to ${name(b.to)} (${money(b.amount ?? 0)})`;
+        return t("rejected.payment.add", { from: name(b.from), to: name(b.to), amount: money(b.amount ?? 0) });
       case "payment.remove":
-        return "Taking back a payment";
+        return t("rejected.payment.remove");
       case "member.add":
-        return `Adding ${b.name}`;
+        return t("rejected.member.add", { name: b.name });
       case "member.name":
-        return `Renaming to ${b.name}`;
+        return t("rejected.member.name", { name: b.name });
       case "member.remove":
-        return "Removing someone";
+        return t("rejected.member.remove");
       case "space.title":
-        return `Renaming the group to "${b.title}"`;
+        return t("rejected.space.title", { title: b.title });
       case "space.info":
-        return "Changing the currency";
+        return t("rejected.space.info");
       default:
-        return "A change";
+        return t("rejected.other");
     }
   };
+  const why = (reason: string) => (REASONS[reason] ? t(REASONS[reason]) : `${reason.replace(/^./, (c) => c.toUpperCase())}.`);
   return (
     <ul className="stack">
       {rejected.map((r) => (
         <li key={r.id} className="notice">
           <p>
-            <b>{what(r)} didn't go through.</b> {r.reason.replace(/^./, (c) => c.toUpperCase())}.
+            <b>{what(r)}</b> {why(r.reason)}
           </p>
           <button className="text-button" onClick={() => void client.dismissRejected(r.id)}>
-            Dismiss
+            {t("rejected.dismiss")}
           </button>
         </li>
       ))}
@@ -140,16 +157,16 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
   }, [allSettled]);
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
-      <div className="hero-label">{watching ? "Spent so far" : allSettled ? "Everyone's square" : mine > 0 ? "You're owed" : mine < 0 ? "You owe" : "Nothing to pay"}</div>
-      <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? "All settled" : mine === 0 ? "You're settled" : group.money(Math.abs(mine))}>
+      <div className="hero-label">{t(watching ? "hero.spent" : allSettled ? "hero.square" : mine > 0 ? "hero.owed" : mine < 0 ? "hero.owe" : "hero.nothing")}</div>
+      <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? t("hero.allSettled") : mine === 0 ? t("hero.youSettled") : group.money(Math.abs(mine))}>
         {watching ? (
           <Money minor={totals(state).spent} currency={currency} />
         ) : allSettled ? (
           <span className="hero-settled">
-            All settled <DrawnCheck size={44} />
+            {t("hero.allSettled")} <DrawnCheck size={44} />
           </span>
         ) : mine === 0 ? (
-          <span className="hero-settled">You're settled</span>
+          <span className="hero-settled">{t("hero.youSettled")}</span>
         ) : (
           <Money minor={Math.abs(mine)} currency={currency} />
         )}
@@ -179,7 +196,7 @@ function RowThing({ id, object }: { id: string; object: string }) {
 }
 
 function Expenses({ group, id }: { group: Group; id: string }) {
-  const { state, me, money, name, canEdit, people } = group;
+  const { state, me, money, name, who, pair, canEdit, people } = group;
   const shared = Boolean(group.space?.shared);
   const settled = useSettled();
   type Row = { date: string; at: number } & ({ expense: Expense } | { payment: Payment });
@@ -190,16 +207,16 @@ function Expenses({ group, id }: { group: Group; id: string }) {
     return (
       <section className="empty">
         <Thing id="receipt" size={88} />
-        <h2>Nothing yet</h2>
+        <h2>{t("empty.title")}</h2>
         {people.length < 2 && canEdit ? (
           <>
-            <p>Start with who's in. They can join later.</p>
+            <p>{t("empty.people")}</p>
             <button className="button" onClick={() => go(`/g/${id}/people`)}>
-              Add people
+              {t("empty.addPeople")}
             </button>
           </>
         ) : (
-          <p>{canEdit ? "Add the first thing someone paid for." : "Nobody has added anything."}</p>
+          <p>{t(canEdit ? "empty.first" : "empty.nobody")}</p>
         )}
       </section>
     );
@@ -220,10 +237,10 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                       <button className="row-link" onClick={() => canEdit && go(`/g/${id}/pay?edit=${p.id}`)}>
                         <RowThing id={p.id} object={PAYMENT_OBJECT} />
                         <div className="grow">
-                          <div className="row-title">
-                            {name(p.from)} paid {name(p.to, { you: "you" })}
+                          <div className="row-title">{t("row.payment", { pair: pair(p.from, p.to), from: name(p.from), to: name(p.to) })}</div>
+                          <div className="row-sub">
+                            {t("row.settling")} {p.pending && shared && <Waiting />}
                           </div>
-                          <div className="row-sub">Settling up {p.pending && shared && <Waiting />}</div>
                         </div>
                         <span className="amount">{money(p.amount)}</span>
                       </button>
@@ -239,7 +256,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                       <div className="grow">
                         <div className="row-title">{e.description}</div>
                         <div className="row-sub">
-                          {name(e.payer)} paid {money(e.amount)} {e.pending && shared && <Waiting />}
+                          {t("row.paid", { who: who(e.payer), name: name(e.payer), amount: money(e.amount) })} {e.pending && shared && <Waiting />}
                         </div>
                       </div>
                       {effect !== 0 && <span className="amount">{money(effect, true)}</span>}
@@ -250,20 +267,20 @@ function Expenses({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       ))}
-      {!group.watching && <p className="footnote">{money(totals(state).spent)} spent in total</p>}
+      {!group.watching && <p className="footnote">{t("total.spent", { amount: money(totals(state).spent) })}</p>}
     </div>
   );
 }
 
 /** A change that hasn't reached the server yet. */
 const Waiting = () => (
-  <span className="waiting" role="img" aria-label="Waiting to sync">
+  <span className="waiting" role="img" aria-label={t("waiting")}>
     <ClockIcon />
   </span>
 );
 
 function Balances({ group, id }: { group: Group; id: string }) {
-  const { people, net, money, me, name, member, canEdit } = group;
+  const { people, net, money, me, name, pair, member, canEdit } = group;
   const transfers = settle(net);
   return (
     <div className="stack">
@@ -276,35 +293,27 @@ function Balances({ group, id }: { group: Group; id: string }) {
                 <Avatar text={group.initials(m.id)} />
               </span>
               <div className="grow">
-                <div className="row-title">
-                  {displayName(m)}
-                  {m.id === me && <span className="muted"> (you)</span>}
-                </div>
+                <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
                 {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
               </div>
-              <div className="right">{amount === 0 ? <span className="muted">settled</span> : <span className="amount">{money(amount, true)}</span>}</div>
+              <div className="right">{amount === 0 ? <span className="muted">{t("balances.settled")}</span> : <span className="amount">{money(amount, true)}</span>}</div>
             </li>
           );
         })}
       </ul>
       {transfers.length > 0 && (
         <section>
-          <h3 className="heading">To settle up</h3>
+          <h3 className="heading">{t("balances.toSettle")}</h3>
           <ul className="list transfers">
-            {transfers.map((t) => (
-              <li key={`${t.from}-${t.to}`} className="row-static">
+            {transfers.map((x) => (
+              <li key={`${x.from}-${x.to}`} className="row-static">
                 <div className="grow">
-                  <div className="row-title">
-                    {name(t.from)} {t.from === me ? "pay" : "pays"} {name(t.to, { you: "you" })}
-                  </div>
-                  <div className="row-sub">
-                    {money(t.amount)}
-                    {statusNote(member(t.from)) && ` · ${displayName(member(t.from))} ${statusNote(member(t.from))}`}
-                  </div>
+                  <div className="row-title">{t("transfer.line", { pair: pair(x.from, x.to), from: name(x.from), to: name(x.to) })}</div>
+                  <div className="row-sub">{statusNote(member(x.from)) ? t("transfer.note", { amount: money(x.amount), name: name(x.from), status: statusNote(member(x.from)) }) : money(x.amount)}</div>
                 </div>
                 {canEdit && (
-                  <button className="capsule" onClick={() => go(`/g/${id}/pay?from=${t.from}&to=${t.to}&amount=${t.amount}`)}>
-                    Mark as paid
+                  <button className="capsule" onClick={() => go(`/g/${id}/pay?from=${x.from}&to=${x.to}&amount=${x.amount}`)}>
+                    {t("transfer.mark")}
                   </button>
                 )}
               </li>
@@ -314,7 +323,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
       )}
       {canEdit && people.length > 1 && (
         <button className="text-button" onClick={() => go(`/g/${id}/pay`)}>
-          Record a payment
+          {t("balances.record")}
         </button>
       )}
     </div>
@@ -322,34 +331,34 @@ function Balances({ group, id }: { group: Group; id: string }) {
 }
 
 function ActivityList({ group }: { group: Group }) {
-  const { state, members, name, money, me } = group;
+  const { state, members, name, who, pair, money, me } = group;
   const feed = activityFeed(state, members);
-  if (!feed.length) return <p className="footnote">Nothing has happened yet.</p>;
+  if (!feed.length) return <p className="footnote">{t("activity.empty")}</p>;
   const line = (a: FeedEntry) => {
-    const by = name(a.by);
+    const by = { who: who(a.by), by: name(a.by) };
     switch (a.type) {
       case "expense.add":
-        return <>{by} added <b>{a.description}</b> · {money(a.amount)}</>;
       case "expense.edit":
-        return <>{by} changed <b>{a.description}</b> · {money(a.amount)}</>;
       case "expense.remove":
-        return <>{by} deleted <b>{a.description}</b> · {money(a.amount)}</>;
-      case "payment.add":
-        return a.by === a.from || !a.by ? <>{name(a.from)} paid {name(a.to, { you: "you" })} <b>{money(a.amount)}</b></> : <>{by} recorded: {name(a.from, { you: "you" })} paid {name(a.to, { you: "you" })} <b>{money(a.amount)}</b></>;
+        return rich(`activity.${a.type}`, { ...by, description: a.description, amount: money(a.amount) });
+      case "payment.add": {
+        const paid = { pair: pair(a.from, a.to), from: name(a.from), to: name(a.to), amount: money(a.amount) };
+        return a.by === a.from || !a.by ? rich("activity.payment.add", paid) : rich("activity.payment.recorded", { ...by, ...paid });
+      }
       case "payment.remove":
-        return <>{by} took back the payment of {money(a.amount)} from {name(a.from, { you: "you" })} to {name(a.to, { you: "you" })}</>;
+        return rich("activity.payment.remove", { ...by, amount: money(a.amount), from: name(a.from), to: name(a.to) });
       case "member.add":
-        return <>{by} added <b>{a.name}</b></>;
+        return rich("activity.member.add", { ...by, name: a.name });
       case "member.remove":
-        return a.memberId === a.by ? <>{by} left the group</> : <>{by} removed {name(a.memberId, { you: "you" })}</>;
+        return a.memberId === a.by ? rich("activity.member.left", by) : rich("activity.member.removed", { ...by, whom: who(a.memberId), name: name(a.memberId) });
       case "member.name":
-        return a.memberId === a.by ? <>{by} changed {a.by === me ? "your" : "their"} name to <b>{a.name}</b></> : <>{by} renamed someone to <b>{a.name}</b></>;
+        return rich(a.memberId === a.by ? "activity.member.renamedSelf" : "activity.member.renamedOther", { ...by, name: a.name });
       case "group.title":
-        return <>{by} renamed the group to <b>{a.title}</b></>;
+        return rich("activity.group.title", { ...by, title: a.title });
       case "group.currency":
-        return <>{by} set the currency to <b>{a.currency}</b></>;
+        return rich("activity.group.currency", { ...by, currency: a.currency });
       case "member.join":
-        return a.founder ? <>{by} started the group</> : <>{by} joined</>;
+        return rich(a.founder ? "activity.started" : "activity.joined", by);
     }
   };
   return (

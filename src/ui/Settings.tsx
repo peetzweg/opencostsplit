@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { store } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
+import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
 import { applyUpdate, checkForUpdate, promptInstall, usePwa } from "../pwa";
 import { DeviceLink, FormRow, InstallSteps } from "./bits";
 import { PasteLink } from "./Home";
@@ -13,7 +14,7 @@ let persistedBefore: boolean | undefined;
 void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 
 type Step = "main" | "device" | "paste" | "install" | "about";
-const TITLES: Record<Step, string> = { main: "Settings", device: "Another device", paste: "Open a link", install: "Add to Home Screen", about: `About ${APP_NAME}` };
+const title = (step: Step) => (step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? t("settings.install") : t("settings.about", { app: APP_NAME }));
 
 /** The app itself, as a tray over the list of groups: your name, moving to another device, installing it, updates. */
 export function SettingsTray({ onClose }: { onClose: () => void }) {
@@ -44,21 +45,32 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
     </li>
   );
   return (
-    <Tray title={TITLES[step]} step={step} onClose={onClose} onBack={step === "main" ? undefined : () => setStep("main")}>
+    <Tray title={title(step)} step={step} onClose={onClose} onBack={step === "main" ? undefined : () => setStep("main")}>
       {step === "main" && (
         <>
           <ul className="list">
-            <FormRow label="Your name">
-              <input value={name} onChange={(e) => (setName(e.target.value), store.setLastName(e.target.value.trim()))} placeholder="Anna" maxLength={40} autoComplete="given-name" enterKeyHint="done" />
+            <FormRow label={t("field.yourName")}>
+              <input value={name} onChange={(e) => (setName(e.target.value), store.setLastName(e.target.value.trim()))} placeholder={t("field.namePlaceholder")} maxLength={40} autoComplete="given-name" enterKeyHint="done" />
+            </FormRow>
+            {/* Each language under its own name: whoever needs this row may not be able to read the others. */}
+            <FormRow label={t("settings.language")}>
+              <select value={languageChoice()} onChange={(e) => setLanguage(e.target.value as LanguageChoice)} aria-label={t("settings.language")}>
+                <option value="auto">{t("settings.language.auto")}</option>
+                {Object.entries(LANGUAGES).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </FormRow>
           </ul>
           <ul className="list">
-            {canMove && row("Use on another device", () => setStep("device"))}
-            {row("Open an invite link", () => setStep("paste"))}
-            {!installed && row("Add to Home Screen", () => (canPrompt ? void promptInstall() : setStep("install")))}
-            {persisted === false && typeof navigator.storage?.persist === "function" && row("Keep my groups on this phone", () => void navigator.storage.persist().then(refreshStorage), "")}
-            {row(update === "ready" ? "Restart to update" : "Check for updates", () => (update === "ready" ? applyUpdate() : void checkForUpdate()), update === "checking" ? "Checking…" : update === "current" ? "Up to date" : update === "failed" ? "Couldn't check" : update === "ready" ? "Ready" : "")}
-            {row(`About ${APP_NAME}`, () => setStep("about"))}
+            {canMove && row(t("settings.useOther"), () => setStep("device"))}
+            {row(t("settings.openInvite"), () => setStep("paste"))}
+            {!installed && row(t("settings.install"), () => (canPrompt ? void promptInstall() : setStep("install")))}
+            {persisted === false && typeof navigator.storage?.persist === "function" && row(t("settings.keep"), () => void navigator.storage.persist().then(refreshStorage), "")}
+            {row(t(update === "ready" ? "settings.restart" : "settings.check"), () => (update === "ready" ? applyUpdate() : void checkForUpdate()), update === "checking" ? t("update.checking") : update === "current" ? t("update.current") : update === "failed" ? t("update.failed") : update === "ready" ? t("update.ready") : "")}
+            {row(t("settings.about", { app: APP_NAME }), () => setStep("about"))}
           </ul>
         </>
       )}
@@ -69,7 +81,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
         <div className="about">
           {/* Which build this is sits behind a long press: nobody needs it until something is wrong. (From otomo.) */}
           <button
-            aria-label={`${APP_NAME}: hold for the build`}
+            aria-label={t("about.hold", { app: APP_NAME })}
             onPointerDown={() => (press.current = setTimeout(() => setBuild(true), 600))}
             onPointerUp={() => clearTimeout(press.current)}
             onPointerLeave={() => clearTimeout(press.current)}
@@ -78,13 +90,15 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           >
             <img src="/favicon.svg" alt="" width={64} height={64} />
           </button>
-          <p className="tray-text">Your groups live on this phone, not in an account.</p>
+          <p className="tray-text">{t("about.local")}</p>
           <p className="tray-text">
-            The little objects are Microsoft's Fluent Emoji, used under the{" "}
-            <a href="/objects/LICENSE.txt" target="_blank" rel="noreferrer">
-              MIT licence
-            </a>
-            .
+            {rich("about.objects", {
+              a: (chunks) => (
+                <a href="/objects/LICENSE.txt" target="_blank" rel="noreferrer">
+                  {chunks}
+                </a>
+              ),
+            })}
           </p>
           {build && (
             <p className="build" data-testid="build">

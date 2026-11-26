@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
 import { useInvite } from "@peetzweg/spaces-kit/react";
 import { currencyOf } from "../core/index.ts";
+import { t, type MessageKey } from "../i18n";
 import { go } from "../router";
 import { Screen, Thing } from "./bits";
 import { haptic } from "./haptics";
@@ -20,15 +21,15 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
     );
 
   if (!preview?.space || !preview.invite || (preview.status !== "ok" && !preview.member)) {
-    const why = preview ? { ok: "isn't valid", used: "was already used", revoked: "was revoked", expired: "has expired" }[preview.status] : undefined;
+    const why: MessageKey | undefined = preview ? ({ ok: "join.bad.invalid", used: "join.bad.used", revoked: "join.bad.revoked", expired: "join.bad.expired" } as const)[preview.status] : undefined;
     return (
       <Screen backTo="/">
         <section className="empty">
           <Thing id="key" size={88} />
-          <h2>{why ? `This invite link ${why}` : navigator.onLine ? "This invite link doesn't work" : "You're offline"}</h2>
-          <p>{why ? "Ask whoever sent it for a new one." : navigator.onLine ? "Ask whoever sent it for a new one." : "Opening an invite needs a connection."}</p>
+          <h2>{t(why ?? (navigator.onLine ? "join.bad.generic" : "join.offline.title"))}</h2>
+          <p>{t(why || navigator.onLine ? "join.bad.text" : "join.offline.text")}</p>
           <button className="button" onClick={() => go("/", { replace: true })}>
-            Go to my groups
+            {t("join.toGroups")}
           </button>
         </section>
       </Screen>
@@ -44,7 +45,7 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
     e.preventDefault();
     setJoining(true);
     setFailed(undefined);
-    accept(suggested).then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : "Joining needs a connection."), setJoining(false)));
+    accept(suggested).then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : t("error.joinOffline")), setJoining(false)));
   }
 
   // Already in, and the link isn't about becoming someone else: just open the group.
@@ -53,36 +54,33 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
       <Screen backTo="/">
         <section className="empty">
           <h2>{space.title}</h2>
-          <p>You're already in this group as {member.name}.</p>
+          <p>{t("join.already", { name: member.name })}</p>
           <button className="button primary" onClick={open}>
-            Open the group
+            {t("join.open")}
           </button>
         </section>
       </Screen>
     );
 
-  const who = invite.invitedBy ?? "Someone";
+  const who = invite.invitedBy ?? t("person.someone");
   return (
     <Screen backTo="/" busy>
       <section className="join">
-        <p className="join-lead">{view ? `${who} shared a group with you` : invite.kind === "device" ? "Your group, on this device too" : `${who} invited you to`}</p>
+        <p className="join-lead">{t(view ? "join.lead.view" : invite.kind === "device" ? "join.lead.device" : "join.lead.invite", { who })}</p>
         <h1 className="large-title">{space.title}</h1>
-        <p className="join-meta">
-          {space.members} {space.members === 1 ? "person" : "people"} · {currencyOf(space.info)}
-          {view && " · view only"}
-        </p>
+        <p className="join-meta">{t(view ? "join.meta.view" : "join.meta", { n: space.members, currency: currencyOf(space.info) })}</p>
         {invite.note && <blockquote>{invite.note}</blockquote>}
         <form onSubmit={submit} className="stack">
           {!view && invite.kind !== "device" && (
             <div>
-              <h3 className="heading">Your name</h3>
-              <input className="field-input" value={suggested} onChange={(e) => setName(e.target.value)} placeholder="Anna" aria-label="Your name" maxLength={40} autoComplete="given-name" autoFocus enterKeyHint="go" />
-              {claim && <p className="footnote">{who} already added you as {invite.forName}.</p>}
+              <h3 className="heading">{t("field.yourName")}</h3>
+              <input className="field-input" value={suggested} onChange={(e) => setName(e.target.value)} placeholder={t("field.namePlaceholder")} aria-label={t("field.yourName")} maxLength={40} autoComplete="given-name" autoFocus enterKeyHint="go" />
+              {claim && <p className="footnote">{t("join.claimNote", { who, name: invite.forName })}</p>}
             </div>
           )}
           {/* Joining needs a press, so a link preview that runs scripts can't use up the invite. */}
           <button className="button primary big" disabled={joining || (!view && invite.kind !== "device" && !suggested.trim())}>
-            {joining ? "Joining…" : view ? "Open (view only)" : claim ? `Join as ${suggested.trim() || invite.forName}` : invite.kind === "device" ? "Add to this device" : "Join group"}
+            {joining ? t("join.joining") : view ? t("join.openView") : claim ? t("join.as", { name: suggested.trim() || invite.forName }) : invite.kind === "device" ? t("join.addDevice") : t("join.join")}
           </button>
           {failed && <p className="error-text center">{failed}</p>}
         </form>
@@ -100,21 +98,20 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
     <Screen backTo="/" busy={!result}>
       <section className="empty">
         <Thing id="luggage" size={88} />
-        <h2>{result ? "You're all set" : "Add your groups to this device"}</h2>
+        <h2>{t(result ? "arrive.done" : "arrive.title")}</h2>
         {result ? (
           <>
             <p>
-              Added {result.added} {result.added === 1 ? "group" : "groups"}.{result.failed > 0 && ` ${result.failed} didn't work: the link was already used, or is over an hour old.`}
+              {t("arrive.added", { n: result.added })}
+              {result.failed > 0 && ` ${t("arrive.failed", { n: result.failed })}`}
             </p>
             <button className="button primary" onClick={() => go("/", { replace: true })}>
-              Show my groups
+              {t("arrive.show")}
             </button>
           </>
         ) : (
           <>
-            <p>
-              {passes.length === 1 ? "One group" : `${passes.length} groups`} from your other device. You'll be the same person here.
-            </p>
+            <p>{t("arrive.text", { n: passes.length })}</p>
             <button
               className="button primary"
               disabled={busy}
@@ -123,7 +120,7 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
                 acceptTransfer(passes).then(setResult, (e: Error) => (setError(e.message), setBusy(false)));
               }}
             >
-              {busy ? "Adding…" : passes.length === 1 ? "Add it" : `Add ${passes.length} groups`}
+              {busy ? t("arrive.adding") : t("arrive.add", { n: passes.length })}
             </button>
             {error && <p className="error-text">{error}</p>}
           </>

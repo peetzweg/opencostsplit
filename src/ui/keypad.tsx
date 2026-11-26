@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { BackspaceIcon } from "./icons";
-import { decimalMark } from "./type";
+import { decimalMark, t } from "../i18n";
 
 export type Key = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
 
@@ -39,12 +39,12 @@ export function Keypad({ onKey, decimals }: { onKey: (key: Key) => void; decimal
             key={key}
             className="key"
             data-key={key}
-            aria-label={key === "back" ? "Backspace" : key === "." ? "Decimal point" : undefined}
+            aria-label={key === "back" ? t("keypad.backspace") : key === "." ? t("keypad.decimal") : undefined}
             // Touch and mouse: on the way down. (A click with no pointer behind it is a screen reader or a keyboard.)
             onPointerDown={() => onKey(key)}
             onClick={(e) => e.detail === 0 && onKey(key)}
           >
-            {key === "back" ? <BackspaceIcon /> : key === "." ? decimalMark : key}
+            {key === "back" ? <BackspaceIcon /> : key === "." ? decimalMark() : key}
           </button>
         ) : (
           <span key={i} />

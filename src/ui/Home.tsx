@@ -3,6 +3,7 @@ import { createLocalSpace, lastName, openSpace, parseLink, peekSpace, type Local
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
+import { numberLocale, rich, t } from "../i18n";
 import { balances, currencyOf, formatMoney, groupReducer, isCurrency } from "../core/index.ts";
 import { back, go } from "../router";
 import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
@@ -91,14 +92,14 @@ export function Home({ settings = false }: { settings?: boolean }) {
       title={APP_NAME}
       loading={!spaces}
       action={
-        <button className="icon-button" aria-label="Settings" onClick={() => go("/settings")}>
+        <button className="icon-button" aria-label={t("home.settings")} onClick={() => go("/settings")}>
           <GearIcon />
         </button>
       }
       dock={
         spaces && !empty ? (
           <button className="button primary big" onClick={() => setTray("new")}>
-            <PlusIcon size={20} /> New group
+            <PlusIcon size={20} /> {t("home.newGroup")}
           </button>
         ) : undefined
       }
@@ -106,13 +107,13 @@ export function Home({ settings = false }: { settings?: boolean }) {
       {empty && (
         <section className="empty">
           <Thing id="pizza" size={96} />
-          <h2>Split the bill</h2>
-          <p>Make a group, add what everyone paid, and see who owes whom.</p>
+          <h2>{t("home.empty.title")}</h2>
+          <p>{t("home.empty.text")}</p>
           <button className="button primary" onClick={() => setTray("new")}>
-            New group
+            {t("home.newGroup")}
           </button>
           <button className="text-button" onClick={() => setTray("paste")}>
-            I have an invite link
+            {t("home.haveLink")}
           </button>
         </section>
       )}
@@ -132,23 +133,18 @@ export function Home({ settings = false }: { settings?: boolean }) {
                   }}
                 >
                   <div className="group-name">
-                    <span className="fly-name">{s.title || "Untitled group"}</span>
+                    <span className="fly-name">{s.title || t("group.untitled")}</span>
                   </div>
                   <div className="group-line">
-                    {s.denied ? (
-                      "No access any more"
-                    ) : s.viewToken ? (
-                      "View only"
-                    ) : !sum ? (
-                      "\u00a0"
-                    ) : sum.mine === 0 ? (
-                      sum.expenses ? "All settled" : "Nothing yet"
-                    ) : (
-                      <>
-                        {sum.mine > 0 ? "You're owed " : "You owe "}
-                        <b className="amount">{formatMoney(Math.abs(sum.mine), currency)}</b>
-                      </>
-                    )}
+                    {s.denied
+                      ? t("home.row.denied")
+                      : s.viewToken
+                        ? t("home.row.view")
+                        : !sum
+                          ? "\u00a0"
+                          : sum.mine === 0
+                            ? t(sum.expenses ? "home.row.settled" : "home.row.nothing")
+                            : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: formatMoney(Math.abs(sum.mine), currency, { locale: numberLocale() }), b: (chunks) => <b className="amount">{chunks}</b> })}
                   </div>
                 </a>
               </li>
@@ -160,12 +156,12 @@ export function Home({ settings = false }: { settings?: boolean }) {
       <Trays>
         {tray === "new" && <NewGroup key="new" onClose={close} />}
         {tray === "paste" && (
-          <Tray key="paste" title="Open a link" onClose={close}>
+          <Tray key="paste" title={t("paste.title")} onClose={close}>
             <PasteLink onDone={close} />
           </Tray>
         )}
         {tray === "install" && (
-          <Tray key="install" title="Add to Home Screen" onClose={close}>
+          <Tray key="install" title={t("settings.install")} onClose={close}>
             <InstallSteps />
           </Tray>
         )}
@@ -194,19 +190,19 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     go(`/g/${space.id}`, { replace: new URLSearchParams(location.search).has("new") });
   }
   return (
-    <Tray title="New group" onClose={onClose}>
+    <Tray title={t("home.newGroup")} onClose={onClose}>
       <form onSubmit={(e) => void create(e)} className="stack">
-        <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lisbon trip" aria-label="What's it for?" maxLength={120} data-autofocus enterKeyHint="next" />
+        <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("newGroup.placeholder")} aria-label={t("newGroup.what")} maxLength={120} data-autofocus enterKeyHint="next" />
         <ul className="list">
-          <FormRow label="Your name">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Anna" maxLength={40} autoComplete="given-name" enterKeyHint="done" />
+          <FormRow label={t("field.yourName")}>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("field.namePlaceholder")} maxLength={40} autoComplete="given-name" enterKeyHint="done" />
           </FormRow>
-          <FormRow label="Currency">
+          <FormRow label={t("field.currency")}>
             <CurrencySelect value={currency} onChange={setCurrency} />
           </FormRow>
         </ul>
         <button className="button primary big" disabled={!title.trim() || !name.trim()}>
-          Create group
+          {t("newGroup.create")}
         </button>
       </form>
     </Tray>
@@ -222,7 +218,7 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string>();
   function open(value: string) {
     const link = parseLink(value);
-    if (!link) return setError("That isn't an invite link.");
+    if (!link) return setError(t("paste.notLink"));
     const url = new URL(value.trim(), location.origin);
     onDone();
     go(url.pathname + url.hash);
@@ -235,16 +231,16 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
         open(text);
       }}
     >
-      <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder="Paste an invite link" aria-label="Invite link" data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
+      <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder={t("paste.placeholder")} aria-label={t("paste.label")} data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
       {error && <p className="error-text">{error}</p>}
       <div className="row">
         {typeof navigator.clipboard?.readText === "function" && (
-          <button type="button" className="button grow" onClick={() => void navigator.clipboard.readText().then((t) => (setText(t), open(t)), () => setError("Couldn't read the clipboard. Paste the link into the field."))}>
-            Paste
+          <button type="button" className="button grow" onClick={() => void navigator.clipboard.readText().then((t) => (setText(t), open(t)), () => setError(t("paste.clipboard")))}>
+            {t("paste.paste")}
           </button>
         )}
         <button className="button primary grow" disabled={!text.trim()}>
-          Open
+          {t("paste.open")}
         </button>
       </div>
     </form>

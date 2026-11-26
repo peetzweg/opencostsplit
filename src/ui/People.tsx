@@ -3,6 +3,7 @@ import { createInvite, deleteSpace, forgetSpace, leaveSpace, publishSpace } from
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
 import { toCsv } from "../core/index.ts";
+import { rich, t } from "../i18n";
 import { go } from "../router";
 import { Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
@@ -25,11 +26,11 @@ export function PeopleScreen({ id }: { id: string }) {
   const [newName, setNewName] = useState("");
   const settled = useSettled();
   if (group.status === "loading") return <Screen backTo={`/g/${id}`} loading />;
-  if (!space) return <Screen title="People" backTo="/" />;
+  if (!space) return <Screen title={t("people.title")} backTo="/" />;
 
   const present = members.filter(isPresent);
   const gone = members.filter((m) => !isPresent(m));
-  const title = space.title || "this group";
+  const title = space.title || t("people.thisGroup");
   const close = () => (setOpen(undefined), setMade(undefined), setError(undefined));
 
   /** Make a link, putting the group on the server first if it has only lived on this device. */
@@ -41,15 +42,15 @@ export function PeopleScreen({ id }: { id: string }) {
       const { url } = await createInvite(id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) });
       setMade(
         target
-          ? { url, heading: `Invite ${target.name}`, text: `${target.name}, join "${title}" on ${APP_NAME}`, note: `For ${target.name} only. Works once, for 7 days.` }
+          ? { url, heading: t("invite.personal.heading", { name: target.name }), text: t("invite.personal.text", { name: target.name, title, app: APP_NAME }), note: t("invite.personal.note", { name: target.name }) }
           : kind === "view"
-            ? { url, heading: "View-only link", text: `"${title}" on ${APP_NAME} (view only)`, note: "Anyone with it can watch, not change. Works for 30 days." }
+            ? { url, heading: t("invite.view.heading"), text: t("invite.view.text", { title, app: APP_NAME }), note: t("invite.view.note") }
             : kind === "group"
-              ? { url, heading: "Link for a group chat", text: `Join "${title}" on ${APP_NAME}`, note: "Up to 50 people can join, for 24 hours." }
-              : { url, heading: "Invite link", text: `Join "${title}" on ${APP_NAME}`, note: "For one person. Works once, for 7 days." },
+              ? { url, heading: t("invite.group.heading"), text: t("invite.group.text", { title, app: APP_NAME }), note: t("invite.group.note") }
+              : { url, heading: t("invite.one.heading"), text: t("invite.group.text", { title, app: APP_NAME }), note: t("invite.one.note") },
       );
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : "Making a link needs a connection.");
+      setError(navigator.onLine ? (e as Error).message : t("error.linkOffline"));
     } finally {
       setWorking(undefined);
     }
@@ -77,10 +78,7 @@ export function PeopleScreen({ id }: { id: string }) {
       <button className="row-link" onClick={() => setOpen({ member: m.id })}>
         <Avatar text={group.initials(m.id)} />
         <div className="grow">
-          <div className="row-title">
-            {displayName(m)}
-            {m.id === me && <span className="muted"> (you)</span>}
-          </div>
+          <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
           {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
         </div>
         <ChevronIcon />
@@ -92,7 +90,7 @@ export function PeopleScreen({ id }: { id: string }) {
   const linkCard = made && <LinkCard url={made.url} title={APP_NAME} text={made.text} note={made.note} />;
 
   return (
-    <Screen title="People" subtitle={<Status group={group} />} backTo={`/g/${id}`}>
+    <Screen title={t("people.title")} subtitle={<Status group={group} />} backTo={`/g/${id}`}>
       <ul className="list members" data-settled={settled}>
         {present.map(row)}
         {canEdit && (
@@ -101,8 +99,8 @@ export function PeopleScreen({ id }: { id: string }) {
               <span className="add-mark">
                 <PlusIcon size={18} />
               </span>
-              <input className="grow" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Add someone by name…" maxLength={40} aria-label="Add someone by name" enterKeyHint="done" />
-              {newName.trim() && <button className="text-button">Add</button>}
+              <input className="grow" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("people.addPlaceholder")} maxLength={40} aria-label={t("people.addByName")} enterKeyHint="done" />
+              {newName.trim() && <button className="text-button">{t("people.add")}</button>}
             </form>
           </li>
         )}
@@ -112,14 +110,14 @@ export function PeopleScreen({ id }: { id: string }) {
               <span className="add-mark">
                 <ShareIcon size={18} />
               </span>
-              Invite with a link
+              {t("people.invite")}
             </button>
           </li>
         )}
       </ul>
       {gone.length > 0 && (
         <section>
-          <h3 className="heading">No longer in the group</h3>
+          <h3 className="heading">{t("people.gone")}</h3>
           <ul className="list members">{gone.map(row)}</ul>
         </section>
       )}
@@ -130,14 +128,14 @@ export function PeopleScreen({ id }: { id: string }) {
         {space.shared && space.key && !space.denied && (
           <li>
             <button className="row-link" onClick={() => setOpen("device")}>
-              <span className="grow">Use on another device</span>
+              <span className="grow">{t("people.device")}</span>
               <ChevronIcon />
             </button>
           </li>
         )}
         <li>
           <button className="row-link" onClick={exportCsv}>
-            <span className="grow">Export as CSV</span>
+            <span className="grow">{t("people.export")}</span>
           </button>
         </li>
       </ul>
@@ -149,7 +147,7 @@ export function PeopleScreen({ id }: { id: string }) {
           </button>
         </li>
       </ul>
-      {watching && <p className="footnote">You're watching through a view-only link.</p>}
+      {watching && <p className="footnote">{t("people.watching")}</p>}
 
       <Trays>
         {selected && (
@@ -158,22 +156,16 @@ export function PeopleScreen({ id }: { id: string }) {
           </Tray>
         )}
         {open === "invite" && (
-          <Tray key="invite" title={made ? made.heading : "Invite"} step={made ? "link" : "kinds"} onClose={close}>
+          <Tray key="invite" title={made ? made.heading : t("invite.title")} step={made ? "link" : "kinds"} onClose={close}>
             {linkCard || (
               <div className="stack">
                 <ul className="list">
-                  {(
-                    [
-                      ["personal", "One person", "A link that works once"],
-                      ["group", "A group chat", "One link for everyone, for a day"],
-                      ["view", "View only", "To watch without joining"],
-                    ] as const
-                  ).map(([kind, label, sub]) => (
+                  {(["personal", "group", "view"] as const).map((kind) => (
                     <li key={kind}>
                       <button className="row-link" disabled={Boolean(working)} onClick={() => void invite(kind)}>
                         <div className="grow">
-                          <div className="row-title">{label}</div>
-                          <div className="row-sub">{working === kind ? "Making the link…" : sub}</div>
+                          <div className="row-title">{t(`invite.kind.${kind}`)}</div>
+                          <div className="row-sub">{working === kind ? t("invite.making") : t(`invite.kind.${kind}.sub`)}</div>
                         </div>
                         <ChevronIcon />
                       </button>
@@ -186,13 +178,13 @@ export function PeopleScreen({ id }: { id: string }) {
           </Tray>
         )}
         {open === "device" && (
-          <Tray key="device" title="Another device" onClose={close}>
+          <Tray key="device" title={t("settings.device")} onClose={close}>
             <DeviceLink spaceId={id} />
           </Tray>
         )}
         {open === "leave" && (
           <Tray key="leave" title={leaving.label} onClose={close}>
-            <Confirm question={leaving.question} yes={leaving.yes} error={error} onYes={() => void leaving.action().then(() => go("/", { replace: true }), (e: Error) => setError(navigator.onLine ? e.message : "That needs a connection."))} />
+            <Confirm question={leaving.question} yes={leaving.yes} error={error} onYes={() => void leaving.action().then(() => go("/", { replace: true }), (e: Error) => setError(navigator.onLine ? e.message : t("error.offline")))} />
           </Tray>
         )}
       </Trays>
@@ -217,24 +209,24 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   return (
     <div className="stack">
       <p className="tray-text">
-        {mine ? "That's you." : placeholder ? "Hasn't joined yet." : member.status === "active" ? "" : "No longer in the group."} {balance === 0 ? "Settled up." : balance > 0 ? `Gets back ${money(balance)}.` : `Owes ${money(-balance)}.`}
+        {mine ? t("member.you") : placeholder ? t("member.placeholder") : member.status === "active" ? "" : t("member.gone")} {balance === 0 ? t("member.settled") : balance > 0 ? t("member.getsBack", { amount: money(balance) }) : t("member.owes", { amount: money(-balance) })}
       </p>
       {canRename && (
         <form onSubmit={rename} className="row">
-          <input className="field-input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Name" />
+          <input className="field-input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={t("member.name")} />
           <button className="button" disabled={!name.trim() || name.trim() === member.name}>
-            Rename
+            {t("member.rename")}
           </button>
         </form>
       )}
       {placeholder && canEdit && (
         <button className="button primary" disabled={working} onClick={() => onInvite(member)}>
-          {working ? "Making the link…" : `Invite ${member.name} with a link`}
+          {working ? t("invite.making") : t("member.invite", { name: member.name })}
         </button>
       )}
       {!placeholder && !mine && isAdmin && RANK[member.role] < RANK[role] && (
         <button className="button" disabled={working} onClick={() => onInvite(member)}>
-          {working ? "Making the link…" : member.status === "active" ? `New phone? Link to get ${member.name} back in` : `Link to bring ${member.name} back`}
+          {working ? t("invite.making") : t(member.status === "active" ? "member.newPhone" : "member.bringBack", { name: member.name })}
         </button>
       )}
       {error && <p className="error-text">{error}</p>}
@@ -243,18 +235,18 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
         (confirm ? (
           <div className="row">
             <button className="button danger grow" onClick={() => (void client.dispatch("member.remove", { memberId: member.id }), onClose())}>
-              Yes, remove {member.name}
+              {t("member.removeYes", { name: member.name })}
             </button>
             <button className="button" onClick={() => setConfirm(false)}>
-              Keep
+              {t("member.keep")}
             </button>
           </div>
         ) : (
           <button className="text-button danger" onClick={() => setConfirm(true)}>
-            Remove from the group
+            {t("member.remove")}
           </button>
         ))}
-      {canRemove && confirm && <p className="footnote">They stay in the balances, but can't open the group any more.</p>}
+      {canRemove && confirm && <p className="footnote">{t("member.removeNote")}</p>}
     </div>
   );
 }
@@ -264,15 +256,15 @@ function HandOver({ group, member, onDone }: { group: Group; member: Member; onD
   return confirm ? (
     <div className="row">
       <button className="button danger grow" onClick={() => (void group.client.dispatch("space.owner", { memberId: member.id }), onDone())}>
-        Yes, {member.name} runs it now
+        {t("handover.yes", { name: member.name })}
       </button>
       <button className="button" onClick={() => setConfirm(false)}>
-        Cancel
+        {t("handover.cancel")}
       </button>
     </div>
   ) : (
     <button className="text-button" onClick={() => setConfirm(true)}>
-      Hand the group over to {member.name}
+      {t("handover.ask", { name: member.name })}
     </button>
   );
 }
@@ -293,10 +285,10 @@ function GroupSettings({ group }: { group: Group }) {
       }}
     >
       <ul className="list">
-        <FormRow label="Group name">
+        <FormRow label={t("groupSettings.name")}>
           <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={rename} maxLength={120} name="title" enterKeyHint="done" />
         </FormRow>
-        <FormRow label="Currency">
+        <FormRow label={t("field.currency")}>
           <CurrencySelect value={currency} onChange={(c) => void client.dispatch("space.info", { info: { ...(space?.info ?? {}), currency: c } })} />
         </FormRow>
       </ul>
@@ -309,10 +301,10 @@ function leave(group: Group, id: string): { label: string; question: string; yes
   const { space, role, me, net, money, watching } = group;
   const mine = (me && net.get(me)) || 0;
   return space?.denied || watching
-    ? { label: "Remove from this device", question: "Remove this group from this device?", yes: "Yes, remove", action: () => forgetSpace(id) }
+    ? { label: t("leave.forget.label"), question: t("leave.forget.question"), yes: t("leave.forget.yes"), action: () => forgetSpace(id) }
     : !space?.shared
-      ? { label: "Delete group", question: "It only exists on this device. There's no undo.", yes: "Yes, delete", action: () => deleteSpace(id) }
+      ? { label: t("leave.deleteLocal.label"), question: t("leave.deleteLocal.question"), yes: t("leave.deleteLocal.yes"), action: () => deleteSpace(id) }
       : role === "owner"
-        ? { label: "Delete group for everyone", question: "There's no undo. To leave instead, hand the group over to someone first.", yes: "Yes, delete for everyone", action: () => deleteSpace(id) }
-        : { label: "Leave group", question: mine ? `You stay in the balances: ${mine > 0 ? `you're still owed ${money(mine)}` : `you still owe ${money(-mine)}`}.` : "You can come back with a new invite.", yes: "Yes, leave", action: () => leaveSpace(id) };
+        ? { label: t("leave.deleteAll.label"), question: t("leave.deleteAll.question"), yes: t("leave.deleteAll.yes"), action: () => deleteSpace(id) }
+        : { label: t("leave.leave.label"), question: mine > 0 ? t("leave.leave.owed", { amount: money(mine) }) : mine < 0 ? t("leave.leave.owe", { amount: money(-mine) }) : t("leave.leave.none"), yes: t("leave.leave.yes"), action: () => leaveSpace(id) };
 }

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
 import { APP_NAME } from "../../app.config";
+import { rich, t, wordLocale } from "../i18n";
 import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
@@ -32,7 +33,7 @@ export function Screen({ title, inline, flies, subtitle, onBack, backTo, action,
     <div className="screen" data-busy={busy ? "" : undefined} data-loading={loading ? "" : undefined}>
       <header className="nav" data-scrolled={scrolled ? "" : undefined} data-inline={inline ? "" : undefined}>
         {goBack && (
-          <button className="icon-button nav-back" aria-label="Back" onClick={goBack}>
+          <button className="icon-button nav-back" aria-label={t("nav.back")} onClick={goBack}>
             <BackIcon />
           </button>
         )}
@@ -113,7 +114,7 @@ export function Confirm({ question, yes, onYes, error }: { question: ReactNode; 
 export function Status({ group }: { group: Pick<Group, "status" | "pending" | "space" | "watching"> }) {
   const { status, pending, space, watching } = group;
   const waiting = space?.shared ? pending : 0;
-  const text = status === "denied" ? "No access" : waiting > 0 && status !== "live" ? `${waiting} ${waiting === 1 ? "change" : "changes"} waiting to sync` : watching ? "View only" : undefined;
+  const text = status === "denied" ? t("sync.denied") : waiting > 0 && status !== "live" ? t("sync.waiting", { n: waiting }) : watching ? t("sync.view") : undefined;
   return (
     <p className="status" data-status={status} data-pending={waiting} hidden={!text}>
       {text}
@@ -132,7 +133,7 @@ export function LinkCard({ url, title, text, note }: { url: string; title: strin
     try {
       await navigator.clipboard.writeText(url);
       haptic();
-      toast("Link copied");
+      toast(t("link.copied"));
     } catch {
       // No clipboard permission (an in-app browser): leave the link selected for a manual copy.
       (document.querySelector(".link-url") as HTMLInputElement | null)?.select();
@@ -140,16 +141,16 @@ export function LinkCard({ url, title, text, note }: { url: string; title: strin
   }
   return (
     <div className="link-card">
-      <img className="qr" alt="The link as a QR code" src={qr(url)} />
-      <input className="link-url" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link" />
+      <img className="qr" alt={t("link.qr")} src={qr(url)} />
+      <input className="link-url" readOnly value={url} onFocus={(e) => e.target.select()} aria-label={t("link.label")} />
       <div className="row">
         {canShare && (
           <button className="button primary grow" onClick={() => void navigator.share({ title, text, url }).catch(() => {})}>
-            <ShareIcon size={20} /> Share
+            <ShareIcon size={20} /> {t("link.share")}
           </button>
         )}
         <button className={canShare ? "button grow" : "button primary grow"} onClick={() => void copy()}>
-          Copy link
+          {t("link.copy")}
         </button>
       </div>
       {note && <p className="footnote center">{note}</p>}
@@ -169,29 +170,29 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
     return (
       <LinkCard
         url={made.url}
-        title={`${APP_NAME}: my groups`}
-        text={`My ${APP_NAME} groups, for my other device`}
+        title={t("device.share.title", { app: APP_NAME })}
+        text={t("device.share.text", { app: APP_NAME })}
         note={
           <>
-            Works once, for an hour. In a terminal: <code>pnpm cli link '…'</code>
-            {made.skipped.length > 0 && `. ${made.skipped.length} left out: never shared, so only on this device.`}
+            {rich("device.note", { code: (chunks) => <code>{chunks}</code> })}
+            {made.skipped.length > 0 && ` ${t("device.skipped", { n: made.skipped.length })}`}
           </>
         }
       />
     );
   return (
     <div className="stack">
-      <p className="tray-text">Open a link on your other device and {spaceId ? "this group comes" : "your shared groups come"} along. You're the same person on both.</p>
+      <p className="tray-text">{t(spaceId ? "device.text.one" : "device.text.all")}</p>
       <button
         className="button primary"
         disabled={working}
         onClick={() => {
           setWorking(true);
           setError(undefined);
-          createTransferLink({ spaceId }).then(setMade, (e: Error) => setError(navigator.onLine ? e.message : "That needs a connection.")).finally(() => setWorking(false));
+          createTransferLink({ spaceId }).then(setMade, (e: Error) => setError(navigator.onLine ? e.message : t("error.offline"))).finally(() => setWorking(false));
         }}
       >
-        {working ? "Making the link…" : "Make a link"}
+        {working ? t("invite.making") : t("device.make")}
       </button>
       {error && <p className="error-text">{error}</p>}
     </div>
@@ -207,19 +208,11 @@ export function InstallSteps() {
     <div className="stack">
       <img className="install-icon" src="/apple-touch-icon-180x180.png" alt="" />
       <p className="tray-text center">
-        {canPrompt ? (
-          "Opens full screen, and keeps your groups on this device."
-        ) : isIosSafari ? (
-          <>
-            Tap <ShareIcon size={18} /> Share, then <b>Add to Home Screen</b>. Safari forgets a site after a week unused; the Home Screen app keeps your groups.
-          </>
-        ) : (
-          <>In your browser's menu, choose "Install app" or "Add to Home Screen".</>
-        )}
+        {canPrompt ? t("install.prompt") : isIosSafari ? rich("install.ios", { share: <ShareIcon size={18} /> }) : t("install.other")}
       </p>
       {canPrompt && (
         <button className="button primary" onClick={() => void promptInstall()}>
-          Install
+          {t("install.button")}
         </button>
       )}
     </div>
@@ -239,9 +232,9 @@ export function InstallHint({ onOpen }: { onOpen: () => void }) {
     <aside className="hint">
       <button className="hint-main" onClick={onOpen}>
         <img src="/apple-touch-icon-180x180.png" alt="" />
-        <span>Add {APP_NAME} to your Home Screen</span>
+        <span>{t("install.hint", { app: APP_NAME })}</span>
       </button>
-      <button className="icon-button hint-close" aria-label="Dismiss" onClick={dismissInstallHint}>
+      <button className="icon-button hint-close" aria-label={t("install.dismiss")} onClick={dismissInstallHint}>
         <CloseIcon size={16} />
       </button>
     </aside>
@@ -279,7 +272,7 @@ export function DateChip({ value, label, onChange }: { value: string; label: str
   return (
     <label className="chip">
       {label}
-      <input type="date" value={value} aria-label="When" onChange={(e) => e.target.value && onChange(e.target.value)} onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()} />
+      <input type="date" value={value} aria-label={t("date.when")} onChange={(e) => e.target.value && onChange(e.target.value)} onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()} />
     </label>
   );
 }
@@ -287,10 +280,10 @@ export function DateChip({ value, label, onChange }: { value: string; label: str
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "CAD", "AUD", "NZD", "TRY", "THB", "VND", "IDR", "INR", "KRW", "CNY", "HKD", "SGD", "MXN", "BRL", "ZAR", "AED", "ILS", "MAD", "EGP"];
 
 export function CurrencySelect({ value, onChange }: { value: string; onChange: (currency: string) => void }) {
-  const names = new Intl.DisplayNames(undefined, { type: "currency" });
+  const names = new Intl.DisplayNames(wordLocale(), { type: "currency" });
   const options = CURRENCIES.includes(value) ? CURRENCIES : [value, ...CURRENCIES];
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Currency">
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t("field.currency")}>
       {options.map((c) => (
         <option key={c} value={c}>
           {c} · {names.of(c)}

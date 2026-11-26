@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
+import { t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
 import { Avatar, DateChip, Thing } from "./bits";
@@ -17,15 +18,6 @@ import { Money, Morph, Typed } from "./type";
 
 type Step = "amount" | "payer" | "split" | "object" | "delete";
 
-/** The currency's sign, to stand in front of the amount being typed. */
-export const currencySign = (currency: string) => {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
-  } catch {
-    return currency;
-  }
-};
-
 /** Adding an expense, or looking at one: a tray over the group. */
 export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string }) {
   const group = useGroup(id);
@@ -39,8 +31,8 @@ export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string 
   if (group.status === "loading") return null;
   if (!group.space || (expenseId && !existing))
     return (
-      <Tray title="Gone" onClose={close}>
-        <p className="tray-text">Someone deleted this one.</p>
+      <Tray title={t("expense.gone.title")} onClose={close}>
+        <p className="tray-text">{t("expense.gone.text")}</p>
       </Tray>
     );
   if (existing && !group.canEdit) return <ExpenseDetails group={group} expense={existing} onClose={close} />;
@@ -49,15 +41,13 @@ export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string 
 
 /** For someone who can look but not change: what it was, who paid, who owes what. */
 function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Expense; onClose: () => void }) {
-  const { money, name, member, currency } = group;
+  const { money, name, who, currency } = group;
   return (
     <Tray title={expense.description} onClose={onClose}>
       <div className="entry">
         <Thing id={objectOf(expense)} size={72} />
         <Money className="figure" minor={expense.amount} currency={currency} />
-        <p className="tray-text">
-          {name(expense.payer)} paid · {dayLabel(expense.date)}
-        </p>
+        <p className="tray-text">{t("expense.paidOn", { who: who(expense.payer), name: name(expense.payer), day: dayLabel(expense.date) })}</p>
       </div>
       <ul className="people">
         {Object.entries(expense.owed).map(([memberId, share]) => (
@@ -73,7 +63,7 @@ function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Ex
 }
 
 function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existing?: Expense }) {
-  const { members, me, currency, client, name } = group;
+  const { members, me, currency, client, name, who } = group;
   const home = `/g/${id}`;
   const decimals = currencyDigits(currency);
   // The expense's id decides who gets a leftover cent, so a new one has its id before it's saved.
@@ -189,19 +179,18 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     back(home);
   }
 
-  const sign = currencySign(currency);
   const everyone = mode === "equal" && among.length === candidates.length;
-  const splitLabel = mode === "exact" ? "By amount" : mode === "shares" ? "By shares" : everyone ? "Split equally" : `Between ${among.length}`;
+  const splitLabel = mode === "exact" ? t("split.exact") : mode === "shares" ? t("split.shares") : everyone ? t("split.equal") : t("split.between", { n: among.length });
   const formatted = group.money(amount);
   // The button says what it will do. Until there's an amount and a word for it, that's "Next"; only then "Add €25.00".
   const ready = amount > 0 && description.trim() !== "";
   const action = (
     <button className="button primary big" data-dim={amount > 0 ? undefined : ""} onClick={() => void save()}>
-      <Morph text={ready ? `${existing ? "Save" : "Add"} ${formatted}` : "Next"} />
+      <Morph text={ready ? t(existing ? "action.save" : "action.add", { amount: formatted }) : t("action.next")} />
       {!ready && <ArrowIcon size={20} />}
     </button>
   );
-  const title = step === "payer" ? "Who paid?" : step === "split" ? "Who's in?" : step === "object" ? "Pick one" : step === "delete" ? "Delete it?" : existing ? "Edit expense" : "New expense";
+  const title = t(step === "payer" ? "expense.whoPaid" : step === "split" ? "expense.whoIn" : step === "object" ? "expense.pick" : step === "delete" ? "expense.deleteQ" : existing ? "expense.edit" : "expense.new");
 
   return (
     <Tray title={title} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
@@ -209,7 +198,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
         <>
           <div className="entry">
             {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
-            <button type="button" className="entry-thing" ref={thing} aria-label="Choose a picture" onClick={() => (setQuery(""), setStep("object"))}>
+            <button type="button" className="entry-thing" ref={thing} aria-label={t("expense.picture")} onClick={() => (setQuery(""), setStep("object"))}>
               <span key={object} data-pop={popped === object ? "" : undefined}>
                 <Thing id={object} size={72} still />
               </span>
@@ -220,15 +209,15 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                   <Money minor={amount} currency={currency} />
                 </button>
               ) : (
-                <Typed text={amountText} sign={sign} caret={!inWords} />
+                <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
           <div className="chips" hidden={squeezed}>
             <button type="button" className="chip" onClick={() => setStep("payer")}>
-              {payer === me ? "You paid" : `${name(payer)} paid`}
+              {t("chip.paid", { who: who(payer), name: name(payer) })}
             </button>
             <button type="button" className="chip" onClick={() => setStep("split")}>
               {splitLabel}
@@ -241,7 +230,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           {action}
           {existing && (
             <button type="button" className="text-button quiet" onClick={() => setStep("delete")}>
-              Delete
+              {t("expense.delete")}
             </button>
           )}
         </>
@@ -267,13 +256,13 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
               <Money minor={amount} currency={currency} />
             </div>
           </div>
-          <div className="segments" role="radiogroup" aria-label="How to split">
+          <div className="segments" role="radiogroup" aria-label={t("split.how")}>
             <span className="segment-thumb" style={{ width: "calc((100% - 4px) / 2)", transform: `translateX(${mode === "exact" ? 100 : 0}%)` }} />
             <button type="button" role="radio" aria-checked={mode !== "exact"} className="segment" onClick={equally}>
-              Equally
+              {t("split.equally")}
             </button>
             <button type="button" role="radio" aria-checked={mode === "exact"} className="segment" onClick={byAmount}>
-              By amount
+              {t("split.exact")}
             </button>
           </div>
           <ul className="people tray-scroll" data-mode={mode === "exact" ? "exact" : "equal"}>
@@ -285,14 +274,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                     type="button"
                     className="person"
                     aria-pressed={mode === "exact" ? m.id === selected : inIt}
-                    aria-label={mode === "exact" ? `Amount for ${displayName(m)}` : displayName(m)}
+                    aria-label={mode === "exact" ? t("split.amountFor", { name: displayName(m) }) : displayName(m)}
                     onClick={(e) => (mode === "exact" ? setSelected(m.id) : mode === "equal" ? toggle(m.id, e.currentTarget.querySelector(".avatar")) : (equally(), undefined))}
                   >
                     <Avatar text={group.initials(m.id)} />
                     <span className="grow">{label(m, me)}</span>
                     {mode === "exact" ? (
                       <span className="person-amount" data-testid="share">
-                        <Typed text={exact[m.id] ?? ""} sign={sign} quiet caret={m.id === selected} />
+                        <Typed text={exact[m.id] ?? ""} currency={currency} quiet caret={m.id === selected} />
                       </span>
                     ) : (
                       <span className="person-amount" data-testid="share">
@@ -311,7 +300,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
 
       {step === "object" && (
         <>
-          <input className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search pictures" autoCapitalize="off" autoCorrect="off" enterKeyHint="search" />
+          <input className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("search.placeholder")} aria-label={t("search.pictures")} autoCapitalize="off" autoCorrect="off" enterKeyHint="search" />
           <ul className="objects tray-scroll">
             {searchObjects(query).map((o) => (
               <li key={o.id}>
@@ -326,11 +315,9 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
 
       {step === "delete" && (
         <>
-          <p className="tray-text">
-            "{existing?.description}" goes for everyone in the group.
-          </p>
+          <p className="tray-text">{t("expense.deleteText", { description: existing?.description })}</p>
           <button className="button danger big" onClick={() => void remove()}>
-            Delete expense
+            {t("expense.deleteButton")}
           </button>
         </>
       )}
@@ -341,4 +328,4 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
 /** "12.00" as someone would have typed it: "12". ("12.50" stays.) */
 export const trim = (plain: string) => plain.replace(/\.0+$/, "");
 
-const label = (m: Member, me: string | undefined) => `${displayName(m)}${m.id === me ? " (you)" : ""}`;
+const label = (m: Member, me: string | undefined) => (m.id === me ? t("person.you", { name: displayName(m) }) : displayName(m));

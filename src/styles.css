@@ -1225,6 +1225,12 @@ code {
   transition: color 200ms var(--ease-out);
 }
 
+/* Where the currency's sign is written after the amount ("12,50 €"), it stands off a little. */
+.typed-sign[data-after] {
+  margin-right: 0;
+  margin-left: 0.14em;
+}
+
 .typed[data-empty] number-flow-react {
   color: var(--label-3);
 }

@@ -32,8 +32,8 @@ const shot = async (page: Page, name: string) => {
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const contexts: BrowserContext[] = [];
 /** A phone: 390 px wide, touch, its own storage. */
-async function device(name: string, colorScheme: "light" | "dark" = "light") {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-US", colorScheme, acceptDownloads: true });
+async function device(name: string, colorScheme: "light" | "dark" = "light", locale = "en-US") {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale, colorScheme, acceptDownloads: true });
   contexts.push(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`  [${name} page error] ${e.message}`));
@@ -57,7 +57,8 @@ const balanceIs = (page: Page, text: string, timeout = 10_000) => seen(page.loca
 const tray = (page: Page) => page.locator(".tray-layer:not([data-leaving]) .tray");
 /** Type on the app's own number pad. "<" is backspace. */
 async function keys(page: Page, text: string) {
-  for (const c of text) await tray(page).locator(".keypad").getByRole("button", { name: c === "<" ? "Backspace" : c === "." ? "Decimal point" : c, exact: true }).click();
+  // By what a key is, not what it's called: the decimal key reads "," on a German phone.
+  for (const c of text) await tray(page).locator(`.keypad [data-key="${c === "<" ? "back" : c}"]`).click();
 }
 /** What a figure in the tray reads: the amount being typed, or the total. */
 const figure = (page: Page, which: "amount" | "total") => tray(page).getByTestId(which).locator("[data-text]").getAttribute("data-text");
@@ -393,6 +394,74 @@ await tray(alice).getByRole("button", { name: /hold for the build/ }).dispatchEv
 check("…until the icon is held down", (await seen(alice.getByTestId("build").waitFor({ timeout: 3000 }))) && /build \w+/.test(await alice.getByTestId("build").innerText()));
 await trayBack(alice);
 await closeSheet(alice);
+
+// 17b. Languages, and numbers the way the device writes them ---------------------------------------------------
+{
+  const hans = await device("hans", "light", "de-DE");
+  await hans.goto(BASE);
+  check("a German phone gets German, without being asked", (await visible(hans, "Rechnung teilen")) && (await hans.evaluate(() => document.documentElement.lang)) === "de");
+  await hans.getByRole("button", { name: "Neue Gruppe" }).click();
+  await hans.getByLabel("Wofür ist die Gruppe?").fill("Berlin");
+  await hans.getByLabel("Währung").selectOption("USD");
+  await hans.getByLabel("Dein Name").fill("Hans");
+  await hans.getByRole("button", { name: "Gruppe anlegen" }).click();
+  await hans.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
+  check("the pad's decimal key is a comma there", (await tray(hans).locator('.keypad [data-key="."]').innerText()) === "," && (await tray(hans).getByRole("button", { name: "Komma" }).count()) === 1);
+  await keys(hans, "1234.5");
+  check("…the amount is grouped and marked the German way as it's typed", (await tray(hans).locator(".typed").getAttribute("data-shown")) === "1.234,5", await tray(hans).locator(".typed").getAttribute("data-shown"));
+  check("…and the currency's sign stands after it, where Germans write it", (await tray(hans).locator(".typed-sign[data-after]").innerText()) === "$" && (await tray(hans).locator(".typed > *").last().evaluate((el) => el.className)) === "typed-sign");
+  await keys(hans, "<<<<<<<");
+  await hans.keyboard.type("25,5");
+  check("a comma from a real keyboard is the decimal mark too", (await figure(hans, "amount")) === "25.5");
+  await tray(hans).getByLabel("Wofür?").fill("Bier");
+  await tray(hans).getByLabel("Wofür?").blur();
+  // The currency is the group's (dollars); how it's written is the phone's (German).
+  check("money is written the device's way, whatever the group's currency: 25,50 $", await seen(tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).waitFor({ timeout: 3000 })));
+  check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Du hast bezahlt Gleich geteilt Heute", await tray(hans).locator(".chips").innerText());
+  await shot(hans, "de-add-expense");
+  await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).click();
+  check("the list says it in German, with the day and the total", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await visible(hans, /25,50\s\$ insgesamt ausgegeben/)), await expenseRow(hans, "Bier").innerText());
+  check("…with the tabs and the headline", (await hans.getByRole("tab", { name: "Salden" }).count()) === 1 && (await balanceIs(hans, "Du bist quitt")));
+  await shot(hans, "de-group");
+  await hans.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
+  await hans.getByRole("button", { name: "Einstellungen" }).click();
+  await shot(hans, "de-settings");
+  // The override: English words at once, with no reload; numbers stay with the region.
+  await tray(hans).getByLabel("Sprache").selectOption("en");
+  check("Settings can override the language, and the app changes at once", (await seen(tray(hans).getByRole("button", { name: "Check for updates" }).waitFor({ timeout: 3000 }))) && (await hans.evaluate(() => document.documentElement.lang)) === "en" && (await visible(hans, "New group")));
+  await hans.reload();
+  check("…the choice is kept", (await seen(tray(hans).getByLabel("Language").waitFor())) && (await tray(hans).getByLabel("Language").inputValue()) === "en");
+  await tray(hans).getByLabel("Language").selectOption("auto");
+  check("…and Automatic goes back to the phone's own", await seen(tray(hans).getByLabel("Sprache").waitFor({ timeout: 3000 })));
+
+  const lucia = await device("lucia", "light", "es-ES");
+  await lucia.goto(BASE);
+  check("a Spanish phone gets Spanish", (await visible(lucia, "Divide la cuenta")) && (await lucia.getByRole("button", { name: "Nuevo grupo" }).count()) === 1 && (await lucia.evaluate(() => document.documentElement.lang)) === "es");
+  await lucia.getByRole("button", { name: "Nuevo grupo" }).click();
+  await lucia.getByLabel("¿Para qué es?").fill("Madrid");
+  await lucia.getByLabel("Moneda").selectOption("EUR");
+  await lucia.getByLabel("Tu nombre").fill("Lucía");
+  await lucia.getByRole("button", { name: "Crear grupo" }).click();
+  await lucia.locator(".dock").getByRole("button", { name: "Añadir gasto" }).click();
+  await keys(lucia, "9.5");
+  await tray(lucia).getByLabel("¿En qué?").fill("Cena");
+  await tray(lucia).getByLabel("¿En qué?").blur();
+  await tray(lucia).getByRole("button", { name: /^Añadir 9,50\s€$/ }).click();
+  check("…down to the sentences: \"Pagaste 9,50 €\"", (await seen(expenseRow(lucia, "Cena").waitFor())) && /Pagaste 9,50\s€/.test(await expenseRow(lucia, "Cena").innerText()), await expenseRow(lucia, "Cena").innerText());
+  check("…and its own words for what things are: a dinner gets a plate", await hasObject(expenseRow(lucia, "Cena"), "fork-and-knife-with-plate"));
+  await shot(lucia, "es-group");
+
+  const fleur = await device("fleur", "light", "fr-FR");
+  await fleur.goto(BASE);
+  check("a language the app doesn't speak falls back to English", (await visible(fleur, "Split the bill")) && (await fleur.evaluate(() => document.documentElement.lang)) === "en");
+  await fleur.getByRole("button", { name: "New group" }).click();
+  await fleur.getByLabel("What's it for?").fill("Paris");
+  await fleur.getByLabel("Currency").selectOption("EUR");
+  await fleur.getByLabel("Your name").fill("Fleur");
+  await fleur.getByRole("button", { name: "Create group" }).click();
+  await startExpense(fleur, "Vin", "7.5");
+  check("…while numbers stay the device's own: a comma on the pad, \"7,50 €\" on the button", (await tray(fleur).locator('.keypad [data-key="."]').innerText()) === "," && (await seen(tray(fleur).getByRole("button", { name: /^Add 7,50\s€$/ }).waitFor({ timeout: 3000 }))));
+}
 
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
 const sw = await fetch(`${BASE}/sw.js`).then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("javascript"), () => false);

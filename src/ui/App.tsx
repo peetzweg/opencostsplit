@@ -1,5 +1,6 @@
 import { MotionConfig } from "motion/react";
 import { useRef } from "react";
+import { useLocale } from "../i18n";
 import { useRoute, type Route } from "../router";
 import { ExpenseTray } from "./ExpenseForm";
 import { GroupScreen } from "./GroupScreen";
@@ -33,6 +34,8 @@ function Page({ route }: { route: Route }) {
 
 export function App() {
   const route = useRoute();
+  // Everything below says what it says in the language and formats of the moment.
+  useLocale();
   // Each opening of a sheet is a new one: reopened while the last is still sliding away, it starts empty.
   const opening = useRef({ route, count: 0 });
   if (opening.current.route !== route) opening.current = { route, count: opening.current.count + 1 };

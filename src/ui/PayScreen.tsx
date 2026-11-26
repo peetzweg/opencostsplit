@@ -2,9 +2,9 @@ import { useIsPresent } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
+import { rich, t } from "../i18n";
 import { back } from "../router";
 import { Avatar, DateChip, Thing } from "./bits";
-import { currencySign } from "./ExpenseForm";
 import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { Keypad, press, type Key } from "./keypad";
@@ -16,7 +16,7 @@ import { Money, Morph, Typed } from "./type";
 /** Record that someone handed someone money, outside the app: a settle-up. Or take such a record back. A tray over the group. */
 export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?: string; to?: string; amount?: number; paymentId?: string }) {
   const group = useGroup(id);
-  const { client, name, state, canEdit, currency } = group;
+  const { client, name, pair, state, canEdit, currency } = group;
   const present = useIsPresent();
   const found = paymentId ? state.payments.find((p) => p.id === paymentId) : undefined;
   // Taken back a moment ago: the tray still shows it while it leaves.
@@ -28,24 +28,22 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
   if (paymentId) {
     const close = () => back(`/g/${id}`);
     return (
-      <Tray title={payment ? "Payment" : "Gone"} onClose={close}>
+      <Tray title={t(payment ? "pay.title" : "expense.gone.title")} onClose={close}>
         {payment ? (
           <>
             <div className="entry">
               <Thing id={PAYMENT_OBJECT} size={72} />
               <Money className="figure" minor={payment.amount} currency={currency} />
-              <p className="tray-text">
-                {name(payment.from)} paid {name(payment.to, { you: "you" })} · {dayLabel(payment.date)}
-              </p>
+              <p className="tray-text">{t("pay.detail", { pair: pair(payment.from, payment.to), from: name(payment.from), to: name(payment.to), day: dayLabel(payment.date) })}</p>
             </div>
             {canEdit && (
               <button className="button danger big" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(() => (haptic(), close()))}>
-                Take it back
+                {t("pay.takeBack")}
               </button>
             )}
           </>
         ) : (
-          <p className="tray-text">Someone took this payment back.</p>
+          <p className="tray-text">{t("pay.goneText")}</p>
         )}
       </Tray>
     );
@@ -55,7 +53,7 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
 }
 
 function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; from?: string; to?: string; amount?: number }) {
-  const { people, me, currency, client, name, member } = group;
+  const { people, me, currency, client, name } = group;
   const home = `/g/${id}/balances`;
   const decimals = currencyDigits(currency);
   const [paymentId] = useState(uid);
@@ -79,7 +77,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   }
   const pick = step === "from" ? setPayer : setPayee;
   return (
-    <Tray title={step === "from" ? "Who paid?" : step === "to" ? "Who got it?" : "Record a payment"} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
+    <Tray title={t(step === "from" ? "pay.whoPaid" : step === "to" ? "pay.whoGot" : "pay.record.title")} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
       {step === "amount" ? (
         <>
           <div className="entry">
@@ -87,22 +85,29 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
               <Thing id={PAYMENT_OBJECT} size={72} />
             </div>
             <div className="figure" ref={figure} data-testid="amount">
-              <Typed text={amountText} sign={currencySign(currency)} caret />
+              <Typed text={amountText} currency={currency} caret />
             </div>
           </div>
           <div className="chips" ref={chips}>
-            <button type="button" className="chip" aria-label="Who paid" onClick={() => setStep("from")}>
-              {payer ? name(payer) : "Who paid?"}
-            </button>
-            <span className="chips-word">paid</span>
-            <button type="button" className="chip" aria-label="To whom" onClick={() => setStep("to")}>
-              {payee ? name(payee, { you: "you" }) : "whom?"}
-            </button>
+            {/* "You paid Bob", "Von dir an Bob", "De ti para Bob": the words around the two names are the language's. */}
+            {rich("pay.sentence", {
+              w: (chunks) => <span className="chips-word">{chunks}</span>,
+              from: () => (
+                <button type="button" className="chip" aria-label={t("pay.from.label")} onClick={() => setStep("from")}>
+                  {!payer ? t("pay.from.empty") : payer === me ? t("pay.from.you") : name(payer)}
+                </button>
+              ),
+              to: () => (
+                <button type="button" className="chip" aria-label={t("pay.to.label")} onClick={() => setStep("to")}>
+                  {!payee ? t("pay.to.empty") : payee === me ? t("pay.to.you") : name(payee)}
+                </button>
+              ),
+            })}
             <DateChip value={date} label={dayLabel(date)} onChange={setDate} />
           </div>
           <Keypad onKey={type} decimals={decimals} />
           <button className="button primary big" onClick={() => void save()}>
-            <Morph text={value > 0 ? `Record ${group.money(value)}` : "Record payment"} />
+            <Morph text={value > 0 ? t("pay.record", { amount: group.money(value) }) : t("pay.recordEmpty")} />
           </button>
         </>
       ) : (
@@ -113,10 +118,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
               <li key={m.id}>
                 <button type="button" className="person" aria-pressed={m.id === (step === "from" ? payer : payee)} onClick={() => (pick(m.id), setStep("amount"))}>
                   <Avatar text={group.initials(m.id)} />
-                  <span className="grow">
-                    {displayName(m)}
-                    {m.id === me ? " (you)" : ""}
-                  </span>
+                  <span className="grow">{m.id === me ? t("person.you", { name: displayName(m) }) : displayName(m)}</span>
                 </button>
               </li>
             ))}

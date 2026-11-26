@@ -2,6 +2,7 @@ import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { currencyDigits } from "../core/index.ts";
+import { decimalMark, moneyStyle, numberLocale } from "../i18n";
 import { useTier } from "../tier";
 
 const sharedStart = (a: string, b: string) => {
@@ -55,14 +56,15 @@ export function Morph({ text }: { text: string }) {
 export function Money({ minor, currency, sign = false, className, testId }: { minor: number; currency: string; sign?: boolean; className?: string; testId?: string }) {
   const digits = currencyDigits(currency);
   const format = { style: "currency", currency, signDisplay: sign ? "exceptZero" : "auto" } as const;
-  const text = new Intl.NumberFormat(undefined, format).format(minor / 10 ** digits);
+  const locale = numberLocale();
+  const text = new Intl.NumberFormat(locale, format).format(minor / 10 ** digits);
   const full = useTier() === "full";
   return (
     <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text}>
       {full ? (
         <>
           <span className="sr-only">{text}</span>
-          <NumberFlow value={minor / 10 ** digits} format={format} willChange aria-hidden="true" />
+          <NumberFlow value={minor / 10 ** digits} locales={locale} format={format} willChange aria-hidden="true" />
         </>
       ) : (
         text
@@ -71,21 +73,21 @@ export function Money({ minor, currency, sign = false, className, testId }: { mi
   );
 }
 
-/** The decimal mark people here type and read. */
-export const decimalMark = new Intl.NumberFormat().formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
-
 /**
  * An amount as it's being typed on the keypad: "12." and "12.5" are shown as typed, the thousands
  * separators move into place as the number grows, and each new digit rolls in. `text` is plain
- * digits with a "." for the decimal mark. `caret` marks it as where the next key goes: there is one
+ * digits with a "." for the decimal mark, whatever the mark is on this device; the currency's sign goes
+ * on the side this device writes it ("$12.5" in America, "12,5 €" in Germany). `caret` marks it as where the next key goes: there is one
  * caret on screen at a time, so it's only set while nothing else has the keyboard.
  */
-export function Typed({ text, sign, quiet, caret = false }: { text: string; sign: string; quiet?: boolean; caret?: boolean }) {
+export function Typed({ text, currency, quiet, caret = false }: { text: string; currency: string; quiet?: boolean; caret?: boolean }) {
+  const locale = numberLocale();
+  const { sign, signAfter } = moneyStyle(currency);
   const [, decimals] = text.split(".");
   const typedDecimals = decimals?.length ?? 0;
   const format = { minimumFractionDigits: typedDecimals, maximumFractionDigits: typedDecimals };
-  const dot = text.endsWith(".") ? decimalMark : "";
-  const shown = new Intl.NumberFormat(undefined, format).format(Number(text) || 0) + dot;
+  const dot = text.endsWith(".") ? decimalMark() : "";
+  const shown = new Intl.NumberFormat(locale, format).format(Number(text) || 0) + dot;
   const full = useTier() === "full";
   const root = useRef<HTMLSpanElement>(null);
   const places = useRef<number[]>(undefined);
@@ -113,17 +115,22 @@ export function Typed({ text, sign, quiet, caret = false }: { text: string; sign
   });
   return (
     <span ref={root} className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown}>
-      <span className="typed-sign">{sign}</span>
+      {!signAfter && <span className="typed-sign">{sign}</span>}
       {full ? (
         <>
           <span className="sr-only">{shown}</span>
-          <NumberFlow value={Number(text) || 0} format={format} suffix={dot || undefined} willChange aria-hidden="true" />
+          <NumberFlow value={Number(text) || 0} locales={locale} format={format} suffix={dot || undefined} willChange aria-hidden="true" />
         </>
       ) : (
         <span className="typed-plain">{shown}</span>
       )}
       {/* Always there, so the digits don't shift when it shows; seen only where the typing goes. */}
       <span className="caret" data-on={caret ? "" : undefined} aria-hidden="true" />
+      {signAfter && (
+        <span className="typed-sign" data-after="">
+          {sign}
+        </span>
+      )}
     </span>
   );
 }

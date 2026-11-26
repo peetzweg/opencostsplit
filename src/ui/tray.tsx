@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, usePresence } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../i18n";
 import { useTier } from "../tier";
 import { BackIcon, CloseIcon } from "./icons";
 import { Morph } from "./type";
@@ -127,7 +128,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
               <h2>
                 <Morph text={title} />
               </h2>
-              <button className="tray-icon" aria-label={onBack ? "Back" : "Close"} onClick={onBack ?? onClose}>
+              <button className="tray-icon" aria-label={onBack ? t("nav.back") : t("tray.close")} onClick={onBack ?? onClose}>
                 {onBack ? <BackIcon size={18} /> : <CloseIcon size={16} />}
               </button>
             </header>
