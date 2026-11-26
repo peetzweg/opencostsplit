@@ -1,0 +1,102 @@
+# Dogfooding the kit: the cost-split app
+
+Written 2026-11-26. `apps/costsplit` ("Split", https://costsplit.phil-czek.workers.dev) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
+
+The app was built in two sessions. The first was cut off before it committed or wrote anything down, so the quirks it hit are reconstructed here from its kit diff and from the app code that works around the kit. The second session reviewed, finished, tested and deployed.
+
+## In short
+
+- The kit's model held. One space per group, ops folded by a shared reducer, `canApply` for the rules, placeholders and claim links for friends who haven't joined, tombstones for people who left: none of it needed bending. The whole app logic sits in `apps/costsplit/src/core` (plain TypeScript), imported by the Worker, the PWA and the CLI unchanged.
+- Seven kit changes, all additive, all in the CHANGELOG under "Unreleased".
+- Twelve things still open, most of them small. The three that the next apps will hit first: no PWA scaffold in the starter, no way to close a client, and joining isn't in the op log.
+
+## Fixed in the kit
+
+| # | Quirk | How it showed in the app | Fix |
+| --- | --- | --- | --- |
+| 1 | Only admins could invite, add placeholders, name them, or make claim links | Friends splitting costs are equals. Bob, who joined through Alice's link, could not add Carol by name or send her a link; every group would have needed the owner for each new person, or everyone made admin (who can then remove people and rename the group) | `config.inviteRole` on `SpaceDO`, default `"admin"`. With `"editor"`, editors invite, add and name placeholders, and make claim links for placeholders, for their own role at most. Claiming a member who has already joined (the lost-phone path), removing, roles, title and info stay with admins |
+| 2 | `dispatch` always made the op's id itself | The leftover cent of a split goes to a person picked from the expense's id, so that it isn't always the same person and every device agrees. The form shows each share while typing, before the op exists, so the id has to exist first | `client.dispatch(kind, body, { id })`, with `uid()` to make one. The id's shape is checked on the device |
+| 3 | `space.info` changed in a local-only space was neither stored nor shown | Changing the currency of a group that wasn't shared yet did nothing. (`space.title` had a special case; `space.info` had none.) | Both are handled the same way, and the list of spaces (`useSpaces`) is told |
+| 4 | A title or info change showed only after the server confirmed it | Renaming a group offline changed nothing on screen until the phone was back online, unlike every app op | `view.space` is the stored row with this device's unconfirmed `space.title` / `space.info` on top; a refused change goes away again. The stored row keeps only what the server confirmed |
+| 5 | `status` went on saying `live` after the phone lost its network | A socket doesn't notice for up to a minute. The status line said "Live" while changes piled up, which is exactly when the offline-first rule wants it to say otherwise | The client listens to the browser's `offline` / `online` events: `offline` at once, and a fresh connection the moment the network is back (instead of waiting out the reconnect backoff) |
+| 6 | The server sent `ops` before `members` | Adding Carol by name: she appeared (unconfirmed op), vanished for a moment when the op came back (the client dropped its pending op, and the member list that includes her hadn't arrived), then reappeared. An open expense form lost her from the split in between | The member list is sent first, in `push` and in leaving. `docs/protocol.md` says so |
+| 7 | A list of spaces could show nothing from inside a space without opening each one | The group list shows "you're owed €52.00" per row. `useSpaces` gives the stored rows only | `peekSpace(id, reducer)`: the fold of what this device has stored, with no socket and no client kept. See open item 2 for its limit |
+
+After these: `apps/todo`'s suites pass unchanged, and so does `scripts/check-starter.sh`.
+
+## Still open in the kit
+
+Ordered by how soon the next app will trip over it.
+
+1. **The starter has no PWA.** `docs/NEXT.md` says every app loads with no network, but `templates/starter` has no service worker, manifest, icons, update flow, install hint or full-height layout. The cost-split app copied a few hundred lines for it from otomo and bookblitz (`vite.config.ts`, `pwa-assets.config.ts`, `src/pwa.ts`, `src/viewport.ts`, the install hint, `public/_headers`, the base of `styles.css`). The next three apps will copy them again. They belong in the starter, or in a `templates/pwa` that the starter includes.
+2. **A client never closes.** `openSpace` keeps one `SpaceClient` per space for the life of the page, socket included; only `forgetSpace` lets go of it, and `useSpace` doesn't on unmount. Open ten groups in a session and ten sockets stay open. It also makes `peekSpace` half an answer: a group that was never opened on this device (it arrived through a transfer link) has nothing stored to peek at, and one that others changed shows what this device last saw. The app now opens the 20 newest shared groups from the list screen, which is correct and wasteful. Wanted: reference-counted clients that close a while after the last subscriber leaves, or a one-shot "catch up and close". Snapshots (already on the roadmap) would make a cheap HTTP summary possible.
+3. **Joining isn't an op.** Leaving writes `member.remove` to the log; joining, claiming and adding a device happen over HTTP and leave no trace in it. The activity feed has to invent "Bob joined" from `member.joinedAt` (`activityFeed` in `core/ops.ts`), and cannot say when a placeholder was claimed at all: `joinedAt` is when the name was added. A `member.join` op written by the server would fix both; old reducers skip unknown kinds.
+4. **`space.role` is unset in a local-only space.** `view.members` already lists the device as owner, but `view.space.role` is `undefined` until the space is shared, so the app has `space.shared ? space.role : "owner"`. The README now says so; the kit should just set it.
+5. **Editors who may invite can't see or revoke what they made.** `GET /invites` and `DELETE /invites/:id` are admin-only, and `inviteRole` didn't change that. The app has no "links that still work" screen yet, so nobody has missed it. A member should at least be able to revoke their own links.
+6. **No hook for "the server has it".** `dispatch` resolves when the op is on disk; `whenSynced` is for scripts and times out. A UI test (and a "sent" tick in a UI) wants to wait for one op to be confirmed. The UI suite raced on this: Alice's delete showed on her phone, Bob came back online, and his edit reached the server first and won. It now waits on `data-pending="0"` in the status chip. Wanted: `dispatch(...).confirmed`, or `client.whenConfirmed(opId)`.
+7. **Refused ops arrive untyped.** `rejected` holds `{ kind, body, reason }` with `body: unknown`, so the app has a switch that re-reads each body to say "Changing "Taxi home" didn't go through". A `describe(op)` next to the reducer would do; this is a pattern for the README, not an API.
+8. **`canApply` has no state of its own.** "This expense was deleted in the meantime" needs an app table kept in `onApplied`, as the README says. It works and it's 15 lines, but every app with edit and delete writes the same `entries (id, type, removed)` table. A kit helper for "ids that exist" would remove it.
+9. **`fileStorage` and two processes.** Known from 1.0. `cli watch` in one terminal and `cli add` in another share a directory without a lock.
+10. **The first reload-after-rejection flake** noted in `NEXT.md` (todo's UI suite, once in 13 runs) didn't reproduce here, locally or against production. The race in item 6 has the same shape (a check made before the server had answered), so it may be the same thing in the test, not in the kit.
+11. **Missing files fall back to `index.html` with the asset's cache header.** `not_found_handling: "single-page-application"` plus the `/assets/*` rule in `_headers` means a request for an old hashed chunk after a deploy gets the page, marked `immutable` for a year. Harmless for a one-bundle app (the service worker serves the old files anyway); it will bite an app with lazy chunks. Not the kit's doing, but the starter's `_headers` should carry a warning when it gets one.
+12. **View links and names.** `NEXT.md` asked whether watchers should see member names. For cost splitting the answer is yes (`viewersSeeMembers: true`): balances without names are noise. It stays an app switch.
+
+## The README, read as an outside consumer
+
+What was unclear, wrong or missing while building from it. Fixed in the README unless marked.
+
+- "The package has four entry points" above a table of five. Fixed.
+- `view.space` listed six fields. The app needed three more that weren't mentioned: `viewToken` (the only way to tell a watcher from a member), `name` (yours in this space), and the fact that `role` is unset before sharing. Added.
+- Nothing said how `status` reacts to the network. Added, with fix 5.
+- `dispatch`'s options were only mentioned under "Changing ops later" (`v`). It now has a row with `v` and `id`.
+- Nothing said a client stays open. Added to `openSpace`, with `peekSpace` next to it.
+- The roles section read as if "admins invite" were a law of the kit. It is now a default, with `inviteRole` explained where the links are.
+- **Still missing:** a "what a screen needs" walk-through. The README lists the functions, and `apps/todo/src/App.tsx` "has every screen once" in one 600-line file. What an app author wants is the list of states each screen must handle: a group that isn't on this device, `denied` (removed or deleted, with the local copy still readable), a watcher, a local-only space, a claim link versus an invite versus a device link on the join screen, already being a member. The cost-split app's `Join.tsx` and `GroupScreen.tsx` handle them; the README should name them.
+- **Still missing:** offline behaviour of the HTTP calls. Making a link, joining, leaving and deleting need a connection and reject with a network error whose message is the browser's. Every caller in the app wraps them with `navigator.onLine ? e.message : "That needs a connection."`. The kit could throw one recognisable error.
+- **Still missing:** money. The README's `canApply` example uses `total` and `shares` without saying integers. An app that copies it and sends floats will pass the check on some devices and fail on others. One sentence would do: amounts are integers in minor units, and the server recomputes any derived split.
+- **Wrong for this machine, not for the README:** `pnpm dev` runs todo on 5173, which is otomo's port here. `NEXT.md` says so in its dev notes; the cost-split app uses 5175.
+- The "Start a new app" steps assume a separate repo. Inside this monorepo it's `workspace:*` and no `.npmrc`; `NEXT.md`'s plan said `cp -R ... ../cost-split`. Worth one line.
+
+## What worked as documented
+
+Worth saying, because these are the parts the next apps lean on hardest.
+
+- **Local first.** A group is made, filled with expenses and placeholders, and only reaches the server when the first link is made. Everything made offline arrives in order and is accepted. No special code in the app.
+- **Placeholders and claim links.** "Add Carol by name, split dinner with her, send her a link next week" is two kit calls. Her debts are hers when she joins.
+- **Tombstones.** People who leave stay in the balances with no work in the app.
+- **`canApply` with a shared rules module.** The same `parseExpense` runs in the form, in the CLI before sending, and in the Durable Object. A forged expense (a split that doesn't sum, a payer who isn't a member, a float, 5000 characters) is refused with a sentence, and the sentence is shown.
+- **The CLI.** `configure({ baseUrl, storage: fileStorage(dir) })` and the same core: 260 lines for `link`, `join`, `ls`, `show`, `add`, `settle`, `export`, `watch`.
+- **Transfer links.** Phone to installed app to CLI, the same member on each.
+- **Deploy.** One Durable Object class, one rate-limit binding, no secrets.
+
+## App-side lessons (not the kit's)
+
+- **A scrolling flex column squashes its lists.** `.scroll { display: flex; flex-direction: column }` with a child that has `overflow: hidden` (a rounded list) shrinks the child to nothing once the content outgrows the screen, instead of scrolling. `.scroll > * { flex-shrink: 0 }`. This is what the first session was stuck on: the People screen's list was half hidden under the next section and the test couldn't tap a row.
+- **Headless Chrome's offline mode holds WebSocket frames rather than closing the socket.** Good enough to test "offline, then sync"; it is not a real dropped connection.
+- **Optimistic UI makes "gone from the screen" a weak test condition.** See open item 6.
+- **Playwright's `getByText("Taxi home")` also finds the notice about the refused change to "Taxi home".** Tests should look in the list they mean.
+
+## Tests
+
+| Suite | Checks | Local | Production |
+| --- | --- | --- | --- |
+| Core unit tests (`pnpm -F costsplit test`) | 30 | pass | n/a |
+| `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 84 | pass | pass |
+| `scripts/ui-smoke.ts`: three phones at 390 px in headless Chrome | 63 against `vite dev`, 71 against a build (8 PWA checks) | pass | pass (71) |
+| `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | pass | not rerun |
+
+Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512 px, one maskable), the service worker taking control, "Ready to use offline", a reload with no network that still loads the app and the group and takes an expense, and an invite link opened offline that says so instead of showing a browser error page.
+
+## Run it
+
+```sh
+pnpm -F costsplit test
+pnpm -F costsplit exec vite --port 5175 --strictPort     # never 5173 (otomo) or 5174 (todo)
+BASE=http://localhost:5175 pnpm -F costsplit e2e
+BASE=http://localhost:5175 SHOTS=1 pnpm -F costsplit ui  # SHOTS=1 rewrites apps/costsplit/docs/screens/
+pnpm -F costsplit run deploy
+BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit e2e
+BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit ui
+```
+
+For the PWA checks locally: `pnpm -F costsplit build && pnpm -F costsplit exec vite preview --port 5175 --strictPort`.
