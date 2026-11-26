@@ -754,6 +754,19 @@ code {
   letter-spacing: -0.035em;
 }
 
+/* Under the figure, as quiet as the label above it. */
+.hero-total {
+  /* The figure's line box is taller than its digits: sit close under them. */
+  margin-top: -6px;
+  font-size: 15px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-crowd {
+  margin-top: 14px;
+}
+
 /* The one green thing on the screen. */
 .drawn-check {
   color: var(--accent);
@@ -765,7 +778,6 @@ code {
 
 .hero-crowd {
   display: flex;
-  margin-top: 6px;
 }
 
 .hero-crowd > span + span {

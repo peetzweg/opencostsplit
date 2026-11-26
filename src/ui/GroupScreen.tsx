@@ -171,6 +171,12 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
           <Money minor={Math.abs(mine)} currency={currency} />
         )}
       </div>
+      {/* What the group has spent, said quietly: the figure above is yours, this is everyone's. (A watcher's figure already is the total.) */}
+      {!watching && (
+        <div className="hero-total" data-testid="total-spent">
+          {t("hero.total", { amount: group.money(totals(state).spent) })}
+        </div>
+      )}
       {allSettled && !watching && (
         <div className="hero-crowd" aria-hidden="true">
           {people.slice(0, 8).map((m, i) => (

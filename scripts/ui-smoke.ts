@@ -171,6 +171,7 @@ await trayBack(alice);
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
 check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
+check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 4 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 300; })), await alice.getByTestId("total-spent").innerText());
 check("the first write asks the browser to keep the storage, once", (await alice.evaluate(() => (window as any).persistAsked)) === 1);
 check("a local group has nothing waiting to sync", (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 await alice.reload();
@@ -324,6 +325,7 @@ await tray(alice).getByLabel("What for?").blur();
 await alice.waitForTimeout(250);
 await keys(alice, "<<100");
 await save(alice, "Save");
+check("…and the total at the top follows an edit", await seen(alice.locator('[data-testid="total-spent"]', { hasText: "€116.00 spent in total" }).waitFor({ timeout: 5000 })), await alice.getByTestId("total-spent").innerText());
 check("alice corrects dinner to 100; carol's phone follows", (await balanceIs(carol, "€52.00")) && (await expenseRow(carol, "Dinner").innerText()).includes("€100.00"));
 
 // 12. A view-only link ------------------------------------------------------------------------------------
@@ -337,6 +339,7 @@ check("a view-only link says so before opening", await visible(dave, /view only/
 await dave.getByRole("button", { name: "Open (view only)" }).click();
 check("the watcher sees expenses and names, live", (await seen(expenseRow(dave, "Dinner").waitFor({ timeout: 10_000 }))) && (await expenseRow(dave, "Dinner").innerText()).includes("Alice paid") && (await statusIs(dave, "live")) && (await statusText(dave)) === "View only");
 check("…and has no way to add anything", (await dave.getByRole("button", { name: "Add expense" }).count()) === 0);
+check("a watcher's headline already is the total, so it isn't said twice", (await dave.getByTestId("total-spent").count()) === 0 && (await dave.getByTestId("my-balance").getAttribute("data-text")) === "€116.00");
 await shot(dave, "view-only-dark");
 
 // 13. Another device: the same person, a key of its own -------------------------------------------------
