@@ -192,9 +192,11 @@ await expenseRow(alice, "Taxi").click();
 await alice.getByRole("button", { name: "Delete expense" }).click();
 await alice.getByRole("button", { name: "Yes, delete it" }).click();
 check("alice deletes the taxi while bob, offline, edits it", (await gone(alice, "Taxi")) && (await seen(expenseRow(bob, "Taxi home").waitFor())));
+// The delete shows on alice's phone before the server has it: wait for the server, or bob's edit may get there first and win.
+await alice.locator('.status[data-status="live"][data-pending="0"]').waitFor();
 await bob.context().setOffline(false);
 check("bob is told his edit didn't go through, and why", await visible(bob, /Changing "Taxi home" didn't go through/, 20_000) && (await visible(bob, /deleted in the meantime/)));
-check("…and the taxi is gone for him too", await gone(bob, "Taxi home"));
+check("…and the taxi is gone for him too", await seen(expenseRow(bob, "Taxi").waitFor({ state: "detached", timeout: 8000 })));
 await bob.reload();
 check("the notice survives a reload", await visible(bob, /didn't go through/));
 await bob.getByRole("button", { name: "Dismiss" }).click();
@@ -247,7 +249,7 @@ const phone2 = await device("alice-2");
 await phone2.goto(transfer);
 await phone2.getByRole("button", { name: "Add it" }).click();
 await phone2.getByRole("button", { name: "Show my groups" }).click();
-check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: /you're owed/ }).waitFor({ timeout: 10_000 }).catch(async () => (await phone2.reload(), phone2.locator(".groups li", { hasText: /you're owed/ }).waitFor({ timeout: 10_000 }))))));
+check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: /you're owed/ }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
 await phone2.getByText("Lisbon trip").click();
 check("…and is alice there", (await balanceIs(phone2, "€52.00")) && (await people(phone2), await visible(phone2, /Alice/)) && (await phone2.locator(".members li", { hasText: "(you)" }).innerText()).includes("Alice"));
 

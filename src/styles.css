@@ -296,6 +296,12 @@ code {
   gap: 14px;
 }
 
+/* Sections keep their height and the screen scrolls. Without this a list (overflow: hidden, so its
+   automatic minimum height is zero) is squashed instead, once the screen's content outgrows it. */
+.scroll > * {
+  flex-shrink: 0;
+}
+
 .bottom {
   flex: none;
   display: flex;

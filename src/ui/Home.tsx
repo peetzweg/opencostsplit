@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createLocalSpace, lastName, parseLink, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
+import { createLocalSpace, lastName, openSpace, parseLink, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME, APP_TAGLINE } from "../../app.config";
@@ -27,11 +27,19 @@ interface Summary {
   expenses: number;
 }
 
-/** Each group's headline, read from this device's storage: no connection is opened for a row in a list. */
+/** How many shared groups the list keeps in sync while it's on screen. The rest show what this device last saw. */
+const LIVE_ROWS = 20;
+
+/**
+ * Each group's headline. Read from this device's storage (`peekSpace`), so it's there at once and
+ * offline; the newest shared groups are also opened, so a group that changed since it was last looked
+ * at (or that has just arrived from another device, and was never opened here) shows its real balance.
+ */
 function useSummaries(spaces: LocalSpace[] | undefined) {
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
   useEffect(() => {
     let stale = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       const entries = await Promise.all(
         (spaces ?? []).map(async (s) => {
@@ -43,10 +51,21 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
       if (!stale) setSummaries(Object.fromEntries(entries.filter((e) => e !== undefined)));
     };
     void read();
+    // A client stores what it receives before it tells anyone, so reading storage again is enough.
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void read(), 150);
+    };
+    const unsubscribe = (spaces ?? [])
+      .filter((s) => s.shared && !s.denied)
+      .slice(0, LIVE_ROWS)
+      .map((s) => openSpace(s.id, groupReducer).subscribe(later));
     const onVisible = () => document.visibilityState === "visible" && void read();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stale = true;
+      clearTimeout(timer);
+      for (const fn of unsubscribe) fn();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [spaces]);
