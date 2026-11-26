@@ -1,5 +1,5 @@
 import { RANK, type Member, type Op } from "@peetzweg/spaces-kit/protocol";
-import { OP_VERSION, parseExpense, parsePayment } from "./ops.ts";
+import { OP_VERSION, parseExpense, parsePayment, parseRemoval } from "./ops.ts";
 
 /** What the rules need to know about the space. The Worker answers from its tables; a test from a map. */
 export interface RuleContext {
@@ -34,22 +34,28 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body">, ctx: RuleCo
         if (existing.removed) return "this expense was deleted in the meantime";
         id = (op.body as { id: string }).id;
       }
-      const expense = parseExpense(op.body, id);
+      const expense = parseExpense(op.body, id, op.kind === "expense.edit" ? "edit" : "add");
       if (typeof expense === "string") return expense;
       if (!ctx.member(expense.payer)) return "whoever paid isn't in this group";
       if (!Object.keys(expense.owed).every((m) => ctx.member(m))) return "someone in the split isn't in this group";
       return true;
     }
-    case "expense.remove":
+    case "expense.remove": {
+      const removal = parseRemoval(op.body);
+      if (typeof removal === "string") return removal;
       return refersTo("expense") ? true : "there's no such expense";
+    }
     case "payment.add": {
       const payment = parsePayment(op.body);
       if (typeof payment === "string") return payment;
       if (!ctx.member(payment.from) || !ctx.member(payment.to)) return "a payment is between two people in this group";
       return true;
     }
-    case "payment.remove":
+    case "payment.remove": {
+      const removal = parseRemoval(op.body);
+      if (typeof removal === "string") return removal;
       return refersTo("payment") ? true : "there's no such payment";
+    }
     default:
       return "unknown op kind; update the app";
   }

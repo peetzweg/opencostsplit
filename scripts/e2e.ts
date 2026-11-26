@@ -239,6 +239,14 @@ await forge("a body that isn't an object", "1000 for dinner", /not an expense/);
 await forge("an op version from the future", good(), /unknown op version/, { v: 2 });
 await forge("an op kind the app doesn't have", good(), /unknown op kind/, {}, "expense.launder");
 await forge("a body over the size limit", { ...good(), description: "x", padding: "y".repeat(20_000) }, /too large/);
+// Fields nobody knows: the log isn't free storage, and another client's edit can't drop what it never saw.
+await forge("a field the app doesn't have, however small", { ...good(), note: "hi" }, /no field "note"/);
+await forge("…or large (8 KB of padding under the op limit)", { ...good(), padding: "y".repeat(8000) }, /no field "padding"/);
+await forge("…or tucked into the split", { ...good(), split: { mode: "equal", blob: "y".repeat(4000) } }, /a split has no field "blob"/);
+await forge("more than 1 KB in the extension object", { ...good(), x: { "acme.blob": "y".repeat(1100) } }, /at most 1024 bytes/);
+await forge("an extension object that isn't one", { ...good(), x: "y".repeat(100) }, /"x" is an object/);
+await forge("a payment with a field too many", { from: B, to: A, amount: 100, date: DAY, memo: "y".repeat(2000) }, /a payment has no field "memo"/, {}, "payment.add");
+await forge("a removal with a field too many", { id: dinner.id, why: "y".repeat(2000) }, /a removal has no field "why"/, {}, "expense.remove");
 check("none of that reached the log or the other device", a1.state().expenses.length === 3 && a1.ops().length === 3);
 
 // 4. Editing and deleting need an expense that's still there ---------------------------------------
@@ -429,6 +437,20 @@ const cleanup: (() => Promise<unknown>)[] = [];
   const sneaky = await g1.push("space.info", { info: { currency: "JPY" } });
   check("only the owner changes the currency", !sneaky.ok && currencyOf(client.view.space?.info) === "CHF", sneaky);
   g1.close();
+}
+
+// 11b. A client's own fields: kept in `x`, and kept through an edit by a client that doesn't know them -----------
+{
+  const tagged = await b1.push("expense.add", { ...expense("Museum", 2400, B, { mode: "equal", among: [A, B] }, "m".repeat(12)), x: { "acme.category": "culture", "other.receipt": { id: 7 } } }, { id: "m".repeat(12) });
+  check("an expense may carry a client's own fields in `x`", tagged.ok && (await a1.got(tagged.id)) && JSON.stringify(a1.state().expenses.find((e) => e.id === tagged.id)?.x) === JSON.stringify({ "acme.category": "culture", "other.receipt": { id: 7 } }), tagged);
+  const plain = await a1.push("expense.edit", { id: tagged.id, ...expense("Museum and coffee", 3000, B, { mode: "equal", among: [A, B] }, tagged.id) });
+  const afterPlain = (await b1.got(plain.id)) && b1.state().expenses.find((e) => e.id === tagged.id);
+  check("an edit that never mentions `x` (ours) leaves it as it was", plain.ok && afterPlain && afterPlain.amount === 3000 && JSON.stringify(afterPlain.x) === JSON.stringify({ "acme.category": "culture", "other.receipt": { id: 7 } }), afterPlain);
+  const own = await b1.push("expense.edit", { id: tagged.id, ...expense("Museum and coffee", 3000, B, { mode: "equal", among: [A, B] }, tagged.id), x: { "acme.category": null, "acme.rating": 5 } });
+  const afterOwn = (await a1.got(own.id)) && a1.state().expenses.find((e) => e.id === tagged.id);
+  check("a client changes its own keys (null removes one) without touching anyone else's", own.ok && afterOwn && JSON.stringify(afterOwn.x) === JSON.stringify({ "other.receipt": { id: 7 }, "acme.rating": 5 }), afterOwn);
+  const gone = await b1.push("expense.remove", { id: tagged.id });
+  check("…and the expense goes like any other", gone.ok && (await a1.got(gone.id)) && !a1.state().expenses.some((e) => e.id === tagged.id));
 }
 
 // 12. Clean up ------------------------------------------------------------------------------------------

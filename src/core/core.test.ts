@@ -10,7 +10,11 @@ import {
   entryChange,
   formatMoney,
   groupReducer,
+  MAX_EXTENSION_BYTES,
+  mergeExtension,
   parseAmount,
+  parseExtension,
+  parsePayment,
   groupInitials,
   initials,
   parseExpense,
@@ -402,4 +406,56 @@ test("initials: two letters, by what a person would call a letter", () => {
     { id: "e", name: "Per Carlsen" },
   ]);
   assert.deepEqual([...group.values()], ["Phi", "Phi", "Pa", "PCz", "PCa"], "people who would share initials get a third letter");
+});
+
+// ---- fields nobody knows ----
+
+test("a body has the fields the app knows, and nothing else", () => {
+  const body = expense("expense-0001", 1000, ANNA, [ANNA, BOB]);
+  assert.match(String(parseExpense({ ...body, note: "hi" }, "expense-0001")), /no field "note"/);
+  assert.match(String(parseExpense({ ...body, id: "expense-0001" }, "expense-0001")), /no field "id"/);
+  assert.equal(typeof parseExpense({ ...body, id: "expense-0001" }, "expense-0001", "edit"), "object");
+  assert.match(String(parseExpense({ ...body, split: { mode: "equal", weights: {} } }, "expense-0001")), /a split has no field "weights"/);
+  assert.match(String(parseExpense({ ...body, split: { mode: "equal", blob: "x".repeat(9000) } }, "expense-0001")), /a split has no field/);
+  assert.match(String(parsePayment({ from: ANNA, to: BOB, amount: 100, date: "2026-11-26", memo: "x" })), /a payment has no field "memo"/);
+  assert.match(String(rule("expense.add", { ...body, padding: "y".repeat(5000) })), /no field "padding"/);
+  const there = context(anna, { "expense-0001": { type: "expense", removed: false }, "payment-0001": { type: "payment", removed: false } });
+  assert.match(String(rule("expense.remove", { id: "expense-0001", why: "x".repeat(5000) }, there)), /a removal has no field "why"/);
+  assert.match(String(rule("payment.remove", { id: "payment-0001", why: "x" }, there)), /a removal has no field "why"/);
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, there), true);
+});
+
+test("a client's own fields go in `x`: short keys, plain JSON, at most 1 KB", () => {
+  const body = expense("expense-0001", 1000, ANNA, [ANNA, BOB]);
+  const kept = parseExpense({ ...body, x: { "acme.category": "food", "acme.receipt": { id: 7, pages: [1, 2] } } }, "expense-0001");
+  assert.deepEqual((kept as ExpenseBody).x, { "acme.category": "food", "acme.receipt": { id: 7, pages: [1, 2] } });
+  assert.equal("x" in (parseExpense(body, "expense-0001") as ExpenseBody), false);
+  assert.match(String(parseExpense({ ...body, x: "food" }, "expense-0001")), /"x" is an object/);
+  assert.match(String(parseExpense({ ...body, x: ["food"] }, "expense-0001")), /"x" is an object/);
+  assert.match(String(parseExpense({ ...body, x: { "Not A Key": 1 } }, "expense-0001")), /short lower-case names/);
+  assert.match(String(parseExpense({ ...body, x: { blob: "y".repeat(MAX_EXTENSION_BYTES) } }, "expense-0001")), /at most 1024 bytes/);
+  // Bytes, not characters: 400 "€" are 1200 bytes.
+  assert.match(String(parseExpense({ ...body, x: { blob: "€".repeat(400) } }, "expense-0001")), /at most 1024 bytes/);
+  assert.equal(rule("expense.add", { ...body, x: { "acme.category": "food" } }), true);
+  assert.deepEqual((parsePayment({ from: ANNA, to: BOB, amount: 100, date: "2026-11-26", x: { "acme.ref": "abc" } }) as { x?: unknown }).x, { "acme.ref": "abc" });
+  assert.deepEqual(parseExtension(undefined), undefined);
+});
+
+test("an edit by a client that has never heard of `x` keeps it; `null` removes a key", () => {
+  const add = addExpense(3000, ANNA, [ANNA, BOB], { icon: "pizza", x: { "acme.category": "food", "other.tag": 1 } });
+  // Our own app's edit: no `x` in it at all.
+  const plain = op("expense.edit", { id: add.id, ...expense(add.id, 4000, ANNA, [ANNA, BOB]) }, BOB);
+  let state = fold([add, plain]);
+  assert.equal(state.expenses[0]!.amount, 4000);
+  assert.deepEqual(state.expenses[0]!.x, { "acme.category": "food", "other.tag": 1 });
+  // (The picture is the expense's own field: an edit without one takes it off.)
+  assert.equal(state.expenses[0]!.icon, undefined);
+  // A client changes its own key, removes another, and leaves the rest.
+  state = groupReducer.apply(state, op("expense.edit", { id: add.id, ...expense(add.id, 4000, ANNA, [ANNA, BOB], { x: { "acme.category": "drinks", "other.tag": null, "acme.new": true } }) }));
+  assert.deepEqual(state.expenses[0]!.x, { "acme.category": "drinks", "acme.new": true });
+  state = groupReducer.apply(state, op("expense.edit", { id: add.id, ...expense(add.id, 4000, ANNA, [ANNA, BOB], { x: { "acme.category": null, "acme.new": null } }) }));
+  assert.equal(state.expenses[0]!.x, undefined);
+  assert.deepEqual(mergeExtension({ a: 1 }, undefined), { a: 1 });
+  // An op with a field nobody knows isn't folded at all: the server would never have taken it.
+  assert.equal(fold([op("expense.add", { ...expense("op-junk", 1000, ANNA, [ANNA]), junk: 1 })]).expenses.length, 0);
 });

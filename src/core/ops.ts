@@ -16,6 +16,19 @@ export const OP_VERSION = 1;
 
 export const MAX_DESCRIPTION = 140;
 export const MAX_PARTICIPANTS = 200;
+/** How much a client may keep in `x`, per op, as UTF-8 JSON. */
+export const MAX_EXTENSION_BYTES = 1024;
+
+/**
+ * Room for what this app doesn't know about. A body has exactly the fields listed here, and anything
+ * else is refused: otherwise the log is free storage for whoever finds it, and another client's edit
+ * silently drops what it didn't understand. A client with something of its own to keep (a receipt's
+ * id, a category) puts it in `x`, under a key it owns ("acme.category"): short keys, any JSON values,
+ * at most 1 KB per op. On an edit, `x` is merged into what the expense already had, key by key, and a
+ * key set to `null` is removed. So a client that has never heard of `x` can edit an expense without
+ * losing anyone's entries.
+ */
+export type Extension = Record<string, unknown>;
 
 /** How the total was divided. `owed` always holds the result; this says how to redo it when editing. */
 export type Split =
@@ -38,6 +51,8 @@ export interface ExpenseBody {
   owed: Record<string, number>;
   /** The picture that stands for it, when someone chose one: the id of one of the app's objects. Without it, the app picks from the description. */
   icon?: string;
+  /** Other clients' own fields: see `Extension`. */
+  x?: Extension;
 }
 
 export interface PaymentBody {
@@ -45,6 +60,7 @@ export interface PaymentBody {
   to: string;
   amount: number;
   date: string;
+  x?: Extension;
 }
 
 export interface Expense extends ExpenseBody {
@@ -99,6 +115,35 @@ const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= MAX_AMOUNT;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** The first field of `body` that isn't one of `known`, as a sentence; nothing if there is none. */
+const unknownField = (body: Record<string, unknown>, known: readonly string[], what: string) => {
+  const extra = Object.keys(body).find((k) => !known.includes(k));
+  return extra === undefined ? undefined : `${what} has no field "${extra.slice(0, 40)}"; other data goes in "x"`;
+};
+
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+/** `x` as a clean copy, nothing if there is none, or a sentence saying what's wrong with it. */
+export function parseExtension(x: unknown): Extension | undefined | string {
+  if (x === undefined) return undefined;
+  if (!isRecord(x)) return `"x" is an object of a client's own fields`;
+  if (!Object.keys(x).every((k) => /^[a-z0-9][a-z0-9._-]{0,39}$/.test(k))) return `the keys in "x" are short lower-case names`;
+  let json: string;
+  try {
+    json = JSON.stringify(x);
+  } catch {
+    return `"x" has to be plain JSON`;
+  }
+  if (bytes(json) > MAX_EXTENSION_BYTES) return `"x" holds at most ${MAX_EXTENSION_BYTES} bytes`;
+  return JSON.parse(json) as Extension;
+}
+
+/** What an expense's `x` is after an edit: the edit's keys over the old ones, without those set to `null`. */
+export function mergeExtension(old: Extension | undefined, edit: Extension | undefined): Extension | undefined {
+  const merged = Object.fromEntries(Object.entries({ ...old, ...edit }).filter(([, v]) => v !== null));
+  return Object.keys(merged).length ? merged : undefined;
+}
+
 /** A real calendar day, written `YYYY-MM-DD`. */
 export function isDate(v: unknown): v is string {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -122,11 +167,16 @@ const sameAmounts = (a: Record<string, number>, b: Record<string, number>) => Ob
 /**
  * Check an expense body's shape and arithmetic: the expense as a clean object, or a sentence saying
  * what's wrong with it. `id` is the expense's id, which decides who gets the leftover cent. Whether the
- * people in it are members is the caller's question (`canApply`).
+ * people in it are members is the caller's question (`canApply`). An edit's body also names the expense
+ * it replaces (`id`); nothing else may be in either.
  */
-export function parseExpense(body: unknown, id: string): ExpenseBody | string {
+export function parseExpense(body: unknown, id: string, kind: "add" | "edit" = "add"): ExpenseBody | string {
   if (!isRecord(body)) return "not an expense";
+  const extra = unknownField(body, kind === "edit" ? EXPENSE_FIELDS_EDIT : EXPENSE_FIELDS, "an expense");
+  if (extra) return extra;
   const { description, amount, payer, date, split, owed, icon } = body;
+  const x = parseExtension(body.x);
+  if (typeof x === "string") return x;
   // Any short id: a newer app may know objects this build doesn't, and then shows its own pick instead.
   if (icon !== undefined && (typeof icon !== "string" || !/^[a-z0-9-]{1,40}$/.test(icon))) return "the icon isn't a short id";
   if (typeof description !== "string" || !description.trim() || [...description].length > MAX_DESCRIPTION) return `an expense needs a description of at most ${MAX_DESCRIPTION} characters`;
@@ -134,6 +184,8 @@ export function parseExpense(body: unknown, id: string): ExpenseBody | string {
   if (!isId(payer)) return "someone has to have paid";
   if (!isDate(date)) return "the date isn't a day";
   if (!isRecord(owed) || !isRecord(split)) return "the split is missing";
+  const extraInSplit = unknownField(split, split.mode === "shares" ? ["mode", "weights"] : ["mode"], "a split");
+  if (extraInSplit) return extraInSplit;
   const ids = Object.keys(owed);
   if (!ids.length) return "an expense is split between at least one person";
   if (ids.length > MAX_PARTICIPANTS) return "too many people in one expense";
@@ -161,7 +213,7 @@ export function parseExpense(body: unknown, id: string): ExpenseBody | string {
     default:
       return "unknown kind of split; update the app";
   }
-  return { description: description.trim(), amount, payer, date, split: clean, owed: { ...amounts }, ...(icon ? { icon } : {}) };
+  return { description: description.trim(), amount, payer, date, split: clean, owed: { ...amounts }, ...(icon ? { icon } : {}), ...(x ? { x } : {}) };
 }
 
 /** What a form or a command line knows about a new expense, before the arithmetic. */
@@ -172,6 +224,8 @@ export interface ExpenseDraft {
   date: string;
   /** A picture chosen by hand, if one was. */
   icon?: string;
+  /** Another client's fields, carried along. */
+  x?: Extension;
   split:
     | { mode: "equal"; among: readonly string[] }
     /** What each person owes, as typed. Zero and missing mean "not in it". */
@@ -193,17 +247,31 @@ export function draftExpense(draft: ExpenseDraft, id: string): ExpenseBody | str
     body = { split: { mode: "shares", weights }, owed: splitByWeights(draft.amount, weights, id) };
   }
   if (!Object.keys(body.owed).length) return "pick at least one person to split it between";
-  return parseExpense({ description: draft.description, amount: draft.amount, payer: draft.payer, date: draft.date, ...(draft.icon ? { icon: draft.icon } : {}), ...body }, id);
+  return parseExpense({ description: draft.description, amount: draft.amount, payer: draft.payer, date: draft.date, ...(draft.icon ? { icon: draft.icon } : {}), ...(draft.x ? { x: draft.x } : {}), ...body }, id);
 }
 
 export function parsePayment(body: unknown): PaymentBody | string {
   if (!isRecord(body)) return "not a payment";
+  const extra = unknownField(body, PAYMENT_FIELDS, "a payment");
+  if (extra) return extra;
   const { from, to, amount, date } = body;
+  const x = parseExtension(body.x);
+  if (typeof x === "string") return x;
   if (!isId(from) || !isId(to)) return "a payment goes from one person to another";
   if (from === to) return "a payment goes from one person to another";
   if (!isAmount(amount) || amount <= 0) return "the amount must be a whole number of cents above zero";
   if (!isDate(date)) return "the date isn't a day";
-  return { from, to, amount, date };
+  return { from, to, amount, date, ...(x ? { x } : {}) };
+}
+
+const EXPENSE_FIELDS = ["description", "amount", "payer", "date", "split", "owed", "icon", "x"] as const;
+const EXPENSE_FIELDS_EDIT = [...EXPENSE_FIELDS, "id"] as const;
+const PAYMENT_FIELDS = ["from", "to", "amount", "date", "x"] as const;
+
+/** The body of `expense.remove` and `payment.remove`: `{ id }` and nothing else. A sentence if it's anything more. */
+export function parseRemoval(body: unknown): { id: string } | string {
+  if (!isRecord(body) || !isId(body.id)) return "which one?";
+  return unknownField(body, ["id"], "a removal") ?? { id: body.id };
 }
 
 const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
@@ -247,11 +315,14 @@ export const groupReducer = {
       case "expense.edit": {
         const id = refId(body);
         const old = state.expenses.find((x) => x.id === id);
-        const e = id ? parseExpense(body, id) : "no id";
+        const e = id ? parseExpense(body, id, "edit") : "no id";
         if (!id || !old || typeof e === "string") return state;
+        // The edit replaces the expense, except for `x`: what other clients keep there survives an edit that doesn't mention it.
+        const { icon: _icon, x: _x, ...kept } = old;
+        const x = mergeExtension(old.x, e.x);
         return {
           ...state,
-          expenses: state.expenses.map((x) => (x.id === id ? { ...old, ...e, editedBy: op.author, editedAt: op.at, pending: stamp.pending } : x)),
+          expenses: state.expenses.map((other) => (other.id === id ? { ...kept, ...e, x, editedBy: op.author, editedAt: op.at, pending: stamp.pending } : other)),
           activity: log({ ...stamp, type: "expense.edit", expenseId: id, description: e.description, amount: e.amount }),
         };
       }
