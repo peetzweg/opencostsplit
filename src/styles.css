@@ -1201,17 +1201,26 @@ code {
   color: var(--label-3);
 }
 
-/* Where the next digit goes: the caret is the tray's one touch of green. */
-.figure .typed::after,
-.person[aria-pressed="true"] .typed::after {
-  content: "";
+/* Where the next digit goes: the caret is the tray's one touch of green. There is only ever one on
+   screen: while a real field has the keyboard (the description, a search, the date), that field's own
+   caret is the one, and this one is out of sight. */
+.caret {
   align-self: center;
   width: 3px;
   height: 0.72em;
   margin-left: 0.06em;
   border-radius: 2px;
   background: var(--accent);
+  visibility: hidden;
+}
+
+.caret[data-on] {
+  visibility: visible;
   animation: caret 1.1s steps(1) infinite;
+}
+
+.tray:has(input:focus, select:focus, textarea:focus) .caret {
+  visibility: hidden;
 }
 
 @keyframes caret {
@@ -1761,8 +1770,7 @@ html[data-motion="none"] .entry-thing > span {
     transform: none;
   }
 
-  .figure .typed::after,
-  .person[aria-pressed="true"] .typed::after {
+  .caret[data-on] {
     animation: none;
   }
 

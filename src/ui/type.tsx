@@ -62,9 +62,10 @@ export const decimalMark = new Intl.NumberFormat().formatToParts(1.5).find((p) =
 /**
  * An amount as it's being typed on the keypad: "12." and "12.5" are shown as typed, the thousands
  * separators move into place as the number grows, and each new digit rolls in. `text` is plain
- * digits with a "." for the decimal mark.
+ * digits with a "." for the decimal mark. `caret` marks it as where the next key goes: there is one
+ * caret on screen at a time, so it's only set while nothing else has the keyboard.
  */
-export function Typed({ text, sign, quiet }: { text: string; sign: string; quiet?: boolean }) {
+export function Typed({ text, sign, quiet, caret = false }: { text: string; sign: string; quiet?: boolean; caret?: boolean }) {
   const [, decimals] = text.split(".");
   const typedDecimals = decimals?.length ?? 0;
   const format = { minimumFractionDigits: typedDecimals, maximumFractionDigits: typedDecimals };
@@ -82,6 +83,8 @@ export function Typed({ text, sign, quiet }: { text: string; sign: string; quiet
       ) : (
         <span className="typed-plain">{shown}</span>
       )}
+      {/* Always there, so the digits don't shift when it shows; seen only where the typing goes. */}
+      <span className="caret" data-on={caret ? "" : undefined} aria-hidden="true" />
     </span>
   );
 }

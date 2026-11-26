@@ -203,7 +203,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                   <Money minor={amount} currency={currency} />
                 </button>
               ) : (
-                <Typed text={amountText} sign={sign} />
+                <Typed text={amountText} sign={sign} caret={!typing} />
               )}
             </div>
             <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTimeout(() => setTyping(false), 160)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} placeholder="What for?" aria-label="What for?" maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
@@ -275,7 +275,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                     <span className="grow">{label(m, me)}</span>
                     {mode === "exact" ? (
                       <span className="person-amount" data-testid="share">
-                        <Typed text={exact[m.id] ?? ""} sign={sign} quiet />
+                        <Typed text={exact[m.id] ?? ""} sign={sign} quiet caret={m.id === selected} />
                       </span>
                     ) : (
                       <span className="person-amount" data-testid="share">

@@ -89,7 +89,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
               <Thing id={PAYMENT_OBJECT} size={72} />
             </div>
             <div className="figure" ref={figure} data-testid="amount">
-              <Typed text={amountText} sign={currencySign(currency)} />
+              <Typed text={amountText} sign={currencySign(currency)} caret />
             </div>
           </div>
           <div className="chips" ref={chips}>

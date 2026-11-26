@@ -68,6 +68,17 @@ async function amountFor(page: Page, member: string, amount: string) {
   await tray(page).getByRole("button", { name: `Amount for ${member}` }).click();
   await keys(page, "<<<<<<<<" + amount);
 }
+/**
+ * Every caret on screen: the app's own (the green bar after an amount) that can be seen, and whether a
+ * real text field has the focus, which draws the system's. Together there must never be more than one.
+ */
+const carets = (page: Page) =>
+  page.evaluate(() => {
+    const own = [...document.querySelectorAll<HTMLElement>(".caret")].filter((el) => getComputedStyle(el).visibility === "visible" && el.getClientRects().length > 0);
+    const active = document.activeElement;
+    const field = active instanceof HTMLInputElement && !active.readOnly && active.type !== "date" ? 1 : 0;
+    return { own: own.length, field, where: own.map((el) => (el.closest(".person") ? "person" : "amount")).join() };
+  });
 /** Whether an expense has this picture, in the tray or in the list. (In the tray the old one is still leaving for a moment.) */
 const hasObject = (el: ReturnType<Page["locator"]>, id: string) => seen(el.locator(`img.thing[data-object="${id}"]`).first().waitFor({ timeout: 5000 }));
 /** The balances tab as plain text per person, the same on every device ("(you)" aside). */
@@ -141,11 +152,16 @@ await keys(alice, "1234.5");
 check("the pad types the amount, and separators move in as it grows", (await figure(alice, "amount")) === "1234.5" && (await tray(alice).locator(".typed").getAttribute("data-shown")) === "1,234.5", await tray(alice).locator(".typed").getAttribute("data-shown"));
 check("no more decimals than the currency has", (await keys(alice, "07"), await figure(alice, "amount")) === "1234.50");
 await keys(alice, "<<<<<<<90");
+check("typing an amount, there's one caret: the amount's", JSON.stringify(await carets(alice)) === JSON.stringify({ own: 1, field: 0, where: "amount" }), await carets(alice));
 check("with an amount but no word for it, the button says Next, not Add", (await tray(alice).getByRole("button", { name: "Next" }).count()) === 1 && (await tray(alice).getByRole("button", { name: /^Add/ }).count()) === 0);
 await tray(alice).getByRole("button", { name: "Next" }).click();
 check("…and Next goes to what's missing: the description, with nothing added yet", (await tray(alice).getByLabel("What for?").evaluate((el) => el === document.activeElement)) && alice.url().endsWith("/add") && (await alice.locator(".expenses li").count()) === 0);
 await tray(alice).getByLabel("What for?").fill("Dinner");
+check("in the description there's still one caret: the field's own, and the amount's is gone", JSON.stringify(await carets(alice)) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
 await tray(alice).getByLabel("What for?").blur();
+// The pad and the caret come back a beat after the keyboard goes.
+await tray(alice).locator(".keypad").waitFor();
+check("…and it's back at the amount when the field is left", (await carets(alice)).own === 1 && (await carets(alice)).field === 0, await carets(alice));
 check("only with both does it say what it will add", (await seen(tray(alice).getByRole("button", { name: "Add €90.00" }).waitFor({ timeout: 3000 }))) && (await tray(alice).getByRole("button", { name: "Next" }).count()) === 0);
 check("an expense gets a picture from what it's called", await hasObject(tray(alice), "fork-and-knife-with-plate"));
 await tray(alice).getByRole("button", { name: "Split equally" }).click();
@@ -197,8 +213,10 @@ await amountFor(bob, "Bob", "14");
 check("a second, and the total is their sum", (await figure(bob, "total")) === "€24.00" && (await tray(bob).getByRole("button", { name: "Add €24.00" }).count()) === 1);
 await amountFor(bob, "Bob", "15");
 check("change one, and the total follows", (await figure(bob, "total")) === "€25.00");
+check("by amount, the one caret is in the row being typed into", JSON.stringify(await carets(bob)) === JSON.stringify({ own: 1, field: 0, where: "person" }), await carets(bob));
 await shot(bob, "split-by-amount");
 await trayBack(bob);
+check("…and back on the first tray, where the total can't be typed, there's none", (await carets(bob)).own === 0, await carets(bob));
 check("back on the first tray the total is the sum, and there's no pad to overtype it", (await figure(bob, "amount")) === "€25.00" && (await tray(bob).locator(".keypad").count()) === 0 && (await tray(bob).getByRole("button", { name: "By amount" }).count()) === 1);
 await shot(bob, "add-expense");
 await save(bob);
@@ -209,6 +227,7 @@ check("…with its picture", await hasObject(expenseRow(alice, "Taxi"), "taxi"))
 await startExpense(alice, "Wine", "10");
 await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
 await tray(alice).getByLabel("Search pictures").fill("pizza");
+check("searching for a picture, the search field has the only caret", (await tray(alice).getByLabel("Search pictures").focus(), JSON.stringify(await carets(alice))) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
 await tray(alice).getByRole("button", { name: "pizza", exact: true }).click();
 check("a picture can be chosen by hand", await hasObject(tray(alice), "pizza"));
 await tray(alice).getByRole("button", { name: "Split equally" }).click();
@@ -299,6 +318,11 @@ check("the payment is in the list too", await seen(alice.locator(".expenses li",
 
 // 11. Editing ---------------------------------------------------------------------------------------------
 await expenseRow(alice, "Dinner").click();
+check("editing an expense: one caret, at the amount", JSON.stringify(await carets(alice)) === JSON.stringify({ own: 1, field: 0, where: "amount" }), await carets(alice));
+await tray(alice).getByLabel("What for?").focus();
+check("…and in its description, only the field's", JSON.stringify(await carets(alice)) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
+await tray(alice).getByLabel("What for?").blur();
+await alice.waitForTimeout(250);
 await keys(alice, "<<100");
 await save(alice, "Save");
 check("alice corrects dinner to 100; carol's phone follows", (await balanceIs(carol, "€52.00")) && (await expenseRow(carol, "Dinner").innerText()).includes("€100.00"));
