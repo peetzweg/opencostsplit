@@ -17,6 +17,8 @@ export class ExpenseGroup extends SpaceDO<Env> {
     viewersSeeMembers: true,
     // Friends are equals: anyone in the group can invite the next person or add them by name.
     inviteRole: "editor",
+    // …and can send someone their link again after they've joined: a new phone. The old one is signed out.
+    claimRole: "editor",
   };
 
   /** Which expenses and payments exist, so an edit of something deleted meanwhile can be refused. */

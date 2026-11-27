@@ -302,7 +302,7 @@ check("bob makes a link for the group chat", forDan.status === 200 && forDan.dat
 check("dan joins through it", (await dan.join(groupId, forDan.data.token, "Dan")).status === 200);
 const D = dan.id;
 check("but bob can't hand out more than he has", (await bob.req("POST", `${G}/invites`, { role: "admin" })).status === 403);
-check("…or take over someone who has joined, or the owner", (await bob.req("POST", `${G}/invites`, { memberId: C })).status === 403 && (await bob.req("POST", `${G}/invites`, { memberId: A })).status === 403);
+check("…or make a link that takes over the owner", (await bob.req("POST", `${G}/invites`, { memberId: A })).status === 403);
 const kick = await b1.push("member.remove", { memberId: D });
 check("…or remove people, or rename the group, or change its currency", !kick.ok && !(await b1.push("space.title", { title: "Bob's trip" })).ok && !(await b1.push("space.info", { info: { currency: "USD" } })).ok, kick);
 const c1 = await carol.live(groupId);
@@ -460,6 +460,62 @@ const cleanup: (() => Promise<unknown>)[] = [];
   const forOther = await b1.push("avatar.set", { animal: "frog", memberId: A });
   check("…but nobody else's", !forOther.ok && /no field "memberId"/.test(forOther.reason ?? ""), forOther);
   check("…and not with anything that isn't a short id", !(await b1.push("avatar.set", { animal: "y".repeat(500) })).ok);
+}
+
+// 11d. Links for people: one live link each, a new phone, and "already on the list" ------------------------------
+{
+  const id = newSpaceId();
+  const P = `/api/spaces/${id}`;
+  const [anna, ben, cleo, dora] = [new Device("anna"), new Device("ben"), new Device("cleo"), new Device("dora")];
+  anna.auth.set(id, newAuth());
+  await anna.req("PUT", P, { title: "Flat", name: "Anna", info: { currency: "EUR" }, ...anna.auth.get(id)! });
+  const invite = async () => (await anna.req("POST", `${P}/invites`, { role: "editor" })).data.token as string;
+  await ben.join(id, await invite(), "Ben");
+  await cleo.join(id, await invite(), "Cleo");
+  await dora.join(id, await invite(), "Dora");
+  const [s1, s2, s3] = [await anna.live(id), await ben.live(id), await cleo.live(id)];
+  const emil = await s2.push("member.add", { name: "Emil" });
+  const fay = await s2.push("member.add", { name: "Fay" });
+
+  // Not joined yet: sent again, the link before stops working.
+  const first = await ben.req("POST", `${P}/invites`, { memberId: emil.id });
+  const again = await cleo.req("POST", `${P}/invites`, { memberId: emil.id });
+  check("an editor sends a placeholder's link again, and the one before stops working", again.status === 200 && (await stranger.req("POST", `${P}/preview`, { token: first.data.token })).data.preview?.status === "revoked" && (await stranger.req("POST", `${P}/preview`, { token: again.data.token })).data.preview?.status === "ok");
+
+  // Already joined: an editor can make the link, and using it signs the old phone out.
+  const forCleo = await ben.req("POST", `${P}/invites`, { memberId: cleo.id });
+  check("an editor makes a link for someone who has joined (a new phone)", forCleo.status === 200 && forCleo.data.invite?.memberId === cleo.id, forCleo);
+  check("…but not for the owner, and not for themselves", (await ben.req("POST", `${P}/invites`, { memberId: anna.id })).status === 403 && (await ben.req("POST", `${P}/invites`, { memberId: ben.id })).status === 403);
+  const cleoNew = new Device("cleo-new");
+  const moved = await cleoNew.join(id, forCleo.data.token);
+  check("opened on the new phone, it is the same person", moved.status === 200 && moved.data.memberId === cleo.id, moved);
+  check("…and the phone they had is signed out", (await s3.waitClosed())?.code === 4003 && (await cleo.req("GET", `${P}/ws`)).status === 403, s3.closed);
+  check("…and the link is used up", (await new Device("y").join(id, forCleo.data.token)).status === 410);
+
+  // Someone who left can be brought back by an editor; someone an admin removed can't.
+  await dora.req("POST", `${P}/leave`);
+  check("an editor makes a link to bring back someone who left", (await ben.req("POST", `${P}/invites`, { memberId: dora.id })).status === 200);
+  const gus = new Device("gus");
+  await gus.join(id, await invite(), "Gus");
+  const removed = await s1.push("member.remove", { memberId: gus.id });
+  check("…but not someone the owner removed", removed.ok && (await ben.req("POST", `${P}/invites`, { memberId: gus.id })).status === 403);
+
+  // The group-chat link: whoever is on the list already says so.
+  const chat = await ben.req("POST", `${P}/invites`, { kind: "group", role: "editor" });
+  const offered = (await stranger.req("POST", `${P}/preview`, { token: chat.data.token })).data.preview?.placeholders ?? [];
+  check("a group link's preview offers the names nobody has joined as: Emil and Fay, and nobody who has joined", offered.map((m: any) => m.name).sort().join() === "Emil,Fay", offered);
+  const lunch = await addExpense(s2, "Lunch", 3000, ben.id, { mode: "equal", among: [ben.id, fay.id] });
+  const fayPhone = new Device("fay");
+  const offer = newAuth();
+  const asFay = await fayPhone.req("POST", `${P}/join`, { token: chat.data.token, as: fay.id, ...offer });
+  fayPhone.auth.set(id, { memberId: asFay.data.memberId, key: offer.key });
+  check("Fay joins through it as herself: the member that was added by name", asFay.status === 200 && asFay.data.memberId === fay.id && (await s1.membersWhere((ms) => ms.some((m) => m.id === fay.id && m.status === "active"))), asFay);
+  const f1 = await fayPhone.live(id);
+  check("…and what was split with her before is hers", lunch.ok && (await f1.got(lunch.id)) && balances(f1.state()).get(fay.id) === -1500, plain(balances(f1.state())));
+  check("nobody else gets in as Fay now, nor as anyone who has joined (409)", (await stranger.req("POST", `${P}/join`, { token: chat.data.token, as: fay.id, name: "Fay", ...newAuth() })).status === 409 && (await stranger.req("POST", `${P}/join`, { token: chat.data.token, as: ben.id, name: "Ben", ...newAuth() })).status === 409 && !f1.closed);
+  check("…and the preview no longer offers her", ((await stranger.req("POST", `${P}/preview`, { token: chat.data.token })).data.preview?.placeholders ?? []).map((m: any) => m.name).join() === "Emil");
+  for (const s of [s1, s2, f1]) s.close();
+  await anna.req("DELETE", P);
 }
 
 // 12. Clean up ------------------------------------------------------------------------------------------

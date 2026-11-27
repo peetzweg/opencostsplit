@@ -300,7 +300,7 @@ From `docs/protocol.md`; nothing here is specific to cost splitting.
 | `<origin>/join/<spaceId>#<token>` | An invite, a claim link (join as an existing member, such as a placeholder), a device link, or a view link. `POST /preview` says which |
 | `<origin>/transfer#<spaceId>.<token>,<spaceId>.<token>,…` | One device-link token per group, to bring the same member to another device or client |
 
-The token is in the fragment and never reaches a server through the URL. Group settings for this app: view-link watchers get the member list, and editors may invite, add placeholders and make claim links (`config` in `worker/index.ts`).
+The token is in the fragment and never reaches a server through the URL. Group settings for this app: view-link watchers get the member list, and editors may invite, add placeholders and make claim links, also for a member who has already joined (their new phone; the old one is signed out) (`config` in `worker/index.ts`). A new claim link for a member revokes the unused one before it. The preview of an ordinary invite lists the placeholders nobody has joined as, and `POST /join` with `as: <memberId>` joins as one of them.
 
 **Open:** `<origin>` is both where the server is and where the reference app is served. A frontend on its own domain cannot make a link that names our server. Proposal: `https://<frontend>/join/<spaceId>#<token>@<server-host>`, where a missing `@…` means the link's own origin. Old links stay valid.
 
