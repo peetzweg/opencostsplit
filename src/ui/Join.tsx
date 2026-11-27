@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { acceptTransfer, lastName, openSpace } from "@peetzweg/spaces-kit/client";
+import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
 import { useInvite } from "@peetzweg/spaces-kit/react";
-import { currencyOf, groupReducer } from "../core/index.ts";
+import { currencyOf, groupInitials } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
 import { go } from "../router";
-import { ANIMALS, lastAnimal, rememberAnimal, useAnimals, type Animal } from "./animals";
-import { AnimalPicker, Screen, Thing } from "./bits";
+import { ANIMALS, lastAnimal, useAnimals, type Animal } from "./animals";
+import { AnimalPicker, Avatar, Screen, Thing } from "./bits";
+import { setMyAnimal, setMyName } from "./me";
+import { Tray, Trays } from "./tray";
 import { haptic } from "./haptics";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
@@ -14,6 +16,9 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
   const [name, setName] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [joining, setJoining] = useState(false);
+  // Came in through a link for everyone, and was on the list already: the name that's there for them.
+  const [as, setAs] = useState<{ id: string; name: string }>();
+  const [picking, setPicking] = useState(false);
   // The experiment: someone joining picks an animal with their name. One is picked already, so it's a choice, not a chore.
   const animals = useAnimals();
   const [animal, setAnimal] = useState<Animal>(() => lastAnimal() ?? ANIMALS[Math.floor(Math.random() * ANIMALS.length)]![0]);
@@ -43,16 +48,28 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
   const { space, invite, member } = preview;
   const view = invite.kind === "view";
   const claim = Boolean(invite.memberId) && invite.kind !== "device";
-  const suggested = name ?? (claim ? (invite.forName ?? "") : lastName.get() || invite.forName || "");
+  // You're one person in every group: your own name first, then the one someone put down for you.
+  const suggested = name ?? (lastName.get() || as?.name || invite.forName || "");
+  const listed = !claim && !view && invite.kind !== "device" && !member ? (preview.placeholders ?? []) : [];
+  const letters = groupInitials(listed);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setJoining(true);
     setFailed(undefined);
-    accept(suggested)
-      // Joining happens over HTTP and can't carry it, so the animal follows as the new member's first op.
-      .then(() => (animals && !view && invite?.kind !== "device" ? (rememberAnimal(animal), openSpace(spaceId, groupReducer).dispatch("avatar.set", { animal })) : undefined))
-      .then(() => (haptic(), open()), (err: Error) => (setFailed(navigator.onLine ? err.message : t("error.joinOffline")), setJoining(false)));
+    const person = !view && invite?.kind !== "device";
+    accept(suggested, as ? { as: as.id } : undefined)
+      // The name you joined with is your name everywhere; and joining can't carry an animal, so it follows as your first op.
+      .then(() => (person ? (void setMyName(suggested), animals ? void setMyAnimal(animal) : undefined) : undefined))
+      .then(
+        () => (haptic(), open()),
+        (err: Error & { status?: number }) => {
+          // Someone else took that name a moment ago: back to joining as a new person.
+          if (as && err.status === 409) (setFailed(t("join.taken", { name: as.name })), setAs(undefined));
+          else setFailed(navigator.onLine ? err.message : t("error.joinOffline"));
+          setJoining(false);
+        },
+      );
   }
 
   // Already in, and the link isn't about becoming someone else: just open the group.
@@ -93,11 +110,33 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
           )}
           {/* Joining needs a press, so a link preview that runs scripts can't use up the invite. */}
           <button className="button primary big" disabled={joining || (!view && invite.kind !== "device" && !suggested.trim())}>
-            {joining ? t("join.joining") : view ? t("join.openView") : claim ? t("join.as", { name: suggested.trim() || invite.forName }) : invite.kind === "device" ? t("join.addDevice") : t("join.join")}
+            {joining ? t("join.joining") : view ? t("join.openView") : claim || as ? t("join.as", { name: suggested.trim() || as?.name || invite.forName }) : invite.kind === "device" ? t("join.addDevice") : t("join.join")}
           </button>
           {failed && <p className="error-text center">{failed}</p>}
+          {/* The edge case, kept small: whoever was added by name before says so, and joins as that person. */}
+          {listed.length > 0 && (
+            <button type="button" className="text-button quiet" onClick={() => (as ? setAs(undefined) : setPicking(true))}>
+              {as ? t("join.notMe", { name: as.name }) : t("join.onList")}
+            </button>
+          )}
         </form>
       </section>
+      <Trays>
+        {picking && (
+          <Tray key="who" title={t("join.who")} onClose={() => setPicking(false)}>
+            <ul className="people tray-scroll">
+              {listed.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="person" onClick={() => (setAs(m), setName(undefined), setFailed(undefined), setPicking(false))}>
+                    <Avatar text={letters.get(m.id) ?? "?"} hollow />
+                    <span className="grow">{m.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Tray>
+        )}
+      </Trays>
     </Screen>
   );
 }

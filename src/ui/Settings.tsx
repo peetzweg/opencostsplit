@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { store } from "@peetzweg/spaces-kit/client";
+import { setMyName } from "./me";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
@@ -29,6 +30,11 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
   const canPrompt = usePwa((s) => s.canPrompt);
   const [persisted, setPersisted] = useState(persistedBefore);
   const [name, setName] = useState(() => store.lastName());
+  // Your name is yours in every group: when the field is left (or the tray closed on it), every group hears of it.
+  const typed = useRef(name);
+  typed.current = name;
+  const rename = () => typed.current.trim() && typed.current.trim() !== store.lastName() && void setMyName(typed.current);
+  useEffect(() => () => void rename(), []);
   const [step, setStep] = useState<Step>("main");
   const [build, setBuild] = useState(false);
   const animals = useAnimals();
@@ -56,7 +62,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
         <>
           <ul className="list">
             <FormRow label={t("field.yourName")}>
-              <input value={name} onChange={(e) => (setName(e.target.value), store.setLastName(e.target.value.trim()))} placeholder={t("field.namePlaceholder")} maxLength={40} autoComplete="given-name" enterKeyHint="done" />
+              <input value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} name="name" placeholder={t("field.namePlaceholder")} maxLength={40} autoComplete="given-name" enterKeyHint="done" />
             </FormRow>
             {/* Each language under its own name: whoever needs this row may not be able to read the others. */}
             <FormRow label={t("settings.language")}>

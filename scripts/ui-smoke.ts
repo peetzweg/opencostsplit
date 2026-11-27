@@ -35,6 +35,8 @@ const contexts: BrowserContext[] = [];
 async function device(name: string, colorScheme: "light" | "dark" = "light", locale = "en-US") {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale, colorScheme, acceptDownloads: true });
   contexts.push(context);
+  // (tsx wraps a named function in a helper the page doesn't have.)
+  await context.addInitScript("window.__name = (f) => f");
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`  [${name} page error] ${e.message}`));
   return page;
@@ -144,8 +146,18 @@ check("a new group opens on this device only, and has nothing to say about synci
 await alice.getByRole("button", { name: "Add people" }).click();
 await alice.getByPlaceholder("Add someone by name…").fill("Carol");
 await alice.getByRole("button", { name: "Add", exact: true }).click();
+// 5 (round 7). Added by name, the next thing is their link: offered at once, with a quiet way out.
+check("adding someone by name offers their link straight away", (await seen(tray(alice).getByRole("button", { name: "Send Carol their link" }).waitFor({ timeout: 5000 }))) && (await tray(alice).getAttribute("aria-label")) === "Carol" && (await tray(alice).getByRole("button", { name: "Later" }).count()) === 1);
+check("…as the tray's one black button", (await tray(alice).locator(".button.primary").count()) === 1);
+await shot(alice, "round7-link-after-adding");
+await tray(alice).getByRole("button", { name: "Later" }).click();
+await alice.locator(".tray-layer").waitFor({ state: "detached" });
+check("…and Later leaves the group on this device only: no link was made", await statusIs(alice, "local"));
 check("avatars carry two letters", (await alice.locator('.members li[data-member="Alice"] .avatar').innerText()) === "Al" && (await alice.locator('.members li[data-member="Carol"] .avatar').innerText()) === "Ca");
 check("before sharing, alice adds Carol by name", await seen(alice.locator(".members li", { hasText: /Carol.*not joined yet/ }).waitFor({ timeout: 5000 })));
+// 2 (round 7). Joined or not, on this screen and no other: a dashed, empty circle and the line under the name.
+const circle = (page: Page, member: string) => page.locator(`.members li[data-member="${member}"] .avatar`).evaluate((el) => ({ hollow: el.hasAttribute("data-hollow"), dashed: getComputedStyle(el).outlineStyle === "dashed", filled: getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)" }));
+check("someone who hasn't joined has a dashed, empty circle; someone who has, a filled one", JSON.stringify([await circle(alice, "Carol"), await circle(alice, "Alice")]) === JSON.stringify([{ hollow: true, dashed: true, filled: false }, { hollow: false, dashed: false, filled: true }]), [await circle(alice, "Carol"), await circle(alice, "Alice")]);
 await backButton(alice);
 // The amount goes in on the app's own pad, and reads the way money is written.
 await alice.locator(".dock").getByRole("button", { name: "Add expense" }).click();
@@ -171,7 +183,7 @@ await trayBack(alice);
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
 check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
-check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 12 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 300; })), await alice.getByTestId("total-spent").innerText());
+check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 12 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 360; })), await alice.getByTestId("total-spent").innerText());
 check("the first write asks the browser to keep the storage, once", (await alice.evaluate(() => (window as any).persistAsked)) === 1);
 check("a local group has nothing waiting to sync", (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 await alice.reload();
@@ -244,10 +256,21 @@ check("…and the picture she chose, not the one the word would give", await has
 // 6. Carol claims the name alice added for her -------------------------------------------------------
 await people(alice);
 await alice.locator(".members li", { hasText: "Carol" }).click();
-await alice.getByRole("button", { name: "Invite Carol with a link" }).click();
+// 1 and 3 (round 7). The button says what it does, the note says what the link does, and sending it again leaves one that works.
+await alice.getByRole("button", { name: "Send Carol their link" }).click();
+const carolFirst = await linkFromSheet(alice);
+check("a personal link says whose it is and what opening it does", (await tray(alice).getAttribute("aria-label")) === "Carol’s link" && (await visible(alice, "Whoever opens it joins as Carol. Works once, for 7 days.")));
+await closeSheet(alice);
+await alice.locator(".members li", { hasText: "Carol" }).click();
+await alice.getByRole("button", { name: "Send Carol their link" }).click();
+await alice.locator(`.link-url:not([value="${carolFirst}"])`).waitFor();
 const carolLink = await linkFromSheet(alice);
 await closeSheet(alice);
 await backButton(alice);
+const stale = await device("stale");
+await stale.goto(carolFirst);
+check("sent again, it's a new link, and the one before no longer works", carolLink !== carolFirst && (await visible(stale, "This invite link was revoked")));
+await stale.context().close();
 await carol.goto(carolLink);
 check("carol's link knows who she is", (await visible(carol, /already added you as Carol/)) && (await carol.getByLabel("Your name").inputValue()) === "Carol");
 await carol.getByRole("button", { name: "Join as Carol" }).click();
@@ -316,10 +339,11 @@ await tab(alice, "Balances");
 check("who owes whom, in the fewest payments", (await seen(alice.locator(".transfers li").nth(1).waitFor())) && (await alice.locator(".transfers li").count()) === 2 && (await seen(alice.locator(".transfers li", { hasText: /Carol pays you.*€47\.00/ }).waitFor())) && (await seen(alice.locator(".transfers li", { hasText: /Bob pays you.*€2\.67/ }).waitFor())));
 await shot(alice, "group-balances");
 await tab(bob, "Balances");
-await bob.locator(".transfers li", { hasText: "You pay Alice" }).getByRole("button", { name: "Mark as paid" }).click();
-check("'mark as paid' fills in the payment", (await figure(bob, "amount")) === "2.67" && (await tray(bob).getByRole("button", { name: "To whom" }).innerText()) === "Alice" && (await tray(bob).getByRole("button", { name: "Record €2.67" }).count()) === 1);
+await bob.locator(".transfers li", { hasText: "You pay Alice" }).click();
+check("a line under 'To settle up' opens that payment: who, whom, how much, and one button that says what it does", (await seen(tray(bob).locator('.settle[data-from="Bob"][data-to="Alice"]').waitFor({ timeout: 5000 }))) && (await tray(bob).locator(".settle-line").innerText()) === "You pay Alice" && (await tray(bob).getByTestId("settle-amount").getAttribute("data-text")) === "€2.67" && (await tray(bob).getByRole("button", { name: "Paid €2.67" }).count()) === 1 && (await tray(bob).locator(".button.primary").count()) === 1);
 await shot(bob, "settle-up");
-await save(bob, "Record");
+await tray(bob).getByRole("button", { name: "Paid €2.67" }).click();
+check("recorded, the tray goes, the line it settled is gone from the balances, and the payment is in the list", (await seen(bob.locator(".tray-layer").waitFor({ state: "detached", timeout: 5000 }))) && (await seen(bob.locator(".transfers li", { hasText: "You pay Alice" }).waitFor({ state: "detached", timeout: 5000 }))) && (await tab(bob, "Expenses"), await seen(bob.locator(".expenses li", { hasText: "You paid Alice" }).waitFor({ timeout: 5000 }))));
 await shot(bob, "settled");
 check("someone who's square says so in the same place", (await bob.locator(".hero-page").first().locator(".hero-figure").getAttribute("data-text")) === "You're settled" && (await alice.locator('.hero-page[data-member="Bob"] .hero-figure').getAttribute("data-text")) === "Settled" || (await seen(alice.locator('.hero-page[data-member="Bob"] .hero-figure[data-text="Settled"]').waitFor({ state: "attached", timeout: 8000 }))));
 check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "You're settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
@@ -506,7 +530,7 @@ await closeSheet(alice);
   await shot(hans, "de-add-expense");
   await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).click();
   check("the list says it in German, with the day and the total", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await visible(hans, /25,50\s\$ insgesamt ausgegeben/)), await expenseRow(hans, "Bier").innerText());
-  check("…with the tabs and the headline", (await hans.getByRole("tab", { name: "Salden" }).count()) === 1 && (await balanceIs(hans, "Du bist quitt")));
+  check("…with the tabs and the headline", (await hans.getByRole("tab", { name: "Stand" }).count()) === 1 && (await balanceIs(hans, "Du bist quitt")));
   await shot(hans, "de-group");
   await hans.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
   await hans.getByRole("button", { name: "Einstellungen" }).click();
@@ -573,7 +597,12 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   for (const name of ["Bob", "Carol"]) {
     await page.getByPlaceholder("Add someone by name…").fill(name);
     await page.keyboard.press("Enter");
+    // Their link is offered; Esc is "Later", and the keyboard is back in the field for the next name.
+    await tray(page).getByRole("button", { name: `Send ${name} their link` }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".tray-layer").waitFor({ state: "detached" });
   }
+  say("adding people by keyboard: Esc passes on the link, and the next name can be typed at once", await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder === "Add someone by name…"), await focused());
   await page.locator(".pane-main").getByRole("button", { name: "Back", exact: true }).click();
   await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
   // (Once it has arrived: it scales up a little on the way.)
@@ -653,6 +682,28 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.locator(".pane-list .group-row", { hasText: "Lisbon trip" }).click();
   say("…and a click in the list brings the other one back", (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor({ timeout: 5000 }))) && (await seen(expenseRow(page, "Dinner").waitFor())) && (await page.locator(".pane-list[data-same]").count()) === 1);
   if (shots) await shot(page, "desktop-group");
+  // E. One black button in the window: the group's own. A new group is a quiet button in the list beside it.
+  const black = await page.locator("#root .button.primary").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.textContent?.trim()));
+  say("one black button in the whole window, the group's; 'New group' beside it is a quiet one, still a button", black.join() === "Add expense" && (await page.locator(".pane-list").getByRole("button", { name: "New group" }).evaluate((el) => el.tagName === "BUTTON" && !el.classList.contains("primary") && getComputedStyle(el).backgroundColor !== "rgb(10, 10, 10)")), black);
+  say("the group's total is said once", (await page.locator(".pane-main").getByText(/spent in total/).count()) === 1);
+  // C. A ring follows the shape of what it's around: round corners, a little way off. Every button and link on the screen.
+  await page.getByRole("tab", { name: "Balances" }).click();
+  await page.locator(".transfers li").first().waitFor();
+  await page.keyboard.press("Tab");
+  const square = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("#root :is(button, a)")) {
+      if (!el.getBoundingClientRect().width || el.closest("[aria-hidden]") || (el as HTMLButtonElement).disabled) continue;
+      el.focus();
+      const style = getComputedStyle(el);
+      if (document.activeElement !== el) continue;
+      if (style.outlineStyle !== "solid" || parseFloat(style.borderTopLeftRadius) < 6 || parseFloat(style.outlineOffset) < 0) out.push(`${el.className || el.tagName}: ${style.outlineStyle} ${style.borderTopLeftRadius}`);
+    }
+    return out;
+  });
+  say("every button and link the keyboard reaches has a ring with round corners, the text links too", square.length === 0 && (await page.getByRole("button", { name: "Record a payment" }).evaluate((el) => (el.focus(), parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 10 && getComputedStyle(el).outlineStyle === "solid"))), square);
+  if (shots) await shot(page, "round7-desktop-balances-ring");
+  await page.getByRole("tab", { name: "Expenses" }).click();
   await page.locator(".pane-list").getByRole("button", { name: "Settings" }).click();
   say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Open Cost Split|^Check for updates/ }).first().count()) === 1);
   if (shots) await shot(page, "desktop-settings");
@@ -672,7 +723,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
     const night = await dark.newPage();
     await night.goto(BASE);
     await night.locator(".pane-list .group-row", { hasText: "Lisbon trip" }).click();
-    await night.getByRole("tab", { name: "Salden" }).click();
+    await night.getByRole("tab", { name: "Stand" }).click();
     await shot(night, "desktop-dark-de");
   }
   await own?.close();
@@ -809,6 +860,8 @@ const NAMED = "window.__name = (f) => f";
     for (const person of ["Anna", "Ben", "Carla", "Dev"]) {
       await page.getByPlaceholder("Add someone by name…").fill(person);
       await page.getByRole("button", { name: "Add", exact: true }).click();
+      await tray(page).getByRole("button", { name: "Later" }).click();
+      await page.locator(".tray-layer").waitFor({ state: "detached" });
     }
     await backButton(page);
 
@@ -960,6 +1013,372 @@ const NAMED = "window.__name = (f) => f";
   check("reached by keyboard, the row's ring is the row itself: the full width of its grey cell", r.drawn && Math.abs(r.left - r.cell[0]!) < 1 && Math.abs(r.right - r.cell[1]!) < 1, r);
   await tray(page).getByRole("button", { name: /Über Open Cost Split/ }).tap();
   check("a tapped button or row draws no ring either", await page.evaluate(() => [...document.querySelectorAll("#overlays *")].every((el) => getComputedStyle(el).outlineStyle === "none")));
+}
+
+// 18f. Round 7: people and their links, settling up, the day, one name, one black button ---------------------------
+{
+  /** How many black buttons can be seen: in the tray that's up, or else on the screen. Never more than one. */
+  const primaries = (page: Page) =>
+    page.evaluate(() => {
+      const up = document.querySelector(".tray-layer:not([data-leaving])");
+      const shown = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+      };
+      return [...(up ?? document.getElementById("root")!).querySelectorAll(".button.primary")].filter(shown).length;
+    });
+  const seenPrimaries: string[] = [];
+  const onePrimary = async (page: Page, where: string, exactly?: number) => {
+    // (Once the screen or the step has arrived: the one before is still in the page for a moment.)
+    await page.waitForTimeout(600);
+    const n = await primaries(page);
+    if (exactly === undefined ? n > 1 : n !== exactly) seenPrimaries.push(`${where}: ${n}`);
+  };
+  const trayGone = (page: Page) => seen(page.locator(".tray-layer").waitFor({ state: "detached", timeout: 6000 }));
+  const about = (page: Page, member?: string) => page.locator(member ? `.hero-page[data-member="${member}"]` : ".hero-page").first().locator(".hero-about").innerText();
+
+  const anna = await device("anna");
+  const ben = await device("ben", "light", "de-DE");
+  const dora = await device("dora", "light", "es-ES");
+  await anna.goto(BASE);
+  await anna.getByRole("button", { name: "New group" }).waitFor();
+  await onePrimary(anna, "home, empty", 1);
+  await anna.getByRole("button", { name: "New group" }).click();
+  await anna.getByLabel("What's it for?").fill("Malta");
+  await anna.getByLabel("Currency").selectOption("EUR");
+  await anna.getByLabel("Your name").fill("Anna");
+  await onePrimary(anna, "new group tray", 1);
+  await anna.getByRole("button", { name: "Create group" }).click();
+  await anna.getByRole("button", { name: "Add people" }).click();
+  for (const name of ["Ben", "Cleo", "Dora"]) {
+    await anna.getByPlaceholder("Add someone by name…").fill(name);
+    await anna.getByRole("button", { name: "Add", exact: true }).click();
+    await tray(anna).getByRole("button", { name: "Later" }).click();
+    await trayGone(anna);
+  }
+  await onePrimary(anna, "people", 0);
+  await backButton(anna);
+  await startExpense(anna, "Dinner", "90");
+  await onePrimary(anna, "expense tray", 1);
+  await save(anna);
+  await balanceIs(anna, "€67.50");
+
+  // 6. A card says what the list doesn't: paid against share, and who it's settled with.
+  check("your own card: what you paid, what your share was, and who you get it back from", (await about(anna)).split("\n")[0] === "Paid €90.00 · share €22.50" && (await about(anna)).split("\n")[1]!.split(", ").sort().join(", ") === "€22.50 from Ben, €22.50 from Cleo, €22.50 from Dora", await about(anna));
+  await anna.locator('.hero-dots button[aria-label="Ben"]').click();
+  await anna.locator('.hero-dots button[aria-current][aria-label="Ben"]').waitFor();
+  check("someone else's: the same, and whom they pay", (await about(anna, "Ben")).replace(/\s+/g, " ") === "Paid €0.00 · share €22.50 €22.50 to you", await about(anna, "Ben"));
+  await anna.waitForTimeout(400);
+  await shot(anna, "round7-balance-card");
+  await anna.locator('.hero-dots button[aria-label="Anna"]').click();
+  await anna.locator('.hero-dots button[aria-current][aria-label="Anna"]').waitFor();
+  check("settling up sits with the figure, and isn't a second black button", (await anna.locator(".hero .hero-settle").innerText()) === "Settle up" && (await anna.locator(".hero .hero-settle").evaluate((el) => !el.classList.contains("primary") && el.getBoundingClientRect().top < 420)) && (await primaries(anna)) === 1);
+  check("the total is said once, under the figure, and not again under the list", (await anna.getByText(/spent in total/).count()) === 1);
+  await shot(anna, "round7-group-settle-button");
+
+  // 4. A link for the whole chat: whoever is on the list already says so.
+  await people(anna);
+  await inviteWith(anna, "A group chat");
+  const chat = await linkFromSheet(anna);
+  await onePrimary(anna, "link card", 1);
+  await closeSheet(anna);
+  await ben.goto(chat);
+  check("a group link's join screen has a small way in for someone already on the list (German)", (await seen(ben.getByRole("button", { name: "Stehst du schon auf der Liste?" }).waitFor({ timeout: 8000 }))) && (await ben.getByRole("button", { name: "Stehst du schon auf der Liste?" }).evaluate((el) => el.classList.contains("text-button"))) && (await primaries(ben)) === 1);
+  check("…and German says Freunde, not Leute", (await visible(ben, /4 Freunde · EUR/)) && (await ben.getByText(/Leute/).count()) === 0);
+  await ben.getByRole("button", { name: "Stehst du schon auf der Liste?" }).click();
+  const offered = await tray(ben).locator(".person").allInnerTexts();
+  check("it offers the names nobody has joined as, and nobody who has", offered.map((o) => o.replace(/\s+/g, " ").trim()).join() === "Be Ben,Cl Cleo,Do Dora", offered);
+  await shot(ben, "round7-already-on-list-de");
+  await tray(ben).getByRole("button", { name: "Ben" }).click();
+  await trayGone(ben);
+  check("picked, the button says who you'll be, and there's a way back", (await ben.getByRole("button", { name: "Als Ben beitreten" }).count()) === 1 && (await ben.getByRole("button", { name: "Nicht Ben?" }).count()) === 1 && (await ben.getByLabel("Dein Name").inputValue()) === "Ben");
+  await ben.getByRole("button", { name: "Als Ben beitreten" }).click();
+  check("he joins as the Ben that was there: what was split with him is his, and nobody new appears", (await balanceIs(ben, "22,50")) && (await seen(anna.locator('.members li[data-member="Ben"][data-joined="yes"]').waitFor({ timeout: 10_000 }))) && (await anna.locator(".members li[data-member]").count()) === 4);
+  check("joined and not joined, side by side on the People screen", (await anna.locator('.members li[data-joined="no"]').count()) === 2 && (await anna.locator('.members li[data-joined="no"] .avatar[data-hollow]').count()) === 2 && (await anna.locator('.members li[data-joined="yes"] .avatar[data-hollow]').count()) === 0);
+  await shot(anna, "round7-people");
+  // D. Numbers follow the device: a German phone writes 17,50 € (here 22,50 €), sign after.
+  check("on a German phone money reads the German way, in the figure and under it", (await ben.locator(".hero-figure").first().getAttribute("data-text")) === "22,50 €" && /0,00\s€ bezahlt · Anteil 22,50\s€/.test(await about(ben)), [await ben.locator(".hero-figure").first().getAttribute("data-text"), await about(ben)]);
+  // B. The tab is "Stand".
+  check("the German tabs: Ausgaben, Stand, Verlauf", (await ben.getByRole("tab").allInnerTexts()).join() === "Ausgaben,Stand,Verlauf");
+  // Dora, on a Spanish phone, the same way.
+  await dora.goto(chat);
+  await dora.getByRole("button", { name: "¿Ya estás en la lista?" }).click();
+  check("the list no longer offers Ben (Spanish)", (await tray(dora).locator(".person").allInnerTexts()).map((o) => o.replace(/\s+/g, " ").trim()).join() === "Cl Cleo,Do Dora");
+  await tray(dora).getByRole("button", { name: "Dora" }).click();
+  await trayGone(dora);
+  await dora.getByRole("button", { name: "Unirme como Dora" }).click();
+  check("…and she's in as Dora, with the Spanish tab names", (await balanceIs(dora, "22,50")) && (await dora.getByRole("tab").allInnerTexts()).join() === "Gastos,Cuentas,Actividad", await dora.getByRole("tab").allInnerTexts());
+  await backButton(anna);
+
+  // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.
+  check("who owes one person can pay them back from the top of the screen, by name", (await ben.locator(".hero .hero-settle").innerText()) === "Anna zurückzahlen" && (await primaries(ben)) === 1);
+  await shot(ben, "round7-de-group");
+  await ben.context().setOffline(true);
+  await statusIs(ben, "offline");
+  await ben.locator(".hero .hero-settle").click();
+  check("the payment, as a moment of its own: the two of them, the words, the amount", (await seen(tray(ben).locator('.settle[data-from="Ben"][data-to="Anna"]').waitFor({ timeout: 5000 }))) && (await tray(ben).locator(".settle-pair .avatar").count()) === 2 && (await tray(ben).locator(".settle-line").innerText()) === "Du zahlst an Anna" && (await tray(ben).getByTestId("settle-amount").getAttribute("data-text")) === "22,50 €" && (await tray(ben).locator(".settle-count").count()) === 0);
+  await onePrimary(ben, "settle tray", 1);
+  await shot(ben, "round7-de-settle-step");
+  await tray(ben).getByTestId("settle-amount").click();
+  check("the amount can be changed, for a part of it", (await seen(ben.locator('.tray-layer:not([data-leaving]) .tray[aria-label="Wie viel?"]').waitFor({ timeout: 3000 }))) && (await figure(ben, "amount")) === "22.50", await figure(ben, "amount"));
+  await keys(ben, "<<<<<<10");
+  await onePrimary(ben, "settle amount", 1);
+  await shot(ben, "round7-de-settle-amount");
+  await tray(ben).getByRole("button", { name: /^10,00\s€ bezahlt$/ }).click();
+  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung wartet auf Abgleich", await statusText(ben));
+  check("…and Anna doesn't have it yet", await balanceIs(anna, "€67.50"));
+  await ben.context().setOffline(false);
+  check("back online it reaches her", (await balanceIs(anna, "€57.50")) && (await seen(anna.locator(".expenses li", { hasText: "Ben paid you" }).waitFor({ timeout: 10_000 }))));
+
+  // One by one, from the balances: paid, or not yet.
+  await tab(anna, "Balances");
+  check("the lines to settle are each a way in, with one button to go through them all, and none of them black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.locator(".panel").getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
+  check("whether someone has joined isn't said here", (await anna.locator(".balances").getByText("not joined yet").count()) === 0);
+  await shot(anna, "round7-balances");
+  await anna.locator(".panel").getByRole("button", { name: "Settle up" }).click();
+  await tray(anna).locator(".settle").waitFor();
+  check("going through them: the first of three", (await tray(anna).locator(".settle-count").innerText()) === "1 of 3" && (await tray(anna).getByRole("button", { name: "Not yet" }).count()) === 1);
+  const firstAsked = await tray(anna).locator(".settle").getAttribute("data-from");
+  await shot(anna, "round7-settle-step");
+  await tray(anna).getByRole("button", { name: "Not yet" }).click();
+  await tray(anna).locator(`.settle:not([data-from="${firstAsked}"])`).waitFor();
+  await anna.waitForTimeout(400);
+  check("'Not yet' records nothing and asks the next", (await tray(anna).locator(".settle-count").innerText()) === "2 of 3");
+  const secondAsked = await tray(anna).locator(".settle").getAttribute("data-from");
+  await tray(anna).getByRole("button", { name: /^Paid €/ }).click();
+  await tray(anna).locator(`.settle:not([data-from="${secondAsked}"])`).waitFor();
+  await anna.waitForTimeout(400);
+  check("'Paid' records it and asks the next", (await tray(anna).locator(".settle-count").innerText()) === "3 of 3");
+  await tray(anna).getByRole("button", { name: /^Paid €/ }).click();
+  check("after the last, the tray goes; what was left open is still open", (await trayGone(anna)) && (await seen(anna.locator(".transfers li").first().waitFor())) && (await anna.locator(".transfers li").count()) === 1 && (await anna.locator(`.transfers li[data-from="${firstAsked}"]`).count()) === 1);
+  // The last debt in the group: the one moment.
+  await anna.locator(".transfers li .row-link").click();
+  await tray(anna).getByRole("button", { name: /^Paid €/ }).click();
+  check("the last debt paid: the mugs, 'All settled', everyone, and one button", (await seen(tray(anna).getByTestId("settled").waitFor({ timeout: 5000 }))) && (await hasObject(tray(anna), "clinking-beer-mugs")) && (await tray(anna).locator(".settled-words").innerText()) === "All settled" && (await tray(anna).locator(".settled .avatar").count()) === 4 && (await tray(anna).getByRole("button", { name: "Done" }).count()) === 1);
+  check("…with no confetti: nothing drawn but what's there", (await anna.locator("canvas, [class*=confetti], [class*=particle]").count()) === 0 && (await anna.locator(".hero[data-moment]").count()) === 0);
+  await onePrimary(anna, "all settled", 1);
+  await shot(anna, "round7-all-settled");
+  await tray(anna).getByRole("button", { name: "Done" }).click();
+  check("…and behind it the group says so, with nothing left to settle", (await trayGone(anna)) && (await balanceIs(anna, "All settled")) && (await anna.locator(".hero .hero-settle").count()) === 0 && (await balanceIs(ben, "Alles quitt", 15_000)));
+  await shot(ben, "round7-de-all-settled");
+
+  // 3. A link for someone who has already joined: an editor can make it, and it says what it costs.
+  await ben.getByRole("button", { name: "Freunde und Teilen" }).click();
+  check("the People screen is called Freunde", await seen(ben.locator(".large-title", { hasText: /^Freunde$/ }).waitFor({ timeout: 5000 })));
+  await shot(ben, "round7-de-people");
+  await ben.locator('.members li[data-member="Cleo"]').click();
+  await tray(ben).getByRole("button", { name: "Cleo den Link schicken" }).click();
+  const cleoLink = await linkFromSheet(ben);
+  check("an editor sends a placeholder their link (German wording)", (await tray(ben).getAttribute("aria-label")) === "Link für Cleo" && (await visible(ben, "Wer ihn öffnet, ist als Cleo dabei. Gilt einmal, 7 Tage lang.")));
+  await shot(ben, "round7-de-link");
+  await tray(ben).getByRole("button", { name: "Schließen" }).click();
+  await trayGone(ben);
+  const cleo = await device("cleo");
+  await cleo.goto(cleoLink);
+  await cleo.getByRole("button", { name: "Join as Cleo" }).click();
+  await cleo.locator(".hero").waitFor({ timeout: 10_000 });
+  await ben.locator('.members li[data-member="Cleo"][data-joined="yes"]').click();
+  check("for someone who has joined, the button and its note say what a new link does", (await seen(tray(ben).getByRole("button", { name: "Neues Handy? Cleo einen neuen Link schicken" }).waitFor({ timeout: 5000 }))) && (await visible(ben, "Das bisherige Handy wird abgemeldet.")));
+  await shot(ben, "round7-de-new-phone");
+  await tray(ben).getByRole("button", { name: "Neues Handy? Cleo einen neuen Link schicken" }).click();
+  const cleoAgain = await linkFromSheet(ben);
+  check("…and so does the link's own note", await visible(ben, /ist ab dann Cleo, und das Handy, das Cleo jetzt nutzt, wird abgemeldet/));
+  await tray(ben).getByRole("button", { name: "Schließen" }).click();
+  await trayGone(ben);
+  await ben.locator('.members li[data-member="Anna"]').click();
+  check("nobody can do that for the owner", (await tray(ben).getByRole("button", { name: /Neues Handy/ }).count()) === 0);
+  await tray(ben).getByRole("button", { name: "Schließen" }).click();
+  await trayGone(ben);
+  const cleoNew = await device("cleo-new");
+  await cleoNew.goto(cleoAgain);
+  await cleoNew.getByRole("button", { name: "Join as Cleo" }).click();
+  check("opened on the new phone it's Cleo, and the old phone is told it's out", (await seen(cleoNew.locator(".hero").waitFor({ timeout: 10_000 }))) && (await visible(cleo, /You no longer have access/, 20_000)));
+  await ben.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
+
+  // F. The day: a step of the tray, never the browser's own picker.
+  await ben.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
+  await tray(ben).getByRole("button", { name: /^Wann: Heute$/ }).click();
+  await tray(ben).locator(".dates").waitFor();
+  const quick = await tray(ben).locator(".date-quick .chip").allInnerTexts();
+  const weekdays = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  check("the date step: today, yesterday and the days before by name (German)", (await tray(ben).getAttribute("aria-label")) === "Wann?" && quick.join() === ["Heute", "Gestern", ...[2, 3, 4].map((n) => weekdays[daysAgo(n).getDay()])].join(), quick);
+  const month = await tray(ben).evaluate((el) => ({
+    title: el.querySelector(".month-title")!.textContent,
+    week: [...el.querySelectorAll(".month-days span")].map((s) => s.textContent).join(""),
+    chosen: [...el.querySelectorAll('.day-cell[aria-pressed="true"]')].map((c) => c.getAttribute("data-day")).join(),
+    today: [...el.querySelectorAll(".day-cell[data-today]")].map((c) => c.getAttribute("data-day")).join(),
+    future: [...el.querySelectorAll<HTMLButtonElement>(".day-cell")].filter((c) => c.getAttribute("data-day")! > el.querySelector(".day-cell[data-today]")!.getAttribute("data-day")!).every((c) => c.disabled),
+    round: getComputedStyle(el.querySelector(".day-cell")!).borderRadius,
+    later: (el.querySelector(".month-turn[data-later]") as HTMLButtonElement).disabled,
+    native: document.querySelectorAll('input[type="date"]').length,
+  }));
+  check("…then a month of our own: named in German, the week from Monday, today marked, nothing after today, no native picker", month.title === new Intl.DateTimeFormat("de-DE", { month: "long" }).format(new Date()) && month.week === "MDMDFSS" && month.chosen === iso(new Date()) && month.today === iso(new Date()) && month.future && month.round === "50%" && month.later && month.native === 0, month);
+  await onePrimary(ben, "date step", 0);
+  await shot(ben, "round7-de-date-step");
+  await tray(ben).getByRole("button", { name: "Früherer Monat" }).click();
+  const before = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  check("the arrows change the month, and forward stops at this one", (await tray(ben).locator(".month-title").innerText()) === new Intl.DateTimeFormat("de-DE", { month: "long", ...(before.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(before) && !(await tray(ben).getByRole("button", { name: "Späterer Monat" }).isDisabled()));
+  await tray(ben).getByRole("button", { name: "Späterer Monat" }).click();
+  await tray(ben).locator('.day-cell[tabindex="0"]').focus();
+  await ben.keyboard.press("ArrowLeft");
+  await ben.waitForTimeout(150);
+  check("with a keyboard the arrows walk the days", (await ben.evaluate(() => document.activeElement?.getAttribute("data-day"))) === iso(daysAgo(1)), await ben.evaluate(() => document.activeElement?.getAttribute("data-day")));
+  await ben.keyboard.press("ArrowRight");
+  await ben.waitForTimeout(150);
+  await ben.keyboard.press("ArrowRight");
+  await ben.waitForTimeout(150);
+  check("…never past today", (await ben.evaluate(() => document.activeElement?.getAttribute("data-day"))) === iso(new Date()));
+  await ben.keyboard.press("ArrowLeft");
+  await ben.waitForTimeout(150);
+  await ben.keyboard.press("ArrowLeft");
+  await ben.waitForTimeout(150);
+  await ben.keyboard.press("Enter");
+  check("Enter picks the day and goes back to the expense, which says it", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === new Date(daysAgo(2)).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", ...(daysAgo(2).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }), await tray(ben).locator(".chips .chip").last().innerText());
+  await tray(ben).locator(".chips .chip").last().click();
+  await tray(ben).locator(".dates").waitFor();
+  await ben.keyboard.press("Escape");
+  check("Esc goes back a step, not out of the tray", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await ben.locator(".tray-layer").count()) === 1);
+  await tray(ben).locator(".chips .chip").last().click();
+  await tray(ben).getByRole("button", { name: "Gestern" }).click();
+  check("a quick pick is one tap", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === "Gestern");
+  await keys(ben, "8");
+  await tray(ben).getByLabel("Wofür?").fill("Eis");
+  await tray(ben).getByLabel("Wofür?").blur();
+  check("the generous picture: 'Eis' is ice cream", await hasObject(tray(ben), "ice-cream"));
+  await tray(ben).getByRole("button", { name: /hinzufügen$/ }).click();
+  check("the expense lands under the day that was picked", await seen(ben.locator(".day", { hasText: "Gestern" }).locator(".expenses li", { hasText: "Eis" }).waitFor({ timeout: 5000 })));
+  // A payment outside the suggestions keeps its quiet place, with the same day step.
+  await ben.getByRole("tab", { name: "Stand" }).click();
+  check("recording any other payment is a quiet line at the bottom", (await ben.getByRole("button", { name: "Zahlung eintragen" }).evaluate((el) => el.classList.contains("text-button") && !el.classList.contains("primary"))));
+  await ben.getByRole("button", { name: "Zahlung eintragen" }).click();
+  await tray(ben).getByRole("button", { name: /^Wann: Heute$/ }).click();
+  check("…and its day is the same step", (await seen(tray(ben).locator(".dates .month-grid").waitFor({ timeout: 3000 }))) && (await ben.locator('input[type="date"]').count()) === 0);
+  await ben.keyboard.press("Escape");
+  await tray(ben).locator(".chips").waitFor();
+  await ben.keyboard.press("Escape");
+  await trayGone(ben);
+  await ben.getByRole("tab", { name: "Ausgaben" }).click();
+
+  // The day step fits an iPhone SE without scrolling, and so do the three tab names.
+  for (const [width, height, label] of [[320, 568, "iPhone SE (1st)"], [375, 553, "iPhone SE in Safari"]] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "de-DE", storageState: await ben.context().storageState({ indexedDB: true }) });
+    contexts.push(context);
+    await context.addInitScript("window.__name = (f) => f");
+    const small = await context.newPage();
+    await small.goto(ben.url());
+    await small.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
+    await tray(small).getByRole("button", { name: /^Wann: Heute$/ }).click();
+    await tray(small).locator(".dates").waitFor();
+    await small.waitForTimeout(500);
+    const fit = await small.evaluate(() => {
+      const layer = document.querySelector(".tray-layer:not([data-leaving])")!;
+      const size = layer.querySelector(".tray-size")!;
+      const card = layer.querySelector(".tray")!.getBoundingClientRect();
+      const cells = [...layer.querySelectorAll(".day-cell")].map((c) => c.getBoundingClientRect());
+      return { scrolls: size.scrollHeight > size.clientHeight + 1, top: card.top, bottom: card.bottom, height: innerHeight, cell: Math.min(...cells.map((c) => c.height)), inside: cells.every((c) => c.bottom <= card.bottom && c.right <= innerWidth) };
+    });
+    check(`${label}, ${width} × ${height}: the day step fits its tray, nothing to scroll, days still big enough to hit`, !fit.scrolls && fit.top >= 0 && fit.bottom <= fit.height && fit.inside && fit.cell >= 32, fit);
+    if (width === 375) await shot(small, "round7-de-date-step-se");
+    await small.keyboard.press("Escape");
+    await small.keyboard.press("Escape");
+    for (const lang of ["de", "es", "en"] as const) {
+      await small.evaluate((l) => localStorage.setItem("split.language", l), lang);
+      await small.reload();
+      await small.locator(".segments .segment").first().waitFor();
+      const tabs = await small.locator(".segments .segment").evaluateAll((els) => els.map((el) => ({ text: el.textContent, clipped: el.scrollWidth > el.clientWidth + 0.5, oneLine: el.getBoundingClientRect().height <= 44 })));
+      check(`${label}: the three tabs fit in ${lang} (${tabs.map((x) => x.text).join(", ")})`, tabs.length === 3 && tabs.every((x) => !x.clipped && x.oneLine), tabs);
+    }
+    await context.close();
+  }
+
+  // 10. Behind a tray everything is dimmed: the backdrop is laid against the screen, well past the layer's edges.
+  await ben.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
+  await ben.waitForTimeout(500);
+  const scrim = await ben.evaluate(() => {
+    const el = document.querySelector(".tray-scrim")!;
+    const r = el.getBoundingClientRect();
+    const layer = document.querySelector(".tray-layer")!.getBoundingClientRect();
+    return { position: getComputedStyle(el).position, above: r.top <= layer.top - 100, below: r.bottom >= layer.bottom + 100, wide: r.left <= 0 && r.right >= innerWidth, colour: getComputedStyle(el).backgroundColor };
+  });
+  check("the tray's backdrop reaches past the visible area on every side, so no strip of the page shows undimmed", scrim.position === "fixed" && scrim.above && scrim.below && scrim.wide && scrim.colour === "rgba(0, 0, 0, 0)", scrim);
+  await ben.keyboard.press("Escape");
+  await trayGone(ben);
+
+  // G. One name in every group.
+  await backButton(anna);
+  await anna.getByRole("button", { name: "New group" }).click();
+  await anna.getByLabel("What's it for?").fill("Flat share");
+  await anna.getByRole("button", { name: "Create group" }).click();
+  await anna.locator(".large-title", { hasText: "Flat share" }).waitFor();
+  // (A group she only watches, to be left alone.)
+  const zed = await device("zed");
+  await zed.goto(BASE);
+  await zed.getByRole("button", { name: "New group" }).click();
+  await zed.getByLabel("What's it for?").fill("Watched");
+  await zed.getByLabel("Your name").fill("Zed");
+  await zed.getByRole("button", { name: "Create group" }).click();
+  await startExpense(zed, "Tapas", "12");
+  await save(zed);
+  await people(zed);
+  await inviteWith(zed, "View only");
+  const watchLink = await linkFromSheet(zed);
+  await closeSheet(zed);
+  await anna.goto(watchLink);
+  await anna.getByRole("button", { name: "Open (view only)" }).click();
+  await anna.locator(".large-title", { hasText: "Watched" }).waitFor({ timeout: 10_000 });
+  await backButton(anna);
+  // Renamed in one group…
+  await anna.locator(".groups li", { hasText: "Flat share" }).click();
+  await people(anna);
+  await anna.locator(".members li", { hasText: "(you)" }).click();
+  await tray(anna).getByLabel("Name", { exact: true }).fill("Annie");
+  await tray(anna).getByRole("button", { name: "Rename" }).click();
+  check("renamed in one group…", await seen(anna.locator('.members li[data-member="Annie"]').waitFor({ timeout: 5000 })));
+  check("…she's renamed for the others in another, after sync", await seen(ben.locator(".expenses li", { hasText: /Annie hat 90,00\s€ bezahlt/ }).waitFor({ timeout: 15_000 })));
+  await backButton(anna);
+  await backButton(anna);
+  await anna.locator(".groups li", { hasText: "Malta" }).click();
+  await people(anna);
+  check("…and on her own phone in that group too", await seen(anna.locator('.members li[data-member="Annie"]', { hasText: "(you)" }).waitFor({ timeout: 5000 })));
+  await backButton(anna);
+  await backButton(anna);
+  // …and from Settings, offline.
+  await anna.context().setOffline(true);
+  await anna.getByRole("button", { name: "Settings" }).click();
+  await tray(anna).getByLabel("Your name").fill("Ann");
+  await tray(anna).getByLabel("Your name").press("Enter");
+  await closeSheet(anna);
+  await anna.locator(".groups li", { hasText: "Flat share" }).click();
+  await people(anna);
+  check("renamed in Settings with no connection, the groups on this phone have the new name at once", await seen(anna.locator('.members li[data-member="Ann"]', { hasText: "(you)" }).waitFor({ timeout: 5000 })));
+  check("…the others don't yet", (await ben.locator(".expenses li", { hasText: /Annie hat/ }).count()) === 1);
+  await backButton(anna);
+  await backButton(anna);
+  await anna.context().setOffline(false);
+  check("…and do once she's back online", await seen(ben.locator(".expenses li", { hasText: /Ann hat 90,00\s€ bezahlt/ }).waitFor({ timeout: 20_000 })));
+  await anna.locator(".groups li", { hasText: "Watched" }).click();
+  await anna.locator(".large-title", { hasText: "Watched" }).waitFor();
+  check("a group she only watches is left alone: nothing sent, nothing refused, Zed's list as it was", (await anna.locator(".notice").count()) === 0 && (await anna.locator('.status[data-pending="0"]').count()) === 1 && (await zed.locator(".members li[data-member]").count()) === 1 && (await zed.locator('.members li[data-member="Zed"]').count()) === 1);
+  await backButton(anna);
+  await anna.locator(".groups li", { hasText: "Malta" }).click();
+  await anna.locator(".hero").waitFor();
+  // At launch: this device's name is what counts, and a group that has another (from before, or from an app
+  // that set only the default) is brought in line. Nothing is asked and nothing is said.
+  await anna.evaluate(() => localStorage.setItem("spaces.name", "Anka"));
+  await anna.reload();
+  check("at launch a group that still has an older name gets the current one, quietly", (await seen(ben.locator(".expenses li", { hasText: /Anka hat 90,00\s€ bezahlt/ }).waitFor({ timeout: 20_000 }))) && (await anna.locator(".toast, .notice").count()) === 0);
+  await onePrimary(anna, "group, settled", 1);
+  await backButton(anna);
+  await anna.locator(".groups").waitFor();
+  await onePrimary(anna, "home with groups", 0);
+  check("with groups, Home has no black button: a new group is a quiet one under the list", (await anna.locator(".dock").count()) === 0 && (await anna.getByRole("button", { name: "New group" }).evaluate((el) => !el.classList.contains("primary") && el.getBoundingClientRect().bottom <= innerHeight)));
+  await shot(anna, "round7-home");
+
+  check("never more than one black button on a screen or in a tray (phone)", seenPrimaries.length === 0, seenPrimaries);
+  await zed.getByRole("button", { name: "Delete group" }).click().catch(() => {});
+  await zed.getByRole("button", { name: /^Yes, delete/ }).click().catch(() => {});
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------

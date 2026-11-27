@@ -231,13 +231,22 @@ input::placeholder {
   outline-offset: 2px;
 }
 
+/* A ring is the shape of what it's around, a little way off it. Whatever has no shape of its own (a
+   line of text that's a link, a row, an icon) is round at the corners: never a hard rectangle. */
+:where(button, a, summary, [tabindex]) {
+  border-radius: 12px;
+}
+
+[data-keys] .text-button:focus-visible {
+  outline-offset: 0;
+}
+
 /* A text field shows it has focus with its caret. A menu or a date has no caret: the row or chip it sits in gets the ring. */
 [data-keys] input:focus-visible,
 [data-keys] select:focus-visible {
   outline: none;
 }
 
-[data-keys] .chip:has(input:focus-visible),
 [data-keys] .switch-row input:focus-visible {
   outline: 2px solid var(--label);
   outline-offset: 2px;
@@ -413,7 +422,6 @@ code {
 
 /* Pressing is felt at once: things give under the finger, and spring back when let go. */
 .button,
-.capsule,
 .chip,
 .icon-button,
 .tray-icon,
@@ -426,7 +434,6 @@ code {
 }
 
 .button:active:not(:disabled),
-.capsule:active,
 .chip:active {
   transform: scale(0.96);
   transition-duration: 0s;
@@ -500,17 +507,6 @@ code {
   color: var(--bad);
 }
 
-.capsule {
-  flex: none;
-  min-height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  background: var(--label);
-  color: var(--bg);
-  font-size: 15px;
-  font-weight: 700;
-}
-
 .icon-button {
   flex: none;
   width: 44px;
@@ -532,6 +528,15 @@ code {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.stack.tight,
+.tray-body > .stack.tight {
+  gap: 8px;
+}
+
+.center {
+  text-align: center;
 }
 
 .grow {
@@ -671,6 +676,15 @@ code {
     color 200ms var(--ease-out),
     opacity 200ms var(--ease-out),
     scale 300ms var(--spring);
+}
+
+/* Added by name, not joined yet: the circle is there, waiting for its person. Only on the People screen. */
+.avatar[data-hollow] {
+  background: none;
+  color: var(--label-2);
+  box-shadow: inset 0 0 0 0.5px transparent;
+  outline: 1.5px dashed var(--label-3);
+  outline-offset: -1.5px;
 }
 
 /* The experiment (src/ui/animals.ts): an animal in place of the letters, on its own soft colour. */
@@ -824,6 +838,15 @@ code {
   color: var(--label);
 }
 
+/* A new group: there when it's wanted, and not what the screen is about. */
+.new-group {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
 /* ---------- Group ---------- */
 
 .hero {
@@ -885,6 +908,34 @@ code {
   min-height: 80px;
   display: flex;
   align-items: center;
+}
+
+/* Under a figure, what it's made of: paid against share, and who it's settled with. Two lines, always
+   two lines' height, so nothing below moves from one person to the next. */
+.hero-about {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-about {
+  margin-bottom: 6px;
+}
+
+.hero-about > div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Settling up sits with the figure it settles. Not the screen's black button: that's "Add expense". */
+.hero-settle {
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  font-size: 15px;
 }
 
 .hero-dots {
@@ -1186,9 +1237,13 @@ code {
   pointer-events: none;
 }
 
+/* Everything behind a tray is dimmed, not just the part the layer covers: with the keyboard up the layer
+   is the visible area as the page knows it, and iOS shows a little more than that (a strip between the
+   tray and the bar over the keyboard, where the page showed through undimmed). So the backdrop is laid
+   against the screen itself, and well past its edges. */
 .tray-scrim {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  inset: -100vh -100vw;
   /* An image, not a colour: Safari on iOS 26 tints its status bar from the background colour of what's
      fixed at the top edge, and keeps the grey after the tray has gone. A gradient it leaves alone. */
   background: linear-gradient(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.32));
@@ -1582,18 +1637,222 @@ code {
   white-space: nowrap;
 }
 
-/* The date chip is the system's own date field, laid invisibly over the word. */
-.chip input {
-  position: absolute;
-  inset: 0;
-  min-height: 0;
-  height: 100%;
-  opacity: 0;
-}
-
 .chips-word {
   font-size: 15px;
   color: var(--label-2);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--label);
+  color: var(--bg);
+}
+
+/* ---------- Settling up ---------- */
+
+/* Who pays whom, and how much: the two of them, the coin between, and the amount as big as an expense's. */
+.settle-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 6px;
+}
+
+.settle-pair .avatar {
+  background: var(--label);
+  color: var(--bg);
+}
+
+.settle-coin {
+  display: inline-flex;
+}
+
+.settle-line {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+.settle-count {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last debt in the group is gone: the one moment the app allows itself. */
+.settled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 4px;
+}
+
+.settled-thing {
+  display: inline-flex;
+}
+
+.settled-words {
+  font-family: var(--display);
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+
+.settled .hero-crowd {
+  margin-top: 10px;
+  justify-content: center;
+}
+
+.settled .hero-crowd > span + span {
+  margin-left: -4px;
+}
+
+/* ---------- A day ---------- */
+
+/* The likely days first, in a row that runs off the side; under them a month to look through. */
+.dates {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.date-quick {
+  display: flex;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.date-quick::-webkit-scrollbar {
+  display: none;
+}
+
+.date-quick .chip {
+  flex: none;
+}
+
+.month {
+  touch-action: pan-y;
+}
+
+.month-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 6px;
+}
+
+.month-title {
+  flex: 1;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.month-turn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill);
+  transition:
+    transform 320ms var(--spring),
+    opacity 200ms var(--ease-out);
+}
+
+.month-turn[data-later] > * {
+  transform: scaleX(-1);
+}
+
+.month-turn:active:not(:disabled) {
+  transform: scale(0.86);
+  transition-duration: 0s;
+}
+
+.month-turn:disabled {
+  opacity: 0.3;
+}
+
+.month-days,
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+}
+
+.month-days {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--label-3);
+  padding-bottom: 2px;
+}
+
+/* Six weeks' room, whatever the month: the tray doesn't change height from one to the next. */
+.month-grid {
+  --day: 40px;
+  grid-auto-rows: var(--day);
+  min-height: calc(var(--day) * 6);
+  align-content: start;
+}
+
+.day-cell {
+  width: var(--day);
+  height: var(--day);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 200ms var(--ease-out);
+}
+
+.day-cell:disabled {
+  color: var(--label-3);
+  opacity: 0.5;
+}
+
+/* Today, quietly: a ring. The day that's chosen: filled. */
+.day-cell[data-today] {
+  box-shadow: inset 0 0 0 1.5px var(--label-3);
+}
+
+.day-cell[aria-pressed="true"] {
+  background: var(--label);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.day-cell:active:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--fill);
+}
+
+.tight-2 .month-grid {
+  --day: 36px;
+}
+
+.tight-2 .month-title {
+  font-size: 22px;
+}
+
+.tight-4 .month-grid {
+  --day: 32px;
+}
+
+.tight-4 .dates {
+  gap: 8px;
 }
 
 /* The app's own number pad. A key gives the moment it's touched and springs back. */
@@ -2042,6 +2301,38 @@ html[data-nav="fade"]::view-transition-new(root) {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* Settled in the tray: the mugs come together, the words arrive, and everyone hops in. Once. */
+  html[data-motion="full"] .settled-thing {
+    animation: clink 900ms var(--spring) both;
+  }
+
+  html[data-motion="full"] .settled-words {
+    animation: arrive 500ms 160ms var(--spring) both;
+  }
+
+  html[data-motion="full"] .settled .hero-crowd > span {
+    animation: hop 700ms var(--spring) both;
+  }
+}
+
+@keyframes clink {
+  0% {
+    transform: translateY(26px) scale(0.5) rotate(-18deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(-6px) scale(1.08) rotate(9deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) scale(0.98) rotate(-4deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
 @keyframes draw {
   from {
     stroke-dashoffset: 1;
@@ -2221,11 +2512,6 @@ html[data-nav="pane"]::view-transition-new(pane) {
   }
 
   .button.primary:hover:not(:disabled),
-  .capsule:hover {
-    background: var(--label);
-    opacity: 0.84;
-  }
-
   .button.danger:hover:not(:disabled) {
     background: var(--bad);
     opacity: 0.88;
@@ -2250,6 +2536,18 @@ html[data-nav="pane"]::view-transition-new(pane) {
   .person:hover,
   .objects button:hover {
     background: var(--fill);
+  }
+
+  .day-cell:hover:not(:disabled):not([aria-pressed="true"]) {
+    background: var(--fill);
+  }
+
+  .month-turn:hover:not(:disabled) {
+    background: var(--fill-2);
+  }
+
+  .chip[aria-pressed="true"]:hover {
+    background: var(--label);
   }
 
   .segment:hover {
@@ -2312,11 +2610,6 @@ html[data-nav="pane"]::view-transition-new(pane) {
   }
 
   select,
-  label.chip,
-  .chip input {
-    cursor: pointer;
-  }
-
   /* Scrollbars that keep to themselves. */
   .scroll,
   .tray-scroll,
@@ -2338,7 +2631,6 @@ html[data-motion="none"] .tray-size {
 html[data-motion="light"] .key,
 html[data-motion="light"] .button,
 html[data-motion="light"] .chip,
-html[data-motion="light"] .capsule,
 html[data-motion="light"] .icon-button,
 html[data-motion="light"] .tray-icon,
 html[data-motion="light"] .objects button,
@@ -2396,7 +2688,6 @@ html[data-motion="none"] .entry-thing > span[data-pop] {
   }
 
   .button:active:not(:disabled),
-  .capsule:active,
   .chip:active,
   .icon-button:active,
   .tray-icon:active,

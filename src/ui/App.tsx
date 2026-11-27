@@ -2,7 +2,7 @@ import { MotionConfig } from "motion/react";
 import { useRef } from "react";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { useLocale } from "../i18n";
-import { lastShownGroup, useRoute, type Route } from "../router";
+import { lastShownGroup, tabBehind, useRoute, type Route } from "../router";
 import { useWide } from "../wide";
 import { ExpenseTray } from "./ExpenseForm";
 import { GroupScreen } from "./GroupScreen";
@@ -10,6 +10,7 @@ import { Home } from "./Home";
 import { Arrive, Join } from "./Join";
 import { PayTray } from "./PayScreen";
 import { PeopleScreen } from "./People";
+import { SettleTray } from "./Settle";
 import { Trays } from "./tray";
 import { Toaster } from "./toast";
 
@@ -25,8 +26,10 @@ function Page({ route }: { route: Route }) {
       return <GroupScreen key={route.id} id={route.id} tab={route.tab} />;
     case "expense":
       return <GroupScreen key={route.id} id={route.id} tab="expenses" />;
+    // (Behind the tray, the group stays on the tab it was on.)
     case "pay":
-      return <GroupScreen key={route.id} id={route.id} tab={route.paymentId ? "expenses" : "balances"} />;
+    case "settle":
+      return <GroupScreen key={route.id} id={route.id} tab={route.name === "pay" && route.paymentId ? "expenses" : tabBehind(route.id)} />;
     case "people":
       return <PeopleScreen key={route.id} id={route.id} />;
     default:
@@ -64,6 +67,7 @@ export function App() {
       )}
       <Trays>
         {route.name === "expense" && <ExpenseTray key={key} id={route.id} expenseId={route.expenseId} />}
+        {route.name === "settle" && <SettleTray key={key} id={route.id} from={route.from} to={route.to} mine={route.mine} />}
         {route.name === "pay" && <PayTray key={key} id={route.id} from={route.from} to={route.to} amount={route.amount} paymentId={route.paymentId} />}
       </Trays>
       <Toaster />

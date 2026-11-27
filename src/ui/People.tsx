@@ -5,7 +5,8 @@ import { APP_NAME } from "../../app.config";
 import { toCsv } from "../core/index.ts";
 import { rich, t } from "../i18n";
 import { go } from "../router";
-import { rememberAnimal, useAnimals } from "./animals";
+import { useAnimals } from "./animals";
+import { setMyAnimal, setMyName } from "./me";
 import { AnimalPicker, Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "./icons";
@@ -14,7 +15,7 @@ import { Tray, Trays } from "./tray";
 type LinkKind = "personal" | "group" | "view";
 type Made = { url: string; heading: string; text: string; note: ReactNode };
 /** What's up over the screen: one person, the ways to invite, moving to another device, or the way out. */
-type Open = { member: string } | "invite" | "device" | "leave";
+type Open = { member: string; added?: boolean } | "invite" | "device" | "leave";
 
 /** Who's in the group, how to bring more people in, and the group's own settings. */
 export function PeopleScreen({ id }: { id: string }) {
@@ -43,7 +44,7 @@ export function PeopleScreen({ id }: { id: string }) {
       const { url } = await createInvite(id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) });
       setMade(
         target
-          ? { url, heading: t("invite.personal.heading", { name: target.name }), text: t("invite.personal.text", { name: target.name, title, app: APP_NAME }), note: t("invite.personal.note", { name: target.name }) }
+          ? { url, heading: t("invite.personal.heading", { name: target.name }), text: t("invite.personal.text", { name: target.name, title, app: APP_NAME }), note: t(target.status === "active" ? "invite.again.note" : "invite.personal.note", { name: target.name }) }
           : kind === "view"
             ? { url, heading: t("invite.view.heading"), text: t("invite.view.text", { title, app: APP_NAME }), note: t("invite.view.note") }
             : kind === "group"
@@ -61,7 +62,8 @@ export function PeopleScreen({ id }: { id: string }) {
     e.preventDefault();
     if (!newName.trim()) return;
     // Works offline; their id exists at once, so expenses can include them right away.
-    void client.dispatch("member.add", { name: newName.trim() });
+    // And the next thing is their link: offered straight away, with a quiet "Later".
+    void client.dispatch("member.add", { name: newName.trim() }).then((memberId) => (setMade(undefined), setError(undefined), setOpen({ member: memberId, added: true })));
     setNewName("");
   }
 
@@ -75,9 +77,9 @@ export function PeopleScreen({ id }: { id: string }) {
   }
 
   const row = (m: Member) => (
-    <li key={m.id} data-member={m.name}>
+    <li key={m.id} data-member={m.name} data-joined={m.status === "placeholder" ? "no" : "yes"}>
       <button className="row-link" onClick={() => setOpen({ member: m.id })}>
-        <Avatar {...group.face(m.id)} />
+        <Avatar {...group.face(m.id)} hollow={m.status === "placeholder"} />
         <div className="grow">
           <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
           {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
@@ -153,7 +155,20 @@ export function PeopleScreen({ id }: { id: string }) {
       <Trays>
         {selected && (
           <Tray key={`member-${selected.id}`} title={made ? made.heading : displayName(selected)} step={made ? "link" : "person"} onClose={close}>
-            {linkCard || <MemberDetails group={group} member={selected} onClose={close} onInvite={(m) => void invite("personal", m)} working={working === selected.id} error={error} />}
+            {linkCard ||
+              (typeof open === "object" && open.added ? (
+                <div className="stack">
+                  <button className="button primary big" disabled={working === selected.id} onClick={() => void invite("personal", selected)}>
+                    {working === selected.id ? t("invite.making") : t("member.invite", { name: selected.name })}
+                  </button>
+                  {error && <p className="error-text center">{error}</p>}
+                  <button className="text-button quiet" onClick={close}>
+                    {t("member.later")}
+                  </button>
+                </div>
+              ) : (
+                <MemberDetails group={group} member={selected} onClose={close} onInvite={(m) => void invite("personal", m)} working={working === selected.id} error={error} />
+              ))}
           </Tray>
         )}
         {open === "invite" && (
@@ -203,9 +218,13 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   const canRemove = !mine && isPresent(member) && isAdmin && RANK[member.role] < RANK[role];
   const balance = net.get(member.id) ?? 0;
   const animals = useAnimals();
+  // A link for someone who has joined (a new phone) or left: admins for anyone below them, everyone else
+  // who may edit for their own role at most, and not for someone who was removed. (The kit's rule, `claimRole`.)
+  const again = !placeholder && !mine && group.space?.shared !== false && (isAdmin ? RANK[member.role] < RANK[role] : canEdit && member.status !== "removed" && RANK[member.role] <= RANK[role]);
   function rename(e: FormEvent) {
     e.preventDefault();
-    if (name.trim() && name.trim() !== member.name) void client.dispatch("member.name", { name: name.trim(), ...(mine ? {} : { memberId: member.id }) });
+    // Your own name is yours in every group (src/ui/me.ts); a placeholder's is this group's.
+    if (name.trim() && name.trim() !== member.name) void (mine ? setMyName(name) : client.dispatch("member.name", { name: name.trim(), memberId: member.id }));
     onClose();
   }
   return (
@@ -225,7 +244,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
       {animals && mine && canEdit && (
         <div>
           <h3 className="heading">{t("member.animal")}</h3>
-          <AnimalPicker value={group.face(member.id).animal} onChange={(animal) => (rememberAnimal(animal), void client.dispatch("avatar.set", { animal }))} label={t("member.animal")} />
+          <AnimalPicker value={group.face(member.id).animal} onChange={(animal) => void setMyAnimal(animal)} label={t("member.animal")} />
         </div>
       )}
       {placeholder && canEdit && (
@@ -233,10 +252,13 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
           {working ? t("invite.making") : t("member.invite", { name: member.name })}
         </button>
       )}
-      {!placeholder && !mine && isAdmin && RANK[member.role] < RANK[role] && (
-        <button className="button" disabled={working} onClick={() => onInvite(member)}>
-          {working ? t("invite.making") : t(member.status === "active" ? "member.newPhone" : "member.bringBack", { name: member.name })}
-        </button>
+      {again && (
+        <div className="stack tight">
+          <button className="button" disabled={working} onClick={() => onInvite(member)}>
+            {working ? t("invite.making") : t(member.status === "active" ? "member.newPhone" : "member.bringBack", { name: member.name })}
+          </button>
+          {member.status === "active" && <p className="footnote center">{t("member.newPhone.note")}</p>}
+        </div>
       )}
       {error && <p className="error-text">{error}</p>}
       {role === "owner" && !mine && member.status === "active" && group.space?.shared && <HandOver group={group} member={member} onDone={onClose} />}

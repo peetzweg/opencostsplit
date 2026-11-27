@@ -11,6 +11,7 @@ export type Route =
   | { name: "group"; id: string; tab: Tab }
   | { name: "expense"; id: string; expenseId?: string }
   | { name: "pay"; id: string; from?: string; to?: string; amount?: number; paymentId?: string }
+  | { name: "settle"; id: string; from?: string; to?: string; mine?: boolean }
   | { name: "people"; id: string }
   | { name: "join"; spaceId: string; token: string }
   | { name: "transfer"; passes: { spaceId: string; token: string }[] };
@@ -29,6 +30,7 @@ export function currentRoute(): Route {
   if (section === "e" && sub) return { name: "expense", id, expenseId: sub };
   if (section === "people") return { name: "people", id };
   if (section === "pay") return { name: "pay", id, from: query.get("from") ?? undefined, to: query.get("to") ?? undefined, amount: Number(query.get("amount")) || undefined, paymentId: query.get("edit") ?? undefined };
+  if (section === "settle") return { name: "settle", id, from: query.get("from") ?? undefined, to: query.get("to") ?? undefined, mine: query.has("mine") };
   return { name: "group", id, tab: section === "balances" || section === "activity" ? section : "expenses" };
 }
 
@@ -36,7 +38,7 @@ export function currentRoute(): Route {
  * Which screen a route sits on. Adding an expense and recording a payment are sheets over the group,
  * and the group's tabs are one screen: moving between those isn't a page change.
  */
-const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.name === "pay" ? `group:${r.id}` : r.name === "people" ? `people:${r.id}` : r.name === "settings" ? "home" : r.name);
+const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.name === "pay" || r.name === "settle" ? `group:${r.id}` : r.name === "people" ? `people:${r.id}` : r.name === "settings" ? "home" : r.name);
 
 /**
  * Between the list of groups and a group, the group's name isn't drawn twice: it travels from its row
@@ -62,7 +64,11 @@ let lastGroup: string | undefined = (() => {
 export const lastShownGroup = () => lastGroup;
 /** What the pane beside the list shows for a route. */
 const paneOf = (r: Route) => ("id" in r ? pageOf(r) : r.name === "home" || r.name === "settings" ? `group:${lastGroup}` : r.name);
+/** The tab a group was last showing: what stays behind a tray that's opened over it. */
+let lastTab: { id: string; tab: Tab } | undefined;
+export const tabBehind = (id: string): Tab => (lastTab?.id === id ? lastTab.tab : "expenses");
 function remember(r: Route) {
+  if (r.name === "group") lastTab = { id: r.id, tab: r.tab };
   if (!("id" in r) || r.id === lastGroup) return;
   lastGroup = r.id;
   try {

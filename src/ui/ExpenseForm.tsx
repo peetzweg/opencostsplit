@@ -7,7 +7,8 @@ import { t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
 import { finePointer } from "../wide";
-import { Avatar, DateChip, Thing } from "./bits";
+import { Avatar, Thing } from "./bits";
+import { DateStep } from "./dates";
 import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { ArrowIcon } from "./icons";
@@ -17,7 +18,7 @@ import { boop, launch, shake } from "./play";
 import { Tray } from "./tray";
 import { Money, Morph, Typed } from "./type";
 
-type Step = "amount" | "payer" | "split" | "object" | "delete";
+type Step = "amount" | "payer" | "split" | "date" | "object" | "delete";
 
 /** Adding an expense, or looking at one: a tray over the group. */
 export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string }) {
@@ -214,7 +215,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
       {!ready && <ArrowIcon size={20} />}
     </button>
   );
-  const title = t(step === "payer" ? "expense.whoPaid" : step === "split" ? "expense.whoIn" : step === "object" ? "expense.pick" : step === "delete" ? "expense.deleteQ" : existing ? "expense.edit" : "expense.new");
+  const title = t(step === "payer" ? "expense.whoPaid" : step === "split" ? "expense.whoIn" : step === "date" ? "date.title" : step === "object" ? "expense.pick" : step === "delete" ? "expense.deleteQ" : existing ? "expense.edit" : "expense.new");
 
   return (
     <Tray title={title} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
@@ -246,7 +247,9 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             <button type="button" className="chip" onClick={() => setStep("split")}>
               {splitLabel}
             </button>
-            <DateChip value={date} label={dayLabel(date)} onChange={setDate} />
+            <button type="button" className="chip" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => setStep("date")}>
+              {dayLabel(date)}
+            </button>
           </div>
           {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back when
               the keyboard has gone, so the tap that ended the typing lands on what was under the finger. */}
@@ -321,6 +324,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           {action}
         </>
       )}
+
+      {step === "date" && <DateStep value={date} onPick={(day) => (setDate(day), setStep("amount"))} />}
 
       {step === "object" && (
         <>

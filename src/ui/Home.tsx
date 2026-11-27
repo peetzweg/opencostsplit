@@ -9,6 +9,7 @@ import { back, go } from "../router";
 import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
 import { haptic } from "./haptics";
 import { GearIcon, PlusIcon } from "./icons";
+import { setMyName } from "./me";
 import { installLabel, SettingsTray } from "./Settings";
 import { Tray, Trays } from "./tray";
 
@@ -98,13 +99,6 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
           <GearIcon />
         </button>
       }
-      dock={
-        spaces && !empty ? (
-          <button className="button primary big" onClick={() => setTray("new")}>
-            <PlusIcon size={20} /> {t("home.newGroup")}
-          </button>
-        ) : undefined
-      }
     >
       {empty && (
         <section className="empty">
@@ -155,6 +149,12 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
           })}
         </ul>
       )}
+      {/* Opening a group is what this screen is for. A new one is a quiet button under them: there when it's wanted. */}
+      {spaces && !empty && (
+        <button className="button new-group" onClick={() => setTray("new")}>
+          <PlusIcon size={18} /> {t("home.newGroup")}
+        </button>
+      )}
       {spaces && !empty && <InstallHint onOpen={() => setTray("install")} />}
       <Trays>
         {tray === "new" && <NewGroup key="new" onClose={close} />}
@@ -185,9 +185,10 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     if (!title.trim() || !name.trim()) return;
     localStorage.setItem("split.currency", currency);
-    lastName.set(name.trim());
     // On this device only. Nothing reaches the server until the group is shared.
     const space = await createLocalSpace(title.trim().slice(0, 120), { info: { currency }, name: name.trim() });
+    // The name you gave is your name in the groups you already have, too.
+    void setMyName(name);
     haptic();
     onClose();
     go(`/g/${space.id}`, { replace: new URLSearchParams(location.search).has("new") });

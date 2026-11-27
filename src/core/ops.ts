@@ -98,6 +98,8 @@ export interface GroupState {
   payments: Payment[];
   /** The picture each member chose for themselves, by member id. Members who chose none aren't in it. */
   avatars: Record<string, string>;
+  /** When each of them chose it (the op's own time), so a client can tell which of two choices is the newer. */
+  avatarAt: Record<string, number>;
   /** Oldest first. */
   activity: Activity[];
 }
@@ -289,7 +291,7 @@ export function parseRemoval(body: unknown): { id: string } | string {
 const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
 
 export const groupReducer = {
-  initial: { expenses: [], payments: [], avatars: {}, activity: [] } as GroupState,
+  initial: { expenses: [], payments: [], avatars: {}, avatarAt: {}, activity: [] } as GroupState,
   /** Folds one op. Kinds, versions and bodies this build doesn't understand leave the state as it is. */
   apply(state: GroupState, op: Op): GroupState {
     const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
@@ -371,7 +373,7 @@ export const groupReducer = {
         // One's own, and nobody else's: it goes by who wrote the op. Not a line in the activity list.
         const avatar = parseAvatar(body);
         if (typeof avatar === "string" || !op.author) return state;
-        return { ...state, avatars: { ...state.avatars, [op.author]: avatar.animal } };
+        return { ...state, avatars: { ...state.avatars, [op.author]: avatar.animal }, avatarAt: { ...state.avatarAt, [op.author]: op.at } };
       }
       default:
         return state;

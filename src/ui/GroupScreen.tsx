@@ -5,8 +5,8 @@ import { rich, t, type MessageKey } from "../i18n";
 import { tier } from "../tier";
 import { go, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
-import { dayLabel, displayName, statusNote, timeAgo, useGroup, type Group } from "./group";
-import { ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
+import { dayLabel, displayName, goneNote, timeAgo, useGroup, type Group } from "./group";
+import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
 import { PAYMENT_OBJECT, objectOf } from "./objects";
 import { awaited, boop, land } from "./play";
 import { Money } from "./type";
@@ -79,7 +79,7 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
         </div>
       )}
       <Rejected group={group} />
-      {started && <Hero group={group} fade={settled} />}
+      {started && <Hero group={group} id={id} fade={settled} />}
       <Status group={group} />
       {(started || tab !== "expenses") && <Segments kind="tab" fade={settled} value={tab} options={tabs()} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
       <div className="panel" key={tab} data-fade={settled}>
@@ -144,15 +144,16 @@ function Rejected({ group }: { group: Group }) {
  * the group is paid while you watch, it gets its moment: the figure rolls down to nothing, a check
  * draws itself, and everyone hops. Once; after that it's just "All settled".
  */
-function Hero({ group, fade }: { group: Group; fade?: string }) {
-  const { net, me, state, watching, currency, people } = group;
+function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) {
+  const { net, me, state, watching, currency, people, money, canEdit } = group;
   const mine = (me && net.get(me)) || 0;
   // (Settled with whom? A group of one has nobody to be square with.)
   const allSettled = people.length > 1 && [...net.values()].every((n) => n === 0);
   const was = useRef(allSettled);
   const [moment, setMoment] = useState(false);
   useEffect(() => {
-    if (allSettled && !was.current) setMoment(true);
+    // (Settled in the tray, the moment was the tray's: it isn't played a second time behind it.)
+    if (allSettled && !was.current && !document.querySelector(".tray-layer")) setMoment(true);
     if (!allSettled) setMoment(false);
     was.current = allSettled;
   }, [allSettled]);
@@ -166,6 +167,26 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
     const target = el?.children[to] as HTMLElement | undefined;
     if (el && target) el.scrollTo({ left: target.offsetLeft - el.offsetLeft, behavior: tier() === "none" ? "auto" : "smooth" });
   };
+  // What a figure alone doesn't say: what someone paid against what their share came to, and who the
+  // difference is settled with (the fewest payments, the same list as under Balances).
+  const { paid, share } = totals(state);
+  const transfers = settle(net);
+  const about = (memberId: string | undefined, own: boolean) => {
+    if (!memberId || watching) return null;
+    const pays = transfers.filter((x) => x.from === memberId);
+    const gets = transfers.filter((x) => x.to === memberId);
+    const whom = [...gets.map((x) => t("hero.from", { who: group.who(x.from), name: group.name(x.from), amount: money(x.amount) })), ...pays.map((x) => t("hero.to", { who: group.who(x.to), name: group.name(x.to), amount: money(x.amount) }))];
+    return (
+      <div className="hero-about">
+        <div data-testid="paid-share">{t("hero.paidShare", { paid: money(paid.get(memberId) ?? 0), share: money(share.get(memberId) ?? 0) })}</div>
+        {/* Your own, with one person to settle with: the button under it says so already. */}
+        <div data-testid="settles-with">{whom.length > (own && canEdit ? 1 : 0) ? whom.join(", ") : "\u00a0"}</div>
+      </div>
+    );
+  };
+  // Settling up sits with the figure it settles. One person to pay: by name.
+  const myDebts = transfers.filter((x) => x.from === me);
+  const involved = transfers.some((x) => x.from === me || x.to === me);
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
       <div
@@ -192,6 +213,7 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
               <Money minor={Math.abs(mine)} currency={currency} />
             )}
           </div>
+          {!allSettled && about(me, true)}
         </div>
         {others.map((m) => {
           const theirs = net.get(m.id) ?? 0;
@@ -202,6 +224,7 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
               <div className="hero-figure" data-text={theirs === 0 ? t("hero.settledWord") : group.money(Math.abs(theirs))}>
                 {theirs === 0 ? <span className="hero-settled">{t("hero.settledWord")}</span> : <Money minor={Math.abs(theirs)} currency={currency} />}
               </div>
+              {about(m.id, false)}
             </div>
           );
         })}
@@ -219,6 +242,11 @@ function Hero({ group, fade }: { group: Group; fade?: string }) {
         <div className="hero-total" data-testid="total-spent">
           {t("hero.total", { amount: group.money(totals(state).spent) })}
         </div>
+      )}
+      {canEdit && involved && (
+        <button className="button hero-settle" onClick={() => go(`/g/${id}/settle?mine`)}>
+          {myDebts.length === 1 && transfers.filter((x) => x.to === me).length === 0 ? t("settle.payBack", { name: group.name(myDebts[0]!.to) }) : t("settle.up")}
+        </button>
       )}
       {allSettled && !watching && (
         <div className="hero-crowd" aria-hidden="true">
@@ -316,7 +344,6 @@ function Expenses({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       ))}
-      {!group.watching && <p className="footnote">{t("total.spent", { amount: money(totals(state).spent) })}</p>}
     </div>
   );
 }
@@ -343,7 +370,7 @@ function Balances({ group, id }: { group: Group; id: string }) {
               </span>
               <div className="grow">
                 <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
-                {statusNote(m) && <div className="row-sub">{statusNote(m)}</div>}
+                {goneNote(m) && <div className="row-sub">{goneNote(m)}</div>}
               </div>
               <div className="right">{amount === 0 ? <span className="muted">{t("balances.settled")}</span> : <span className="amount">{money(amount, true)}</span>}</div>
             </li>
@@ -353,25 +380,41 @@ function Balances({ group, id }: { group: Group; id: string }) {
       {transfers.length > 0 && (
         <section>
           <h3 className="heading">{t("balances.toSettle")}</h3>
+          {/* Each line is the way into settling it: a tap, and it asks "paid?". */}
           <ul className="list transfers">
-            {transfers.map((x) => (
-              <li key={`${x.from}-${x.to}`} className="row-static">
-                <div className="grow">
-                  <div className="row-title">{t("transfer.line", { pair: pair(x.from, x.to), from: name(x.from), to: name(x.to) })}</div>
-                  <div className="row-sub">{statusNote(member(x.from)) ? t("transfer.note", { amount: money(x.amount), status: statusNote(member(x.from)) }) : money(x.amount)}</div>
-                </div>
-                {canEdit && (
-                  <button className="capsule" onClick={() => go(`/g/${id}/pay?from=${x.from}&to=${x.to}&amount=${x.amount}`)}>
-                    {t("transfer.mark")}
-                  </button>
-                )}
-              </li>
-            ))}
+            {transfers.map((x) => {
+              const line = (
+                <>
+                  <div className="grow">
+                    <div className="row-title">{t("transfer.line", { pair: pair(x.from, x.to), from: name(x.from), to: name(x.to) })}</div>
+                    {goneNote(member(x.from)) && <div className="row-sub">{goneNote(member(x.from))}</div>}
+                  </div>
+                  <span className="amount">{money(x.amount)}</span>
+                </>
+              );
+              return (
+                <li key={`${x.from}-${x.to}`} data-from={name(x.from)} data-to={name(x.to)}>
+                  {canEdit ? (
+                    <button className="row-link" onClick={() => go(`/g/${id}/settle?from=${x.from}&to=${x.to}`)}>
+                      {line}
+                      <ChevronIcon />
+                    </button>
+                  ) : (
+                    <div className="row-static">{line}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
+      {canEdit && transfers.length > 1 && (
+        <button className="button" onClick={() => go(`/g/${id}/settle`)}>
+          {t("settle.up")}
+        </button>
+      )}
       {canEdit && people.length > 1 && (
-        <button className="text-button" onClick={() => go(`/g/${id}/pay`)}>
+        <button className="text-button quiet" onClick={() => go(`/g/${id}/pay`)}>
           {t("balances.record")}
         </button>
       )}

@@ -141,7 +141,8 @@ for (const tier of TIERS) {
   await page.getByRole("button", { name: "Add people" }).click();
   for (const name of ["Bob", "Carol"]) {
     await page.getByPlaceholder("Add someone by name…").fill(name);
-    await rec(`add-person-${name}`, () => page.getByRole("button", { name: "Add", exact: true }).click(), 500);
+    await rec(`add-person-${name}`, () => page.getByRole("button", { name: "Add", exact: true }).click(), 700);
+    await rec(`add-person-${name}-later`, () => page.locator(".tray-layer:not([data-leaving]) .tray").getByRole("button", { name: "Later" }).click(), 700);
   }
   await rec("pop-people-to-group", () => page.locator("#root").getByRole("button", { name: "Back", exact: true }).click(), 700);
 

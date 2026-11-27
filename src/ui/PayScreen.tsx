@@ -4,7 +4,8 @@ import { uid } from "@peetzweg/spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
 import { rich, t } from "../i18n";
 import { back } from "../router";
-import { Avatar, DateChip, Thing } from "./bits";
+import { Avatar, Thing } from "./bits";
+import { DateStep } from "./dates";
 import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { Keypad, press, type Key } from "./keypad";
@@ -57,7 +58,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   const home = `/g/${id}/balances`;
   const decimals = currencyDigits(currency);
   const [paymentId] = useState(uid);
-  const [step, setStep] = useState<"amount" | "from" | "to">("amount");
+  const [step, setStep] = useState<"amount" | "from" | "to" | "date">("amount");
   const [payer, setPayer] = useState(from ?? me ?? "");
   const [payee, setPayee] = useState(to ?? "");
   const [amountText, setAmountText] = useState(amount ? plainAmount(amount, currency) : "");
@@ -95,7 +96,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   });
   const pick = step === "from" ? setPayer : setPayee;
   return (
-    <Tray title={t(step === "from" ? "pay.whoPaid" : step === "to" ? "pay.whoGot" : "pay.record.title")} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
+    <Tray title={t(step === "from" ? "pay.whoPaid" : step === "to" ? "pay.whoGot" : step === "date" ? "date.title" : "pay.record.title")} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
       {step === "amount" ? (
         <>
           <div className="entry">
@@ -121,13 +122,17 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
                 </button>
               ),
             })}
-            <DateChip value={date} label={dayLabel(date)} onChange={setDate} />
+            <button type="button" className="chip" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => setStep("date")}>
+              {dayLabel(date)}
+            </button>
           </div>
           <Keypad onKey={type} onPaste={paste} decimals={decimals} />
           <button className="button primary big" onClick={() => void save()}>
             <Morph text={value > 0 ? t("pay.record", { amount: group.money(value) }) : t("pay.recordEmpty")} />
           </button>
         </>
+      ) : step === "date" ? (
+        <DateStep value={date} onPick={(day) => (setDate(day), setStep("amount"))} />
       ) : (
         <ul className="people tray-scroll">
           {people

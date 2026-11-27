@@ -61,4 +61,7 @@ export const displayName = (m: Pick<Member, "name"> | undefined) => m?.name || t
 /** "not joined yet", "left": what to say after a name, if anything. */
 export const statusNote = (m: Pick<Member, "status"> | undefined) => (m?.status === "placeholder" ? t("status.placeholder") : m?.status === "left" ? t("status.left") : m?.status === "removed" ? t("status.removed") : undefined);
 
+/** The same without "not joined yet": whether someone has joined is the People screen's business, and nobody else's. */
+export const goneNote = (m: Pick<Member, "status"> | undefined) => (m?.status === "placeholder" ? undefined : statusNote(m));
+
 export { dayLabel, timeAgo } from "../i18n";
