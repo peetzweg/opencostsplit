@@ -2090,6 +2090,16 @@ blockquote {
   color: var(--label-3);
 }
 
+/* The steps, played (packages/install-guide). The app's name on the drawn page is in the display face. */
+.install-guide {
+  --install-guide-display: var(--display, inherit);
+  --install-guide-radius: 22px;
+}
+
+.install-guide[data-state="fallback"] + .install-why {
+  display: none;
+}
+
 .install-icon {
   align-self: center;
   width: 72px;

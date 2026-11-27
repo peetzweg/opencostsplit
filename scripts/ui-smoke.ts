@@ -1396,6 +1396,51 @@ await alice.getByRole("button", { name: "Yes, delete for everyone" }).click();
 check("alice deletes the group and is back at her list", (await visible(alice, "Flat")) && (await alice.getByText("Lisbon 2026").count()) === 0);
 check("bob is told it was deleted, and keeps his copy until he removes it", await visible(bob, /This group was deleted by its owner/, 15_000));
 
+// 20. Adding the app to the Home Screen is shown, not told (packages/install-guide) ------------------------------
+{
+  const agents = {
+    iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1",
+    android: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36",
+    firefox: "Mozilla/5.0 (Android 16; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0",
+  };
+  const install = async (userAgent: string, locale: string, reducedMotion: "reduce" | "no-preference") => {
+    const context = await browser.newContext({ userAgent, locale, reducedMotion, viewport: { width: 402, height: 760 }, hasTouch: true });
+    const page = await context.newPage();
+    await page.goto(BASE);
+    await page.getByRole("button", { name: /^(Settings|Einstellungen)$/ }).click();
+    await page.getByRole("button", { name: /Home Screen|Home-Bildschirm/ }).first().click();
+    await page.waitForSelector("install-guide[data-state]");
+    await page.waitForTimeout(700);
+    const seen = await page.evaluate(() => {
+      const guide = document.querySelector("install-guide")!;
+      const root = guide.shadowRoot!;
+      const stage = root.querySelector<HTMLElement>(".stage");
+      const tray = guide.closest<HTMLElement>(".tray")!.getBoundingClientRect();
+      const box = guide.getBoundingClientRect();
+      return {
+        state: guide.getAttribute("data-state"),
+        said: stage?.getAttribute("aria-label") ?? "",
+        running: root.getAnimations().filter((a) => a.playState === "running").length,
+        frames: root.querySelectorAll(".frame").length,
+        inside: box.left >= tray.left && box.right <= tray.right && box.bottom <= innerHeight,
+        why: getComputedStyle(document.querySelector(".install-why")!).display !== "none",
+        fallback: getComputedStyle(guide.querySelector(".stack")!).display !== "none" && !!(guide.querySelector(".stack") as HTMLElement).offsetParent,
+      };
+    });
+    await context.close();
+    return seen;
+  };
+  const iphone = await install(agents.iphone, "en-US", "no-preference");
+  check("install, Safari on an iPhone: the steps play as a loop, inside the tray, with one line under it saying why", iphone.state === "guide" && iphone.running > 10 && iphone.inside && iphone.why && !iphone.fallback, iphone);
+  check("install, Safari on an iPhone: and a screen reader is told them in words", /Share, then View More, then Add to Home Screen, then Add/.test(iphone.said), iphone.said);
+  const german = await install(agents.android, "de-DE", "no-preference");
+  check("install, Chrome on Android, in German: Chrome's own steps, in Chrome's own German", german.state === "guide" && /Zum Startbildschirm hinzufügen, dann Installieren/.test(german.said), german);
+  const calm = await install(agents.iphone, "en-US", "reduce");
+  check("install, less motion: six numbered still frames, and nothing moves", calm.state === "guide" && calm.frames === 6 && calm.running === 0 && calm.inside, calm);
+  const other = await install(agents.firefox, "en-US", "no-preference");
+  check("install, a browser there is no picture for: the line of text, and nothing else", other.state === "fallback" && other.fallback && !other.why, other);
+}
+
 await browser.close();
 console.log(`\n${failures ? `❌ ${failures} of ${checks} failed` : `✅ all ${checks} passed`}`);
 process.exit(failures ? 1 : 0);

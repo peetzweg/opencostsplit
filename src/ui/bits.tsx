@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import "@peetzweg/install-guide";
+import type {} from "@peetzweg/install-guide/react";
 import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
-import { APP_NAME } from "../../app.config";
-import { rich, t, wordLocale } from "../i18n";
+import { APP_NAME, APP_TAGLINE } from "../../app.config";
+import { language, rich, t, wordLocale } from "../i18n";
 import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
@@ -12,6 +14,7 @@ import { ANIMALS, animalColour, animalUrl, type Animal } from "./animals";
 import { objectUrl } from "./objects";
 import { boop } from "./play";
 import { toast } from "./toast";
+import { useTier } from "../tier";
 import { finePointer } from "../wide";
 
 // ---- layout ----
@@ -214,20 +217,38 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
 
 // ---- install ----
 
-/** How to put the app on the Home Screen, in one line: a real button on Android and desktop Chrome, the steps on iOS. */
+const ICON = "/apple-touch-icon-180x180.png";
+
+/**
+ * How to put the app on the Home Screen. Where Chrome offers its prompt, a real button. Otherwise the
+ * steps are shown, not told: `<install-guide>` plays them as they look in this very browser (Safari on an
+ * iPhone, Chrome on Android), in the app's language and at the motion tier the phone can draw. A browser
+ * it has no picture for gets the old line of text, which is what the element's children are.
+ */
 export function InstallSteps() {
   const canPrompt = usePwa((s) => s.canPrompt);
-  return (
-    <div className="stack">
-      <img className="install-icon" src="/apple-touch-icon-180x180.png" alt="" />
-      <p className="tray-text center">
-        {canPrompt ? t("install.prompt") : isIosSafari ? rich("install.ios", { share: <ShareIcon size={18} /> }) : t("install.other")}
-      </p>
-      {canPrompt && (
+  const tier = useTier();
+  if (canPrompt) {
+    return (
+      <div className="stack">
+        <img className="install-icon" src={ICON} alt="" />
+        <p className="tray-text center">{t("install.prompt")}</p>
         <button className="button primary" onClick={() => void promptInstall()}>
           {t("install.button")}
         </button>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      <install-guide className="install-guide" name={APP_NAME} long-name={`${APP_NAME} · ${APP_TAGLINE}`} icon={ICON} lang={language()} motion={tier}>
+        <div className="stack">
+          <img className="install-icon" src={ICON} alt="" />
+          <p className="tray-text center">{isIosSafari ? rich("install.ios", { share: <ShareIcon size={18} /> }) : t("install.other")}</p>
+        </div>
+      </install-guide>
+      {/* The animation says how; this one line says why. (The fallback text says both.) */}
+      <p className="tray-text center install-why">{t("install.prompt")}</p>
     </div>
   );
 }
@@ -244,7 +265,7 @@ export function InstallHint({ onOpen }: { onOpen: () => void }) {
   return (
     <aside className="hint">
       <button className="hint-main" onClick={onOpen}>
-        <img src="/apple-touch-icon-180x180.png" alt="" />
+        <img src={ICON} alt="" />
         <span>{finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("install.hint", { app: APP_NAME })}</span>
       </button>
       <button className="icon-button hint-close" aria-label={t("install.dismiss")} onClick={dismissInstallHint}>
