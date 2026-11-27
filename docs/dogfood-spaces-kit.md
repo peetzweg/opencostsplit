@@ -316,9 +316,19 @@ A targeted pass, not a rewrite: the words that read like bookkeeping went, the r
 
 The UI suite measures the longest of these on an iPhone SE at 320 and 375 px, in all three languages: the quiet line under the balances, the tray's title beside its close button, and the button with a four-figure amount in it ("1.234,56 € zurückgezahlt").
 
+## Our own objects, and you teach it (2026-11-27)
+
+The Fluent emoji give way to our own 3D set (notes/objects-v1; the style and the rules are in the handbook, `design/objects.md`). An expense stands for a **concept** ("coffee", 189 of them, `objects.concepts.ts`) drawn in one of its **variants** (two espressos, two cappuccinos, a moka pot…).
+
+- **Assets.** `pnpm -F costsplit objects <masters>` turns the finished 1024 px PNGs (batch1/ … batchN/, a later batch replacing the same file in an earlier one) into WebP at 128 px (lists, the picker) and 256 px (the tray's big one), writes `objects.art.ts` (which variants each concept has, which concepts are `STILL_ON_FLUENT`, which have `NO_PICTURE_YET`) and removes Fluent pictures nothing uses any more. Run it again whenever more pictures arrive. 251 pictures for 147 concepts: 128 px 899 KB, 256 px 1.3 MB, Fluent left 95 KB. The 128s and the Fluent ones are precached (994 KB, under the 2 MB budget); the 256s didn't fit as well, so each is kept the first time it's shown, and until then the tray shows the 128.
+- **Matching** (`objects.ts`): a brand or shop anywhere first (`objects.brands.ts`, taken out of the word table: "Coffee at Edeka" is groceries), then the word table, then a word half typed or misspelt. The word table points at the new concepts where the set has them (museum, gym, takeaway, tapas, holiday rental, streaming…).
+- **Variants**: an ordinary word takes its variant from the expense id, so a list of coffees varies; a name (a brand, a picked or taught picture, an unknown place) from the normalised description, so every "Edeka" looks the same. Unknown names get one of the receipt's five variants the same way.
+- **You teach it** (`taught.ts`): the picture on the tray is a button; the picker searches the concepts in all three languages, offers what the description could be and what you picked lately first, and says the pick is remembered ("“Kolo” gets the one you pick, from now on"). The pick becomes a rule from the description's name, the words that aren't ordinary ones ("kolo"), to the concept; forgiving (case, accents, one slip from five letters, a letter doubled), the longest rule first. A pick for a plain word ("Dinner") teaches the device nothing: it stays that expense's, and the group's. Rules live in IndexedDB (`costsplit-pictures`), apply in every group, survive updates, ride along in the transfer link as a `pics.…` part the kit ignores, and can be forgotten in Settings → Your pictures (the row shows only once there is one).
+- **Order**: picked on the expense, your rules, the group's own hand picks for the same name (from its log, latest wins), brands, words, the receipt. The expense stores the concept (`icon`) when it was picked or taught, unless the group would show the same without it; old Fluent ids still read as their concept.
+
 ## Tests
 
-As of round 7 and the copy pass after it (2026-11-27):
+As of round 7 and the copy pass after it (2026-11-27). Since our own objects (same day): 69 unit tests (13 for the matching and the pictures, 10 for teaching: the Kolo story, typos, precedence, a rule replaced, a rule removed, a reload and an update, offline, the group's picks, the transfer link) and 402 UI checks against a build (the Kolo story across two phones, after a reload and offline, and Settings → Your pictures), all passing.
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |

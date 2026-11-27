@@ -252,9 +252,11 @@ N people never need more than N − 1 payments; they need fewer exactly when the
 
 ## 10. Icons
 
-`icon` is an id from the reference app's set of pictures (141 of Microsoft's Fluent emoji, `docs/dogfood-costsplit.md`, round 3). The server checks only the shape. A client that does not know an id shows its own pick.
+`icon` is a concept id: what the expense is, not how it's drawn ("coffee", "train-tickets", "rent"). The reference app's 189 concepts are in `apps/costsplit/src/ui/objects.concepts.ts`, with their names in English, German and Spanish; how a client draws a concept, and which variant, is its own business. The server checks only the shape. A client that does not know an id shows its own pick.
 
-**Open:** the list of ids is not written anywhere a second client can read. Options: publish the list as a registry with the spec; switch the field to a Unicode emoji string, which every platform can draw; or declare it a hint with no shared meaning. An emoji string is the most portable.
+Expenses written before 2026-11-27 may hold the id of one of the 141 Fluent emoji the app used first ("hot-beverage", "clinking-beer-mugs"); each of those belongs to one concept (the `legacy` column of the same file), and a client should read it as that concept.
+
+**Open:** the list of ids is not yet published where a second client can read it. Options: publish the list as a registry with the spec; switch the field to a Unicode emoji string, which every platform can draw; or declare it a hint with no shared meaning. An emoji string is the most portable.
 
 ## 11. Fields a client does not know
 

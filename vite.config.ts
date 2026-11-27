@@ -108,8 +108,13 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
         // Not the four icon sets: a device needs only the one it shows, and fetches it with the page.
         // Each file is kept the first time it's used (below), so the chosen icon is there offline.
-        globIgnores: ["**/apple-splash-*", "**/og.*", "icons/**"],
-        runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith("/icons/"), handler: "StaleWhileRevalidate", options: { cacheName: "icons", expiration: { maxEntries: 40 } } }],
+        // Nor the objects' big pictures (256 px): with the 128s every expense has its picture offline, under the
+        // 2 MB budget; a 256 is kept the first time it's shown (scripts/objects.ts, `Thing` in bits.tsx).
+        globIgnores: ["**/apple-splash-*", "**/og.*", "icons/**", "objects/v1/*.256.webp"],
+        runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith("/icons/"), handler: "StaleWhileRevalidate", options: { cacheName: "icons", expiration: { maxEntries: 40 } } },
+          { urlPattern: ({ url }) => url.pathname.startsWith("/objects/v1/") && url.pathname.endsWith(".256.webp"), handler: "CacheFirst", options: { cacheName: "objects-256", expiration: { maxEntries: 600 } } },
+        ],
         // The first time the app is opened, the service worker takes the page over as soon as it has the
         // files, not at the next launch: an object that was never shown still loads with no network. (A
         // later version still waits until src/pwa.ts lets it in.)

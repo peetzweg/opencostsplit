@@ -174,7 +174,7 @@ check("in the description there's still one caret: the field's own, and the amou
 await tray(alice).getByLabel("What for?").blur();
 check("…and it's back at the amount when the field is left", (await carets(alice)).own === 1 && (await carets(alice)).field === 0, await carets(alice));
 check("only with both does it say what it will add", (await seen(tray(alice).getByRole("button", { name: "Add €90.00" }).waitFor({ timeout: 3000 }))) && (await tray(alice).getByRole("button", { name: "Next" }).count()) === 0);
-check("an expense gets a picture from what it's called", await hasObject(tray(alice), "fork-and-knife-with-plate"));
+check("an expense gets a picture from what it's called", await hasObject(tray(alice), "restaurant-meal"));
 await tray(alice).getByRole("button", { name: "Split equally" }).click();
 check("the split tray shows each person's share", (await share(alice, "Carol")) === "€45.00" && (await share(alice, "Alice")) === "€45.00");
 await tray(alice).getByRole("button", { name: "Carol", exact: true }).click();
@@ -240,7 +240,7 @@ await startExpense(alice, "Wine", "10");
 await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
 await tray(alice).getByLabel("Search pictures").fill("pizza");
 check("searching for a picture, the search field has the only caret", (await tray(alice).getByLabel("Search pictures").focus(), JSON.stringify(await carets(alice))) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
-await tray(alice).getByRole("button", { name: "pizza", exact: true }).click();
+await tray(alice).getByRole("button", { name: "Pizza", exact: true }).click();
 check("a picture can be chosen by hand", await hasObject(tray(alice), "pizza"));
 await tray(alice).getByRole("button", { name: "Split equally" }).click();
 await tray(alice).getByRole("radio", { name: "By amount" }).click();
@@ -252,6 +252,40 @@ check("the amounts add up to the cent", (await figure(alice, "total")) === "€1
 await save(alice);
 check("alice's wine appears on bob's phone with his part of it", (await seen(expenseRow(bob, "Wine").waitFor({ timeout: 10_000 }))) && (await expenseRow(bob, "Wine").innerText()).includes("€6.67"));
 check("…and the picture she chose, not the one the word would give", await hasObject(expenseRow(bob, "Wine"), "pizza"));
+
+// 5b. You teach it: "Kolo" is a café. Pick the coffee once, and it's coffee from then on ------------------
+const pictureIn = (page: Page) => tray(page).locator(".entry-thing img.thing").getAttribute("data-object");
+await startExpense(alice, "Kolo", "4.20");
+check("a name nobody knows gets the neutral picture", await hasObject(tray(alice), "receipt"));
+await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
+check("the picker says a pick is remembered for the name", await visible(alice, "“Kolo” gets the one you pick, from now on."));
+await tray(alice).getByLabel("Search pictures").fill("kaff");
+check("…and finds the coffee by its German name", (await tray(alice).locator(".objects button").first().getAttribute("aria-label")) === "Coffee");
+await tray(alice).getByRole("button", { name: "Coffee", exact: true }).click();
+check("one tap, and it's back with the coffee", await hasObject(tray(alice), "coffee"));
+await save(alice);
+check("bob sees Kolo as coffee too: the expense keeps the picture", (await seen(expenseRow(bob, "Kolo").waitFor({ timeout: 10_000 }))) && (await hasObject(expenseRow(bob, "Kolo"), "coffee")));
+await startExpense(alice, "kollo Kaffee", "3.90");
+check("from then on, written any way, Kolo is coffee", (await pictureIn(alice)) === "coffee");
+await closeSheet(alice);
+await startExpense(bob, "Kolo", "2");
+check("…and the group learned it: on bob's phone the next Kolo is coffee", (await pictureIn(bob)) === "coffee");
+await closeSheet(bob);
+await alice.reload();
+await startExpense(alice, "KOLO, Sonntag", "5");
+check("…after a reload too", (await pictureIn(alice)) === "coffee");
+await closeSheet(alice);
+await alice.context().setOffline(true);
+await startExpense(alice, "Café Kolo", "3");
+check("…and with no network", (await pictureIn(alice)) === "coffee");
+await closeSheet(alice);
+await alice.context().setOffline(false);
+await alice.locator(".tray-layer").waitFor({ state: "detached" });
+// (Kolo goes again, so the balances below are as they were.)
+await expenseRow(alice, "Kolo").click();
+await tray(alice).getByRole("button", { name: "Delete", exact: true }).click();
+await tray(alice).getByRole("button", { name: "Delete expense" }).click();
+await expenseRow(bob, "Kolo").waitFor({ state: "detached", timeout: 10_000 });
 
 // 6. Carol claims the name alice added for her -------------------------------------------------------
 await people(alice);
@@ -495,8 +529,14 @@ await shot(alice, "group-list");
 await alice.getByRole("button", { name: "Settings" }).click();
 check("settings are a tray over the list, and offer the move to another device", (await tray(alice).count()) === 1 && (await visible(alice, "Use on another device")));
 await shot(alice, "settings");
+await tray(alice).getByRole("button", { name: "Your pictures" }).click();
+check("Settings → Your pictures lists what you taught it: Kolo, as coffee", (await seen(tray(alice).locator(".your-pictures li", { hasText: "Kolo" }).filter({ hasText: "Coffee" }).waitFor({ timeout: 3000 }))) && (await tray(alice).locator(".your-pictures li").count()) === 1);
+await tray(alice).getByRole("button", { name: "Forget “Kolo”" }).click();
+check("…and one tap forgets it", (await seen(tray(alice).locator(".your-pictures").waitFor({ state: "detached", timeout: 3000 }))) && (await visible(alice, /Tap an expense’s picture/)));
+await trayBack(alice);
+check("…with nothing left to manage, the row goes", (await tray(alice).getByRole("button", { name: "Your pictures" }).count()) === 0);
 await tray(alice).getByRole("button", { name: /^About/ }).click();
-check("about says where the pictures are from, and keeps which build this is out of sight", (await visible(alice, /Fluent Emoji/)) && (await alice.getByTestId("build").count()) === 0);
+check("about says where the pictures are from, and keeps which build this is out of sight", (await visible(alice, /our own, drawn for Open Cost Split/)) && (await alice.getByTestId("build").count()) === 0);
 // A long press on the app's icon.
 await tray(alice).getByRole("button", { name: /hold for the build/ }).dispatchEvent("pointerdown");
 check("…until the icon is held down", (await seen(alice.getByTestId("build").waitFor({ timeout: 3000 }))) && /build \w+/.test(await alice.getByTestId("build").innerText()));
@@ -557,7 +597,7 @@ await closeSheet(alice);
   await tray(lucia).getByLabel("¿En qué?").blur();
   await tray(lucia).getByRole("button", { name: /^Añadir 9,50\s€$/ }).click();
   check("…down to the sentences: \"Pagaste 9,50 €\"", (await seen(expenseRow(lucia, "Cena").waitFor())) && /Pagaste 9,50\s€/.test(await expenseRow(lucia, "Cena").innerText()), await expenseRow(lucia, "Cena").innerText());
-  check("…and its own words for what things are: a dinner gets a plate", await hasObject(expenseRow(lucia, "Cena"), "fork-and-knife-with-plate"));
+  check("…and its own words for what things are: a dinner gets a plate", await hasObject(expenseRow(lucia, "Cena"), "restaurant-meal"));
   await shot(lucia, "es-group");
 
   const fleur = await device("fleur", "light", "fr-FR");
@@ -1235,7 +1275,7 @@ const NAMED = "window.__name = (f) => f";
   // The last debt in the group: the one moment.
   await anna.locator(".transfers li .row-link").click();
   await tray(anna).getByRole("button", { name: /^Paid €/ }).click();
-  check("the last debt paid: the mugs, 'All settled', everyone, and one button", (await seen(tray(anna).getByTestId("settled").waitFor({ timeout: 5000 }))) && (await hasObject(tray(anna), "clinking-beer-mugs")) && (await tray(anna).locator(".settled-words").innerText()) === "All settled" && (await tray(anna).locator(".settled .avatar").count()) === 4 && (await tray(anna).getByRole("button", { name: "Done" }).count()) === 1);
+  check("the last debt paid: the mugs, 'All settled', everyone, and one button", (await seen(tray(anna).getByTestId("settled").waitFor({ timeout: 5000 }))) && (await hasObject(tray(anna), "beer")) && (await tray(anna).locator(".settled-words").innerText()) === "All settled" && (await tray(anna).locator(".settled .avatar").count()) === 4 && (await tray(anna).getByRole("button", { name: "Done" }).count()) === 1);
   check("…with no confetti: nothing drawn but what's there", (await anna.locator("canvas, [class*=confetti], [class*=particle]").count()) === 0 && (await anna.locator(".hero[data-moment]").count()) === 0);
   await onePrimary(anna, "all settled", 1);
   await shot(anna, "round7-all-settled");

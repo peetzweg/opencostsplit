@@ -8,10 +8,13 @@ import { iconImage, setIcon, useIcon } from "../icon";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
 import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { setAnimals, useAnimals } from "./animals";
-import { DeviceLink, FormRow, InstallSteps } from "./bits";
+import { DeviceLink, FormRow, InstallSteps, Thing } from "./bits";
 import { PasteLink } from "./Home";
 import { haptic } from "./haptics";
-import { ChevronIcon } from "./icons";
+import { ChevronIcon, MinusIcon } from "./icons";
+import { conceptName } from "./objects";
+import { taught, useTaught } from "./pictures";
+import { language } from "../i18n";
 import { Tray } from "./tray";
 import { finePointer } from "../wide";
 
@@ -22,9 +25,9 @@ void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 /** On a computer it's "Install Open Cost Split"; there is no Home Screen to add it to. */
 export const installLabel = () => (finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("settings.install"));
 
-type Step = "main" | "device" | "paste" | "install" | "icon" | "about";
+type Step = "main" | "device" | "paste" | "install" | "icon" | "pictures" | "about";
 const title = (step: Step) =>
-  step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : step === "icon" ? t("settings.icon") : t("settings.about", { app: APP_NAME });
+  step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : step === "icon" ? t("settings.icon") : step === "pictures" ? t("settings.pictures") : t("settings.about", { app: APP_NAME });
 
 /** The app itself, as a tray over the list of groups: your name, moving to another device, installing it, updates. */
 export function SettingsTray({ onClose }: { onClose: () => void }) {
@@ -43,6 +46,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
   const [build, setBuild] = useState(false);
   const animals = useAnimals();
   const icon = useIcon();
+  const { rules } = useTaught();
   const press = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refreshStorage = async () => setPersisted((persistedBefore = await navigator.storage?.persisted?.()));
   useEffect(() => void refreshStorage(), []);
@@ -88,6 +92,8 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
               </button>
             </li>
           </ul>
+          {/* Only once there's something in it: nothing to manage until you've picked a picture. */}
+          {rules.length > 0 && <ul className="list">{row(t("settings.pictures"), () => setStep("pictures"))}</ul>}
           <ul className="list">
             {canMove && row(t("settings.useOther"), () => setStep("device"))}
             {row(t("settings.openInvite"), () => setStep("paste"))}
@@ -102,6 +108,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
       {step === "paste" && <PasteLink onDone={onClose} />}
       {step === "install" && <InstallSteps />}
       {step === "icon" && <IconPicker />}
+      {step === "pictures" && <YourPictures />}
       {step === "about" && (
         <div className="about">
           {/* Which build this is sits behind a long press: nobody needs it until something is wrong. (From otomo.) */}
@@ -119,6 +126,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           <p className="tray-text">{t("about.local")}</p>
           <p className="tray-text">
             {rich("about.objects", {
+              app: APP_NAME,
               a: (chunks) => (
                 <a href="/objects/LICENSE.txt" target="_blank" rel="noreferrer">
                   {chunks}
@@ -141,6 +149,38 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </Tray>
+  );
+}
+
+/**
+ * The pictures you taught it: each name, and what it gets. A tap on the minus forgets one; the next
+ * expense of that name goes back to what the words say. Newest first.
+ */
+function YourPictures() {
+  const { rules } = useTaught();
+  const lang = language();
+  const names = lang === "de" ? 1 : lang === "es" ? 2 : 0;
+  const sorted = [...rules].sort((a, b) => b.at - a.at);
+  return (
+    <div className="stack">
+      <p className="tray-text">{t(sorted.length ? "pictures.text" : "pictures.empty")}</p>
+      {sorted.length > 0 && (
+        <ul className="list your-pictures tray-scroll">
+          {sorted.map((r) => (
+            <li key={r.key} className="taught">
+              <Thing id={r.concept} size={40} still />
+              <div className="grow">
+                <div className="row-title">{r.label}</div>
+                <div className="row-sub">{conceptName(r.concept, names)}</div>
+              </div>
+              <button type="button" className="icon-button forget" aria-label={t("pictures.forget", { name: r.label })} onClick={() => (haptic(), void taught.remove(r.key))}>
+                <MinusIcon size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

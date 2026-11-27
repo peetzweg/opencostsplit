@@ -12,7 +12,9 @@ import type { Group } from "./group";
 import { haptic } from "./haptics";
 import { BackIcon, CloseIcon, ShareIcon } from "./icons";
 import { ANIMALS, animalColour, animalUrl, type Animal } from "./animals";
-import { objectUrl } from "./objects";
+import { conceptOf, DEFAULT_OBJECT, objectUrl } from "./objects";
+import { taught } from "./pictures";
+import { rulesToLink } from "./taught";
 import { boop } from "./play";
 import { toast } from "./toast";
 import { useTier } from "../tier";
@@ -206,7 +208,9 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
         onClick={() => {
           setWorking(true);
           setError(undefined);
-          createTransferLink({ spaceId }).then(setMade, (e: Error) => setError(navigator.onLine ? e.message : t("error.offline"))).finally(() => setWorking(false));
+          createTransferLink({ spaceId })
+            // Your taught pictures go along, as one more part the kit leaves alone (taught.ts). Not with a link for one group.
+            .then((link) => setMade(spaceId ? link : { ...link, url: [link.url, rulesToLink(taught.get().rules)].filter(Boolean).join(",") }), (e: Error) => setError(navigator.onLine ? e.message : t("error.offline"))).finally(() => setWorking(false));
         }}
       >
         {working ? t("invite.making") : t("device.make")}
@@ -321,11 +325,34 @@ export function AnimalPicker({ value, onChange, label }: { value?: string; onCha
 }
 
 /**
- * One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. With no
- * network in the app's very first minute it may not be on the phone yet; then there's a gap, not a broken image.
+ * One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. `id` is a
+ * concept ("coffee", or an old Fluent id), in one of its variants. Up to 48 px it's the 128 px file (crisp
+ * on a 3× screen at list size), bigger the 256; that one is kept the first time it's seen, so the very
+ * first time it's wanted with no network it falls back to the 128. With no network in the app's very
+ * first minute it may not be on the device at all; then there's a gap, not a broken image.
  */
-export function Thing({ id, size = 40, still }: { id: string; size?: number; still?: boolean }) {
-  return <img className="thing" src={objectUrl(id)} width={size} height={size} alt="" draggable={false} data-object={id} onError={(e) => (e.currentTarget.style.visibility = "hidden")} onLoad={(e) => (e.currentTarget.style.visibility = "")} onPointerDown={still ? undefined : (e) => boop(e.currentTarget)} />;
+export function Thing({ id, variant = 0, size = 40, still }: { id: string; variant?: number; size?: number; still?: boolean }) {
+  const concept = conceptOf(id) ?? DEFAULT_OBJECT;
+  const picture = { concept, variant };
+  const small = objectUrl(picture, 128);
+  const src = size > 48 ? objectUrl(picture, 256) : small;
+  return (
+    <img
+      className="thing"
+      src={src}
+      width={size}
+      height={size}
+      alt=""
+      draggable={false}
+      decoding="async"
+      data-object={concept}
+      data-variant={variant || undefined}
+      data-fluent={src.includes("/v1/") ? undefined : ""}
+      onError={(e) => (e.currentTarget.src.endsWith(".256.webp") ? (e.currentTarget.src = small) : (e.currentTarget.style.visibility = "hidden"))}
+      onLoad={(e) => (e.currentTarget.style.visibility = "")}
+      onPointerDown={still ? undefined : (e) => boop(e.currentTarget)}
+    />
+  );
 }
 
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "CAD", "AUD", "NZD", "TRY", "THB", "VND", "IDR", "INR", "KRW", "CNY", "HKD", "SGD", "MXN", "BRL", "ZAR", "AED", "ILS", "MAD", "EGP"];

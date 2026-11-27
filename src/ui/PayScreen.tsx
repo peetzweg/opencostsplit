@@ -33,7 +33,7 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
         {payment ? (
           <>
             <div className="entry">
-              <Thing id={PAYMENT_OBJECT} size={72} />
+              <Thing id={PAYMENT_OBJECT} variant={1} size={72} />
               <Money className="figure" minor={payment.amount} currency={currency} />
               <p className="tray-text">{t("pay.detail", { pair: pair(payment.from, payment.to), from: name(payment.from), to: name(payment.to), day: dayLabel(payment.date) })}</p>
             </div>
@@ -101,7 +101,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
         <>
           <div className="entry">
             <div className="entry-thing">
-              <Thing id={PAYMENT_OBJECT} size={72} />
+              <Thing id={PAYMENT_OBJECT} variant={1} size={72} />
             </div>
             <div className="figure" ref={figure} data-testid="amount">
               <Typed text={amountText} currency={currency} caret />

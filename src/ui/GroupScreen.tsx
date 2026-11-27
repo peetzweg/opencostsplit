@@ -7,7 +7,8 @@ import { go, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, goneNote, timeAgo, useGroup, type Group } from "./group";
 import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
-import { PAYMENT_OBJECT, objectOf } from "./objects";
+import { PAYMENT_OBJECT, type Picture } from "./objects";
+import { usePictureOf } from "./pictures";
 import { awaited, boop, land } from "./play";
 import { Money } from "./type";
 
@@ -253,12 +254,12 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
 }
 
 /** The object at the head of a row. If it's on its way here from the tray, this is where it lands. */
-function RowThing({ id, object }: { id: string; object: string }) {
+function RowThing({ id, picture }: { id: string; picture: Picture }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => land(id, ref.current?.querySelector("img")), [id]);
   return (
     <span className="row-thing" ref={ref}>
-      <Thing id={object} size={40} />
+      <Thing id={picture.concept} variant={picture.variant} size={40} />
     </span>
   );
 }
@@ -267,6 +268,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
   const { state, me, money, name, who, pair, canEdit, people } = group;
   const shared = Boolean(group.space?.shared);
   const settled = useSettled();
+  const pictureOf = usePictureOf(state.expenses);
   type Row = { date: string; at: number } & ({ expense: Expense } | { payment: Payment });
   const rows: Row[] = [...state.expenses.map((expense) => ({ date: expense.date, at: expense.createdAt, expense })), ...state.payments.map((payment) => ({ date: payment.date, at: payment.createdAt, payment }))].sort(
     (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at),
@@ -303,7 +305,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                   return (
                     <li key={p.id} data-landing={awaited(p.id) ? "" : undefined}>
                       <button className="row-link" onClick={() => canEdit && go(`/g/${id}/pay?edit=${p.id}`)}>
-                        <RowThing id={p.id} object={PAYMENT_OBJECT} />
+                        <RowThing id={p.id} picture={{ concept: PAYMENT_OBJECT, variant: 1 }} />
                         <div className="grow">
                           <div className="row-title">{t("row.payment", { pair: pair(p.from, p.to), from: name(p.from), to: name(p.to) })}</div>
                           <div className="row-sub">
@@ -320,7 +322,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                 return (
                   <li key={e.id} data-landing={awaited(e.id) ? "" : undefined}>
                     <button className="row-link" onClick={() => go(`/g/${id}/e/${e.id}`)}>
-                      <RowThing id={e.id} object={objectOf(e)} />
+                      <RowThing id={e.id} picture={pictureOf(e)} />
                       <div className="grow">
                         <div className="row-title">{e.description}</div>
                         <div className="row-sub">

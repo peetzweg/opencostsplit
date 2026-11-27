@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
+import { acceptArrivingRules } from "./pictures";
 import { useInvite } from "@peetzweg/spaces-kit/react";
 import { currencyOf, groupInitials } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
@@ -169,7 +170,7 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
               disabled={busy}
               onClick={() => {
                 setBusy(true);
-                acceptTransfer(passes).then(setResult, (e: Error) => (setError(e.message), setBusy(false)));
+                acceptTransfer(passes).then((r) => (r.added > 0 && acceptArrivingRules(), setResult(r)), (e: Error) => (setError(e.message), setBusy(false)));
               }}
             >
               {busy ? t("arrive.adding") : t("arrive.add", { n: passes.length })}

@@ -163,7 +163,7 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
         <>
           <div className="settled" data-testid="settled">
             <span className="settled-thing">
-              <Thing id="clinking-beer-mugs" size={104} />
+              <Thing id="beer" variant={3} size={104} />
             </span>
             <p className="settled-words">{t("hero.allSettled")}</p>
             <div className="hero-crowd" aria-hidden="true">
@@ -220,7 +220,7 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
           <div className="settle-pair">
             <Avatar {...group.face(current.from)} size={64} />
             <span className="settle-coin" ref={coin}>
-              <Thing id={PAYMENT_OBJECT} size={44} still />
+              <Thing id={PAYMENT_OBJECT} variant={1} size={44} still />
             </span>
             <Avatar {...group.face(current.to)} size={64} />
           </div>

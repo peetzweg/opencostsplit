@@ -15,7 +15,8 @@
     "e2e": "tsx scripts/e2e.ts",
     "ui": "tsx scripts/ui-smoke.ts",
     "motion": "tsx scripts/motion-audit.ts",
-    "icons": "tsx scripts/icons.ts"
+    "icons": "tsx scripts/icons.ts",
+    "objects": "tsx scripts/objects.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

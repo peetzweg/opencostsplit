@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
 import { finePointer } from "../wide";
@@ -13,7 +13,9 @@ import { dayLabel, displayName, useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { ArrowIcon } from "./icons";
 import { Keypad, press, type Key } from "./keypad";
-import { objectFor, objectOf, searchObjects } from "./objects";
+import { conceptName, conceptOf, guessesFor, pictureOf, searchObjects, type Concept, type Picture } from "./objects";
+import { taught, useLearned, useTaught } from "./pictures";
+import { keyFor } from "./taught";
 import { boop, launch, shake } from "./play";
 import { Tray } from "./tray";
 import { Money, Morph, Typed } from "./type";
@@ -44,10 +46,11 @@ export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string 
 /** For someone who can look but not change: what it was, who paid, who owes what. */
 function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Expense; onClose: () => void }) {
   const { money, name, who, currency } = group;
+  const picture = pictureOf(expense, useLearned(group.state.expenses));
   return (
     <Tray title={expense.description} onClose={onClose}>
       <div className="entry">
-        <Thing id={objectOf(expense)} size={72} />
+        <Thing id={picture.concept} variant={picture.variant} size={72} />
         <Money className="figure" minor={expense.amount} currency={currency} />
         <p className="tray-text">{t("expense.paidOn", { who: who(expense.payer), name: name(expense.payer), day: dayLabel(expense.date) })}</p>
       </div>
@@ -77,7 +80,10 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const [amountText, setAmountText] = useState(existing ? trim(plainAmount(existing.amount, currency)) : "");
   const [payer, setPayer] = useState(existing?.payer ?? me ?? candidates[0]?.id ?? "");
   const [date, setDate] = useState(existing?.date ?? today());
-  const [chosen, setChosen] = useState(existing?.icon);
+  // The picture chosen by hand: the expense's own, or one picked in this tray (and then remembered, `taught.ts`).
+  const [chosen, setChosen] = useState(() => conceptOf(existing?.icon));
+  const [pickedHere, setPickedHere] = useState(false);
+  const learned = useLearned(group.state.expenses);
   // Shares can't be made here any more; an expense that was split that way keeps it until its split is touched.
   const [mode, setMode] = useState<"equal" | "exact" | "shares">(existing?.split.mode ?? "equal");
   // New people who join while the tray is open are in an equal split unless taken out: track who's out, not who's in.
@@ -110,8 +116,17 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const amount = mode === "exact" ? sum(Object.values(exactAmounts)) : (parseAmount(amountText, currency) ?? 0);
   const among = candidates.filter((m) => !excluded.has(m.id)).map((m) => m.id);
   const split: ExpenseDraft["split"] = mode === "equal" ? { mode, among } : mode === "exact" ? { mode, amounts: exactAmounts } : { mode, weights: existing?.split.mode === "shares" ? existing.split.weights : {} };
-  const object = chosen ?? objectFor(description);
-  const icon = chosen && chosen !== objectFor(description) ? chosen : undefined;
+  const shownFor = (words: string) => pictureOf({ id: expenseId, icon: chosen, description: words }, learned);
+  const picture = shownFor(description);
+  const pictureKey = (p: Picture) => `${p.concept}--${p.variant}`;
+  // The picture pops in when the words point to another concept.
+  const popIfNew = (words: string) => {
+    const next = shownFor(words);
+    if (next.concept !== picture.concept) setPopped(pictureKey(next));
+  };
+  // Stored with the expense when it's a choice: picked here or before, or what you taught it. Then everyone
+  // in the group sees it, and the group learns it too. Not when the others would see the same without it.
+  const icon = (picture.why === "picked" || picture.why === "taught") && picture.concept !== pictureOf({ id: expenseId, description }, { group: learned.group }).concept ? picture.concept : undefined;
   const body = amount > 0 ? draftExpense({ description: description.trim() || "–", amount, payer, date, split, icon }, expenseId) : "enter an amount";
   const owed = typeof body === "string" ? undefined : body.owed;
 
@@ -171,6 +186,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   async function save() {
     if (amount <= 0 || !description.trim()) return next();
     if (!payer || !isDate(date) || typeof body === "string") return shake(figure.current);
+    // A picture picked here is remembered for this name, on this device, from now on.
+    if (pickedHere && chosen) void taught.pick(description.trim(), chosen);
     // The object leaves the tray for its place in the list; the row that gets it calls `land`.
     if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("img"));
     // Stored and shown at once; sent when there's a connection.
@@ -224,8 +241,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           <div className="entry">
             {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label={t("expense.picture")} onClick={() => (setQuery(""), setStep("object"))}>
-              <span key={object} data-pop={popped === object ? "" : undefined}>
-                <Thing id={object} size={72} still />
+              <span key={pictureKey(picture)} data-pop={popped === pictureKey(picture) ? "" : undefined}>
+                <Thing id={picture.concept} variant={picture.variant} size={72} still />
               </span>
             </button>
             <div className="figure" ref={figure} data-testid="amount">
@@ -237,7 +254,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), popIfNew(e.target.value))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
           <div className="chips" hidden={squeezed}>
@@ -327,20 +344,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
 
       {step === "date" && <DateStep value={date} onPick={(day) => (setDate(day), setStep("amount"))} />}
 
-      {step === "object" && (
-        <>
-          <input className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("search.placeholder")} aria-label={t("search.pictures")} autoCapitalize="off" autoCorrect="off" enterKeyHint="search" />
-          <ul className="objects tray-scroll">
-            {searchObjects(query).map((o) => (
-              <li key={o.id}>
-                <button type="button" aria-label={o.name} aria-pressed={o.id === object} onClick={() => (setChosen(o.id), setStep("amount"))}>
-                  <Thing id={o.id} size={44} still />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {step === "object" && <PicturePicker description={description} current={picture.concept} query={query} onQuery={setQuery} onPick={(concept) => (setChosen(concept), setPickedHere(true), setPopped(pictureKey(pictureOf({ id: expenseId, icon: concept, description }, learned))), setStep("amount"))} />}
 
       {step === "delete" && (
         <>
@@ -351,6 +355,56 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
         </>
       )}
     </Tray>
+  );
+}
+
+/**
+ * Choosing the picture: search in any of the three languages, as forgiving as the matching. With nothing
+ * typed, first what the description could be and what you picked lately, then everything. One tap picks,
+ * and the line above says it's remembered for the name.
+ */
+function PicturePicker({ description, current, query, onQuery, onPick }: { description: string; current: string; query: string; onQuery: (q: string) => void; onPick: (concept: string) => void }) {
+  const saved = useTaught();
+  const lang = language();
+  const names = lang === "de" ? 1 : lang === "es" ? 2 : 0;
+  const key = keyFor(description);
+  const results = query.trim() ? searchObjects(query) : undefined;
+  const firstRow = useMemo(() => {
+    const ids = [...guessesFor(description), ...saved.recent].filter((id, i, all) => conceptOf(id) && all.indexOf(id) === i);
+    return ids.slice(0, 10);
+  }, [description, saved.recent]);
+  const grid = (concepts: string[], label?: string) => (
+    <ul className="objects" aria-label={label}>
+      {concepts.map((id) => (
+        <li key={id}>
+          <button type="button" aria-label={conceptName(id, names)} title={conceptName(id, names)} aria-pressed={id === current} onClick={() => onPick(id)}>
+            <Thing id={id} size={44} still />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const ids = (list: Concept[]) => list.map((c) => c.id);
+  return (
+    <>
+      <input className="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search.placeholder")} aria-label={t("search.pictures")} autoCapitalize="off" autoCorrect="off" enterKeyHint="search" />
+      {key && <p className="picker-hint">{t("picker.teach", { name: key.label })}</p>}
+      <div className="tray-scroll picker">
+        {results ? (
+          results.length ? (
+            grid(ids(results))
+          ) : (
+            <p className="picker-none">{t("picker.none")}</p>
+          )
+        ) : (
+          <>
+            {firstRow.length > 0 && grid(firstRow, t("picker.suggested"))}
+            {firstRow.length > 0 && <hr className="picker-rule" />}
+            {grid(ids(searchObjects("")), t("picker.all"))}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
