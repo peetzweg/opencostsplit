@@ -11,7 +11,7 @@ MUST, SHOULD and MAY are used in the usual sense.
 | Thing | Where it lives | Source |
 | --- | --- | --- |
 | **Group** | One space. Its title is the space's title | kit |
-| **Currency** | `space.info.currency`, three uppercase letters. Missing or malformed means `EUR` | `currencyOf` in `core/ops.ts` |
+| **Currency** | `space.info.currency`, an ISO 4217 code. Missing or malformed means `EUR`. Fixed once the group has an expense or payment (section 9) | `currencyOf` in `core/ops.ts` |
 | **People** | The space's members: `{ id, name, role, status, joinedAt }`. Placeholders and people who left count as people | kit, `docs/protocol.md` |
 | **Expense** | Made by `expense.add`, replaced by `expense.edit`, dropped by `expense.remove` | `core/ops.ts` |
 | **Payment** | A settle-up: one person gave another money outside the app. Made by `payment.add`, dropped by `payment.remove` | `core/ops.ts` |
@@ -40,7 +40,7 @@ All five kinds are at body version 1 (`OP_VERSION` in `core/ops.ts`). `v` missin
 | Kind | Body | Effect |
 | --- | --- | --- |
 | `expense.add` | Expense | Adds an expense. **The op's id is the expense's id** |
-| `expense.edit` | Expense plus `id` | Replaces the expense with that id. The last edit in `seq` order wins |
+| `expense.edit` | Expense plus `id` | Replaces the expense with that id. Refused if someone else changed it after the edit's `seen` (section 5); otherwise the last edit in `seq` order wins |
 | `expense.remove` | `{ id }` | Drops the expense |
 | `payment.add` | Payment | Adds a payment. The op's id is the payment's id |
 | `payment.remove` | `{ id }` | Drops the payment |
@@ -157,7 +157,7 @@ Checked values, from running the core:
 | Kind | Accepted when |
 | --- | --- |
 | `expense.add` | The body passes 3.1 and 3.2 with the op's id as seed; `payer` and every key of `owed` are members of the space |
-| `expense.edit` | `body.id` names an expense that was added and not removed; then as `expense.add`, with `body.id` as seed |
+| `expense.edit` | `body.id` names an expense that was added and not removed; the op's `seen`, if present, is not older than the last change to that expense by someone else; then as `expense.add`, with `body.id` as seed |
 | `expense.remove` | The body is `{ id }` and nothing else; `body.id` names an expense that was ever added (removing twice is accepted and does nothing) |
 | `payment.add` | The body passes 3.3; `from` and `to` are members |
 | `payment.remove` | The body is `{ id }` and nothing else; `body.id` names a payment that was ever added |
@@ -168,8 +168,10 @@ Notes:
 
 - "Member" means any row in the member list: active, placeholder, left or removed. An expense can name someone who has left.
 - There is no ownership of entries. Any editor may edit or remove anyone's expense or payment.
-- To answer "does this id exist, and was it removed", the server keeps a table `entries (id, type, removed)` updated in `onApplied` (`entryChange` in `core/rules.ts`). It is not visible to clients.
-- An edit of an expense that someone deleted in the meantime is refused: "this expense was deleted in the meantime". This is the only conflict the server arbitrates beyond ordering.
+- To answer "does this id exist, and was it removed, and who changed it last", the server keeps a table `entries (id, type, removed, changed_seq, changed_by)` updated in `onApplied` (`entryChange` in `core/rules.ts`). It is not visible to clients.
+- An edit of an expense that someone deleted in the meantime is refused: "this expense was deleted in the meantime".
+- **Stale edits.** An op may carry `seen`, the highest `seq` its client had when it made it (`docs/protocol.md`, "Conflicts"). An `expense.edit` is refused with "someone else changed this expense in the meantime" when the expense was added or changed after `seen` by another member. The author's own changes don't count, so a run of offline edits goes through. Without `seen` the edit is accepted, and the last edit in `seq` order wins, as before. A client SHOULD send `seen`, and MUST show a refused edit rather than drop it; the newer version stays. Removing is not checked this way.
+- **Settings.** The server checks `space.info` as well (the kit's `canApplySystem`): its fields are `currency` and `x` and nothing else, `currency` is an ISO 4217 code, and it can't change once the group has an expense or payment that isn't removed (section 9).
 - The kit applies its own checks first: op size (16 KB), rate, log caps, kind and id shape (`docs/protocol.md`).
 - Because every body is checked field by field, what an app op can put in the log is bounded by this spec, not by the kit's 16 KB: a description of 140 code points, up to 200 participants, and 1 KB of `x`.
 
@@ -241,14 +243,14 @@ N people never need more than N − 1 payments; they need fewer exactly when the
 
 ## 9. Currency
 
-- `space.info` is `{ "currency": "EUR" }`, set when the group is made and changed with the kit's `space.info` op (admins only).
+- `space.info` is `{ "currency": "EUR" }`, set when the group is made and changed with the kit's `space.info` op (admins only), while the group has no expense or payment. After that it is fixed: "the currency can't change once there are expenses". Converting amounts to another currency is not offered.
 - The number of decimals comes from the runtime's `Intl` data (`currencyDigits` in `core/money.ts`): 2 for EUR, 0 for JPY, 3 for KWD.
 - Decimals matter only for typing and showing amounts. All arithmetic is in minor units.
 
 **Open:** two problems here.
 
 1. `Intl` data differs between runtimes and changes over time. Two clients could read 1250 as 12.50 and as 1250. The spec should carry its own table (ISO 4217 minor units), or the group should store its digits in `info`.
-2. Changing the currency does not convert anything; every stored amount is reinterpreted. EUR to JPY turns 12.50 € into ¥1250. Either forbid changing currency once an expense exists, or restrict a change to currencies with the same number of decimals.
+2. ~~Changing the currency does not convert anything; every stored amount is reinterpreted.~~ **Decided** (2026-11-27): the currency is fixed once the group has an expense or payment that isn't removed. A deliberate conversion could come later as an op of its own.
 
 ## 10. Icons
 
@@ -369,7 +371,7 @@ Anna: 5000 × 2 / 3 = 3333, remainder 1. Ben: 5000 × 1 / 3 = 1666, remainder 2.
 | --- | --- | --- |
 | 1 | ~~Unknown fields: refuse, or allow a capped extension object that edits must preserve?~~ **Decided:** refused, with one 1 KB object `x` that the fold merges across edits | 11 |
 | 2 | Currency digits: a table in the spec, or stored in the group's info? | 9 |
-| 3 | May a group's currency change once it has expenses? | 9 |
+| 3 | ~~May a group's currency change once it has expenses?~~ **Decided:** no; while the group has none it may | 9 |
 | 4 | Icons: a published registry, a Unicode emoji, or a hint with no shared meaning? | 10 |
 | 5 | ~~An edit without `icon`: keep the old one or clear it?~~ **Decided:** it clears it; only `x` is merged | 3.4 |
 | 6 | Settle-up: mandatory algorithm, or "any list that zeroes the balances"? | 8 |
