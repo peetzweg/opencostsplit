@@ -228,18 +228,86 @@ What each phone gets, measured in the simulator:
 - **`vite preview` with the Cloudflare plugin doesn't see a rebuild.** A build under a running preview server is answered with `index.html` for the new script's address, and the browser caches that for a year. Restart it after every build.
 - Not checked: any iOS before 26 (no simulator runtime here), and whether a copy already on a Home Screen picks up the new bar style on its own or has to be removed and added again. If the strip is still there after an update, re-adding it is the way.
 
+## Round 7: people and their links, settling up, one name, one black button (2026-11-27)
+
+What the owner asked for after using round 6 with friends, and what it meant for the kit.
+
+### What changed in the app
+
+- **A name is a placeholder until its person joins, and the link is how they join.** Adding someone by name offers their link at once ("Send Anna their link", with a quiet "Later"). The note says what opening it does. On the People screen, and nowhere else, someone who hasn't joined has a dashed, empty circle. A link can be sent again, and to someone who has already joined (a new phone), by anyone who can edit, with the note that the phone they use now is signed out.
+- **"Already on the list?"** on the join screen of a link meant for a whole chat: the names nobody has joined as, to pick from, instead of becoming a second Anna.
+- **Settling up is a flow of its own** (`src/ui/Settle.tsx`): the fewest payments, one at a time, the two people and the amount, "Paid" or "Not yet", the amount changeable for a part of it. It's opened from the figure at the top ("Pay Polo back") and from each line under Balances, works with no connection like an expense, and when the last debt is gone the mugs clink: the group's one moment.
+- **Each person's card** under the figure says what the list doesn't: paid against share, and who the difference is settled with.
+- **The day** is a step of the tray (`src/ui/dates.tsx`), never the browser's own picker: today, yesterday, the days before by name, then a month in the app's type and language.
+- **The picture finds its word** in three languages (`src/ui/objects.ts`, `objects.words.ts`): plurals, compounds, a word half typed, a slip of the finger, shops and brands. Whatever is unclear keeps the receipt.
+- **Your name is one name** in every group (`src/ui/me.ts`): an app rule, on top of a kit that keeps a name per space.
+
+### One black button a screen
+
+The rule, written down because it will be broken by accident otherwise: **a screen, or a tray, has at most one black button, and it is what the screen is for.**
+
+| Where | The black button | What isn't |
+| --- | --- | --- |
+| Home, no groups yet | New group | "I have an invite link" is a line of text |
+| Home with groups | none: the screen is for opening a group | "New group" is a grey button under the list, on a phone and in the list pane of a wide window |
+| A group | Add expense, always | Settling up is a grey button by the figure it settles; the lines under Balances are rows |
+| People | none | In a person's tray: "Send … their link" |
+| A tray | its last step's action ("Add €12.00", "Paid €17.50", "Done") | "Later", "Not yet", "Delete": text |
+
+Settling up doesn't take over from "Add expense" when a trip looks finished. The app can't know that it is, and a button that changes places is harder to find than one that is always grey and always by the figure. If the owner wants it to lead, the honest trigger is a deliberate one: round 8's "close the group".
+
+The UI suite counts `.button.primary` that can be seen, per screen and per tray, on a phone and at 1440 px.
+
+### For the kit
+
+Three changes, in the CHANGELOG under "Unreleased", with tests in both apps' e2e:
+
+| What the app needed | In the kit |
+| --- | --- |
+| Sending a link again must not leave two that work, the second of which would sign out whoever used the first | One claim link per member works at a time: a new one revokes the unused one before it |
+| Editors re-send a link to someone who has joined | `config.claimRole` (default `"admin"`, as before). Never for the owner, yourself, or someone an admin removed |
+| "Already on the list?" | The preview of an ordinary invite lists `placeholders`; `POST /join { as }` joins as one. Only a placeholder, only at or below the invite's role |
+
+And what it didn't need, on purpose: **one name everywhere is the app's rule, not the kit's.** otomo wants people free to be someone else in each group. The app does it with what's there (`store.spaces()`, `peekSpace`, `dispatch("member.name")`, `onSpacesChanged`), about 90 lines. Two things it had to work out that a helper would have to as well, if a second app ever wants this:
+- *Which name is the current one* when two of your devices disagree. The newest `member.name` you wrote in any group wins (ops carry their own time); this device's own stamp is only newer if the rename was made here.
+- *A group that only lives on this device* is renamed by a queued op like any other, and the op goes out when the group is first shared.
+
+New open items for the list above:
+
+14. **Making a claim link right after `member.add` fails** ("no such member") when the op hasn't reached the server: the invite goes over HTTP, the op over the socket. In a group that was never shared it fails every time, because `publishSpace` returns before the queue is sent. The app waits (`client.whenSynced`) before asking. Seen only in the simulator; the headless suite always took the slow path. Wanted: `createInvite({ memberId })` that waits for that member's op itself, or item 6's `whenConfirmed(opId)`.
+15. **A refusal has no code** (round 5 said so for ops): "that name has been taken meanwhile" from `POST /join` is matched by its status, 409, which also means "offer another member id". The client retries the second kind once, so the app sees only the first; it works by luck of the order.
+16. **An invite's preview can't say who added a placeholder**, so "Alice already added you as Anna" is only said on a claim link, where the inviter is known.
+
+### What the simulator showed
+
+Installed to the Home Screen, software keyboard on, iOS 26.5, driven by a throwaway XCUITest (rebuilt: round 6's was thrown away, which cost an hour; it reads commands from a folder, so one build drives any flow. Worth keeping in `scripts/` next time).
+
+- **The Home Screen label.** iPhone 17: "Open Cost Split", in full. iPhone SE: "OpenCostSplit": iOS takes the spaces out before it would cut the name short. Nothing was shortened on our side.
+- **The white strip is gone** (item 10): with the keyboard up, the page between the tray and the bar over the keyboard is dimmed like the rest. The backdrop is `position: fixed` and reaches well past the layer, which with the keyboard up is only what the page thinks can be seen.
+- **The bug in open item 14**, found by doing what the owner asked for (add, then send at once) in a group made a minute before.
+- On an iPhone SE the three chips of an expense wrap to two rows once the day isn't "Today" ("Yesterday" is longer); round 6's tray gives way and everything still fits. The group's figure, its two lines, the total and the settle button fill most of an SE's first screen: the list starts at the fold.
+
+### The animation checklist, used
+
+`pnpm -F costsplit motion` now records the date step, "Later", and settling up through to the moment. It caught two things in new code that the eye had missed, both from item 2 and 3 of the checklist: the coin that crosses from payer to payee snapped back to the middle before the step changed (no `fill: forwards`), and where the balances were behind the tray it was launched towards a row that wasn't on screen and hung in the air for half a second (round 5's glitch 3 again). A third was a race, not a glitch: the balances update the instant a payment is stored, so the tray saw "nothing left to ask" and closed before the moment could be shown.
+
+### What only production showed
+
+The UI suite's phone read 30 frames a second where it draws 60, twice in two runs against production and never locally, and so went without its motion. `src/tier.ts` took one reading 600 ms after the start and kept it for the whole visit; a first load over a real network was busy at just that moment. A slow reading is now taken again a second later before it's believed. On its own, opened fresh, production measured 60 every time, so this was a narrow window; but it was one unlucky moment away from a visit with no rolling digits, which is the opposite of what the tier is for.
+
 ## Tests
 
-As of round 6 (2026-11-27):
+As of round 7 (2026-11-27):
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
-| Unit tests (`pnpm -F costsplit test`): the core, and the translations | 41 (36 core, 5 for the three dictionaries) | pass | n/a |
-| `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 98 | pass | pass |
-| `scripts/ui-smoke.ts`: phones at 390 px, a German, a Spanish and a French phone, a 1440 px window in Chrome, Firefox and WebKit; from round 6 five phone sizes with a played keyboard, the installed app in light and dark, and the focus ring | 266 against `vite dev`, 274 against a build (8 PWA checks) | pass | pass (274) |
-| `scripts/motion-audit.ts` (`pnpm -F costsplit motion`): 48 interactions recorded frame by frame in each motion tier, at phone or desktop size | contact sheets to look at, plus numbers per frame | nothing flagged | n/a |
-| iOS simulator, software keyboard, driven by a throwaway XCUITest, **in Safari and installed to the Home Screen**: iPhone SE (3rd gen) and iPhone 17 on iOS 26.5, iPhone 17 on iOS 27 | by eye, from screenshots and `recordVideo` frames: `apps/costsplit/docs/screens/round6-*` | done | iOS 27 checked against production, in both |
-| `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | not rerun: the kit wasn't touched this round | not rerun |
+| Unit tests (`pnpm -F costsplit test`): the core, the translations, and the picture match | 50 (36 core, 5 for the three dictionaries, 9 for the pictures: 713 descriptions and 147 that must stay the receipt) | pass | n/a |
+| `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 111 | pass | pass |
+| `scripts/ui-smoke.ts`: as in round 6, plus round 7's section: links, "Already on the list?", settling up (offline, part payments, one by one, the moment), the cards, the date step, one name, one black button, rings, on English, German and Spanish phones | 360 against a build (8 of them the PWA checks) | pass | pass (360) |
+| `scripts/motion-audit.ts`: 55 interactions recorded frame by frame in each motion tier | contact sheets to look at, plus numbers per frame | nothing flagged | n/a |
+| iOS simulator, software keyboard, driven by a throwaway XCUITest, installed to the Home Screen: iPhone SE (3rd gen) and iPhone 17 on iOS 26.5 | by eye, from screenshots: `apps/costsplit/docs/screens/round7-se-*`, `round7-*-installed.png`, `round7-home-screen-label*.png` | done, against the local build | not repeated against production |
+| `apps/todo` e2e (the kit's own rules) | 155 | pass | not deployed: the kit change ships with costsplit |
+| `apps/todo` UI, `scripts/check-starter.sh` | unchanged | not rerun | not rerun |
 
 What the new checks cover: one caret at a time (six states); German grouping, the comma key, the sign after the amount, money in the device's format whatever the group's currency, Spanish sentences, English for a language the app doesn't speak, the override in Settings; unknown fields refused and `x` kept through edits (unit and against the server); the total under the hero; everyone else's balance by swipe and by dot; the desktop layout, an expense by keyboard alone, focus, hover, paste, three window sizes; the avatar switch, both ways, across phones.
 
