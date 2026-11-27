@@ -53,7 +53,8 @@ export function formatMoney(minor: number, currency: string, { locale, sign = fa
   try {
     return new Intl.NumberFormat(locale, { style: "currency", currency, signDisplay: sign ? "exceptZero" : "auto" }).format(value);
   } catch {
-    return `${sign && minor > 0 ? "+" : ""}${value.toFixed(digits)} ${currency}`;
+    // A code Intl doesn't know as a currency: the number in the same locale, and the code after it.
+    return `${new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: sign ? "exceptZero" : "auto" }).format(value)} ${currency}`;
   }
 }
 

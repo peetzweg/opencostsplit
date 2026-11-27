@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { today } from "../core/index.ts";
 import { t, wordLocale } from "../i18n";
+import { finePointer } from "../wide";
 import { BackIcon } from "./icons";
 
 const iso = (d: Date) => today(d);
@@ -31,9 +32,10 @@ function weekStart(locale: string): number {
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 /**
- * The day something happened: a step of a tray, like who paid. It rarely matters, so the likely answers
- * come first (today, yesterday, the days before by name), and a month to look through is under them.
- * Nothing after today. With a keyboard the arrows move through the days and Enter picks.
+ * The day something happened: a step of a tray, like who paid. A month to look through, and nothing
+ * else: no row of quick picks (weekdays by name above a calendar read oddly, and the calendar has today
+ * marked and chosen already). Nothing after today. With a keyboard the chosen day has the focus as the
+ * step opens, the arrows move through the days, and Enter picks.
  */
 export function DateStep({ value, onPick }: { value: string; onPick: (date: string) => void }) {
   const locale = wordLocale();
@@ -48,14 +50,17 @@ export function DateStep({ value, onPick }: { value: string; onPick: (date: stri
   const days = new Date(year, monthIndex, 0).getDate();
   const start = weekStart(locale);
   const lead = (first.getDay() - start + 7) % 7;
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" });
   const narrow = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
   const full = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const title = capital(new Intl.DateTimeFormat(locale, { month: "long", ...(year === Number(now.slice(0, 4)) ? {} : { year: "numeric" }) }).format(first));
   // (A Sunday, to count the week's days from.)
   const names = Array.from({ length: 7 }, (_, i) => narrow.format(new Date(2023, 0, 1 + ((start + i) % 7))));
-  const quick = [0, -1, -2, -3, -4].map((back) => shift(now, back));
   const latest = month >= now.slice(0, 7);
+
+  // Where there's a keyboard, it starts on the chosen day: Enter keeps it, the arrows move from it.
+  useEffect(() => {
+    if (finePointer()) grid.current?.querySelector<HTMLElement>('.day-cell[tabindex="0"]')?.focus({ preventScroll: true });
+  }, []);
 
   const turn = (by: number) => {
     const next = iso(new Date(year, monthIndex - 1 + by, 1)).slice(0, 7);
@@ -91,13 +96,6 @@ export function DateStep({ value, onPick }: { value: string; onPick: (date: stri
 
   return (
     <div className="dates">
-      <div className="date-quick">
-        {quick.map((day, i) => (
-          <button type="button" key={day} className="chip" aria-pressed={day === value} onClick={() => onPick(day)}>
-            {i === 0 ? t("day.today") : i === 1 ? t("day.yesterday") : capital(weekday.format(at(day)))}
-          </button>
-        ))}
-      </div>
       <div className="month" {...swiping}>
         <div className="month-head">
           <h3 className="month-title" aria-live="polite">

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
-import { language, t } from "../i18n";
+import { language, rich, shortDay, t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
 import { finePointer } from "../wide";
@@ -218,9 +218,11 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (step !== "amount" && step !== "split")) return;
-      // (Something in the tray that has the focus. What's behind the tray is out of reach, and doesn't count.)
-      const busy = (e.target as HTMLElement | null)?.closest?.("#overlays :is(input, select, textarea, button, a)");
-      if (busy) return;
+      // (Something in the tray that has the focus. What's behind the tray is out of reach, and doesn't count.
+      // By amount, a person is where the typing goes, not a button of their own: Enter is still the tray's.)
+      const at = e.target as HTMLElement | null;
+      const busy = at?.closest?.("#overlays :is(input, select, textarea, button, a)");
+      if (busy && !(mode === "exact" && step === "split" && busy.matches(".person"))) return;
       if (e.key === "Enter") {
         e.preventDefault();
         void save();
@@ -266,15 +268,16 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), popIfNew(e.target.value))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
-          <div className="chips" hidden={squeezed}>
-            <button type="button" className="chip" onClick={() => setStep("payer")}>
-              {t("chip.paid", { who: who(payer), name: name(payer) })}
+          {/* One line, always (styles.css, "chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
+          <div className="chips chips-line" hidden={squeezed}>
+            <button type="button" className="chip" aria-label={t("chip.paid", { who: who(payer), name: name(payer) })} onClick={() => setStep("payer")}>
+              {rich("chip.paid", { who: who(payer), name: <span className="chip-name">{group.short(payer)}</span> })}
             </button>
             <button type="button" className="chip" onClick={() => setStep("split")}>
               {splitLabel}
             </button>
             <button type="button" className="chip" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => setStep("date")}>
-              {dayLabel(date)}
+              {shortDay(date)}
             </button>
           </div>
           {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back when
@@ -329,6 +332,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                     aria-pressed={mode === "exact" ? m.id === selected : inIt}
                     aria-label={mode === "exact" ? t("split.amountFor", { name: displayName(m) }) : displayName(m)}
                     onClick={(e) => (mode === "exact" ? setSelected(m.id) : mode === "equal" ? toggle(m.id, e.currentTarget.querySelector(".avatar")) : (equally(), undefined))}
+                    // By amount, with a keyboard: Tab or an arrow to someone, and the digits are theirs.
+                    onFocus={() => mode === "exact" && setSelected(m.id)}
                   >
                     <Avatar {...group.face(m.id)} />
                     <span className="grow">{label(m, me)}</span>

@@ -72,7 +72,7 @@ async function amountFor(page: Page, member: string, amount: string) {
   await keys(page, "<<<<<<<<" + amount);
 }
 /**
- * Every caret on screen: the app's own (the green bar after an amount) that can be seen, and whether a
+ * Every caret on screen: the app's own (the bar after an amount) that can be seen, and whether a
  * real text field has the focus, which draws the system's. Together there must never be more than one.
  */
 const carets = (page: Page) =>
@@ -546,7 +546,7 @@ check("…until the icon is held down", (await seen(alice.getByTestId("build").w
 await trayBack(alice);
 await closeSheet(alice);
 
-// 17b. Languages, and numbers the way the device writes them ---------------------------------------------------
+// 17b. Languages, and numbers the way the app's language writes them ---------------------------------------------------
 {
   const hans = await device("hans", "light", "de-DE");
   await hans.goto(BASE);
@@ -560,16 +560,21 @@ await closeSheet(alice);
   check("the pad's decimal key is a comma there", (await tray(hans).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "," && (await tray(hans).getByRole("button", { name: "Komma" }).count()) === 1);
   await keys(hans, "1234.5");
   check("…the amount is grouped and marked the German way as it's typed", (await tray(hans).locator(".typed").getAttribute("data-shown")) === "1.234,5", await tray(hans).locator(".typed").getAttribute("data-shown"));
-  check("…and the currency's sign stands after it, where Germans write it", (await tray(hans).locator(".typed-sign[data-after]").innerText()) === "$" && (await tray(hans).locator(".typed > *").last().evaluate((el) => el.className)) === "typed-sign");
+  check("…and the currency's sign stands after it, where Germans write it", (await tray(hans).locator(".typed-sign[data-after]").innerText()) === "\u00a0$" && (await tray(hans).locator(".typed > *").last().evaluate((el) => el.className)) === "typed-sign");
   await keys(hans, "<<<<<<<");
   await hans.keyboard.type("25,5");
   check("a comma from a real keyboard is the decimal mark too", (await figure(hans, "amount")) === "25.5");
   await tray(hans).getByLabel("Wofür?").fill("Bier");
   await tray(hans).getByLabel("Wofür?").blur();
-  // The currency is the group's (dollars); how it's written is the phone's (German).
-  check("money is written the device's way, whatever the group's currency: 25,50 $", await seen(tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).waitFor({ timeout: 3000 })));
+  // The currency is the group's (dollars); how it's written is the app's language's (German).
+  check("money is written the German way, whatever the group's currency: 25,50 $", await seen(tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).waitFor({ timeout: 3000 })));
   check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Du zahlst Gleich geteilt Heute", await tray(hans).locator(".chips").innerText());
   check("…on one row, with the tray's button on the screen", (await tray(hans).locator(".chips").evaluate((el) => el.getBoundingClientRect().height)) < 56 && (await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)));
+  await hans.setViewportSize({ width: 375, height: 667 });
+  await hans.waitForTimeout(300);
+  const line = await tray(hans).locator(".chips").evaluate((el) => ({ rows: new Set([...el.children].map((c) => Math.round(c.getBoundingClientRect().top))).size, overflow: el.scrollWidth - el.clientWidth }));
+  check("…and on an iPhone SE's width too: one line, nothing scrolling sideways", line.rows === 1 && line.overflow <= 0, line);
+  await hans.setViewportSize({ width: 390, height: 844 });
   await shot(hans, "de-add-expense");
   await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).click();
   check("the list says it in German, with the day, and the total under the balances", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await hans.getByRole("tab", { name: "Stand" }).click(), await visible(hans, /25,50\s\$ insgesamt ausgegeben/)) && (await hans.getByRole("tab", { name: "Ausgaben" }).click(), true), await expenseRow(hans, "Bier").innerText());
@@ -578,7 +583,7 @@ await closeSheet(alice);
   await hans.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
   await hans.getByRole("button", { name: "Einstellungen" }).click();
   await shot(hans, "de-settings");
-  // The override: English words at once, with no reload; numbers stay with the region.
+  // The override: English words at once, with no reload, and English numbers with them.
   await tray(hans).getByLabel("Sprache").selectOption("en");
   check("Settings can override the language, and the app changes at once", (await seen(tray(hans).getByRole("button", { name: "Check for updates" }).waitFor({ timeout: 3000 }))) && (await hans.evaluate(() => document.documentElement.lang)) === "en" && (await visible(hans, "New group")));
   await hans.reload();
@@ -612,7 +617,7 @@ await closeSheet(alice);
   await fleur.getByLabel("Your name").fill("Fleur");
   await fleur.getByRole("button", { name: "Create group" }).click();
   await startExpense(fleur, "Vin", "7.5");
-  check("…while numbers stay the device's own: a comma on the pad, \"7,50 €\" on the button", (await tray(fleur).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "," && (await seen(tray(fleur).getByRole("button", { name: /^Add 7,50\s€$/ }).waitFor({ timeout: 3000 }))));
+  check("…and its numbers are the app's language's too, not the device's: a point on the pad, \"€7.50\" on the button", (await tray(fleur).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "." && (await seen(tray(fleur).getByRole("button", { name: /^Add €7\.50$/ }).waitFor({ timeout: 3000 }))));
 }
 
 // 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------
@@ -702,6 +707,67 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   // (Firefox gives a script-made paste event no clipboard, so there's nothing to check it with there.)
   if (engine !== "Firefox") say("an amount can be pasted", (await figure(page, "amount")) === "1234.56", await figure(page, "amount"));
   await page.keyboard.press("Escape");
+
+  // Every amount the pad takes, the keyboard takes too: real key events, in each engine (handbook pwa/keyboard.md).
+  // 1. A new expense's amount.
+  await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  await tray(page).waitFor();
+  await page.keyboard.type("12,5");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Delete");
+  say("keys: Backspace and Delete take a digit off, and the tray stays where it is (Safari's engine went back a page on Backspace)", (await figure(page, "amount")) === "12" && (await page.locator(".tray-layer").count()) === 1, await figure(page, "amount"));
+  await page.keyboard.press("Backspace");
+  // The number pad's keys, as Playwright sends them with Num Lock off (Home, Left, …): by where they are, they're digits.
+  for (const key of ["Numpad4", "NumpadDecimal", "Numpad2"]) await page.keyboard.press(key);
+  say("keys: the number pad's digits and its decimal key", (await figure(page, "amount")) === "14.2", await figure(page, "amount"));
+  await tray(page).locator('.keypad [data-key="5"]').click();
+  say("keys: a key on screen clicked with the mouse doesn't keep the focus", await page.evaluate(() => !document.activeElement?.closest(".keypad")));
+  await page.keyboard.press("Enter");
+  say("keys: …so Enter is the tray's button, not that key a second time", (await figure(page, "amount")) === "14.25" && (await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement)), await figure(page, "amount"));
+  await page.keyboard.type("Taxi 2.5");
+  say("keys: in the description, digits and marks are words: the amount doesn't change", (await tray(page).getByLabel("What for?").inputValue()) === "Taxi 2.5" && (await figure(page, "amount")) === "14.25");
+  say("keys: Tab never stops on the pad's twelve keys", await tray(page).locator(".keypad .key").evaluateAll((keys) => keys.length > 0 && keys.every((k) => (k as HTMLElement).tabIndex === -1)));
+  await page.keyboard.press("Escape");
+  await page.locator(".tray-layer").waitFor({ state: "detached" });
+  // 2. Each person's amount, split by amount.
+  await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  await tray(page).waitFor();
+  await page.keyboard.type("30");
+  await tray(page).locator(".chips .chip").nth(1).click();
+  await tray(page).getByRole("radio", { name: "By amount" }).click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("15");
+  // Getting to someone by keyboard (Tab, an arrow) gives them the digits.
+  await tray(page).getByRole("button", { name: "Amount for Bob" }).focus();
+  for (const key of ["Backspace", "Backspace", "5"]) await page.keyboard.press(key);
+  say("keys: by amount, the digits go to whoever is chosen, and to whoever the keyboard moves to", (await share(page, "Alice")) === "15" && (await share(page, "Bob")) === "5" && (await share(page, "Carol")) === "10" && (await figure(page, "total")) === "$30.00", [await share(page, "Alice"), await share(page, "Bob"), await share(page, "Carol")]);
+  await page.keyboard.press("Enter");
+  say("keys: …and Enter there is the tray's button: back to the amount, for what it was", (await seen(tray(page).getByLabel("What for?").waitFor({ timeout: 3000 }))) && (await seen(page.waitForFunction(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") === "What for?", undefined, { timeout: 2000 }))), await focused());
+  await page.keyboard.type("Groceries");
+  await page.keyboard.press("Enter");
+  say("keys: an expense split by amount, without the pad", (await seen(expenseRow(page, "Groceries").waitFor({ timeout: 5000 }))) && (await expenseRow(page, "Groceries").innerText()).includes("$30.00"));
+  // 3. Settling up, with a part of the amount.
+  await page.getByRole("tab", { name: "Balances" }).click();
+  await page.locator(".transfers li", { hasText: "Bob" }).first().getByRole("button").click();
+  await tray(page).getByRole("button", { name: "Change the amount" }).click();
+  await tray(page).getByTestId("amount").waitFor();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type("5,5");
+  say("keys: settling up, the amount is typed", (await figure(page, "amount")) === "5.5", await figure(page, "amount"));
+  await page.keyboard.press("Enter");
+  say("keys: …and Enter records it", (await seen(page.locator(".tray-layer").waitFor({ state: "detached", timeout: 5000 }))) && (await page.getByRole("tab", { name: "Expenses" }).click(), (await seen(page.locator(".expenses li", { hasText: "Bob paid you" }).waitFor({ timeout: 5000 }))) && (await page.locator(".expenses li", { hasText: "Bob paid you" }).first().innerText()).includes("$5.50")));
+  // 4. Another payment.
+  await page.getByRole("tab", { name: "Balances" }).click();
+  await page.getByRole("button", { name: "Another payment" }).click();
+  await tray(page).getByRole("button", { name: "To whom" }).click();
+  await tray(page).locator(".person", { hasText: "Carol" }).click();
+  await tray(page).getByTestId("amount").waitFor();
+  await page.keyboard.type("7.2");
+  await page.keyboard.press("Numpad5");
+  say("keys: another payment, the amount is typed", (await figure(page, "amount")) === "7.25", await figure(page, "amount"));
+  await page.keyboard.press("Enter");
+  say("keys: …and Enter records it", (await seen(page.locator(".tray-layer").waitFor({ state: "detached", timeout: 5000 }))) && (await page.getByRole("tab", { name: "Expenses" }).click(), (await seen(page.locator(".expenses li", { hasText: "You paid Carol" }).waitFor({ timeout: 5000 }))) && (await page.locator(".expenses li", { hasText: "You paid Carol" }).first().innerText()).includes("$7.25")));
   // Mouse over, and the keyboard's own way around.
   const row = page.locator(".expenses .row-link").first();
   const plain = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -1541,11 +1607,12 @@ const NAMED = "window.__name = (f) => f";
   await ben.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
   await tray(ben).getByRole("button", { name: /^Wann: Heute$/ }).click();
   await tray(ben).locator(".dates").waitFor();
-  const quick = await tray(ben).locator(".date-quick .chip").allInnerTexts();
-  const weekdays = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  check("the date step: today, yesterday and the days before by name (German)", (await tray(ben).getAttribute("aria-label")) === "Wann?" && quick.join() === ["Heute", "Gestern", ...[2, 3, 4].map((n) => weekdays[daysAgo(n).getDay()])].join(), quick);
+  // The calendar and nothing else: no row of quick picks above it, not even yesterday.
+  check("the date step is the month alone, with no quick picks (German)", (await tray(ben).getAttribute("aria-label")) === "Wann?" && (await tray(ben).locator(".dates .chip").count()) === 0 && (await tray(ben).getByRole("button", { name: "Gestern" }).count()) === 0, await tray(ben).locator(".dates").innerText());
+  // A short day on the chip: "23. Nov.", with the year only when it isn't this one.
+  const shortDay = (d: Date) => d.toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "2-digit" } : {}) });
   const month = await tray(ben).evaluate((el) => ({
     title: el.querySelector(".month-title")!.textContent,
     week: [...el.querySelectorAll(".month-days span")].map((s) => s.textContent).join(""),
@@ -1577,14 +1644,16 @@ const NAMED = "window.__name = (f) => f";
   await ben.keyboard.press("ArrowLeft");
   await ben.waitForTimeout(150);
   await ben.keyboard.press("Enter");
-  check("Enter picks the day and goes back to the expense, which says it", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === new Date(daysAgo(2)).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", ...(daysAgo(2).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }), await tray(ben).locator(".chips .chip").last().innerText());
+  check("Enter picks the day and goes back to the expense, which says it", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === shortDay(daysAgo(2)), await tray(ben).locator(".chips .chip").last().innerText());
   await tray(ben).locator(".chips .chip").last().click();
   await tray(ben).locator(".dates").waitFor();
   await ben.keyboard.press("Escape");
   check("Esc goes back a step, not out of the tray", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await ben.locator(".tray-layer").count()) === 1);
   await tray(ben).locator(".chips .chip").last().click();
-  await tray(ben).getByRole("button", { name: "Gestern" }).click();
-  check("a quick pick is one tap", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === "Gestern");
+  // Yesterday is a day in the month like any other (on the 1st, it's in the month before).
+  if (!(await tray(ben).locator(`.day-cell[data-day="${iso(daysAgo(1))}"]`).count())) await tray(ben).getByRole("button", { name: "Früherer Monat" }).click();
+  await tray(ben).locator(`.day-cell[data-day="${iso(daysAgo(1))}"]`).click();
+  check("yesterday is one tap in the month, and the chip says it short", (await seen(tray(ben).locator(".chips").waitFor({ timeout: 3000 }))) && (await tray(ben).locator(".chips .chip").last().innerText()) === shortDay(daysAgo(1)), await tray(ben).locator(".chips .chip").last().innerText());
   await keys(ben, "8");
   await tray(ben).getByLabel("Wofür?").fill("Eis");
   await tray(ben).getByLabel("Wofür?").blur();

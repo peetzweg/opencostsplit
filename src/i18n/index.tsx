@@ -1,5 +1,6 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { Fragment, type ReactNode } from "react";
+import { currencyDigits, formatMoney } from "../core/money.ts";
 import { createStore, useStore } from "../store";
 import { de } from "./de";
 import { en, type MessageKey, type Messages } from "./en";
@@ -12,9 +13,11 @@ import { es } from "./es";
  *
  * - **Language** is English, German or Spanish: the first of the browser's languages that the app
  *   speaks, English when it speaks none of them, or whatever was picked in Settings.
- * - **Numbers, money and the decimal key** follow the device, not the group: a German phone shows a
- *   euro group as `25,00 €` and a dollar group as `25,00 $`; an American one `€25.00`. (Someone who
- *   picks a language their device isn't set to gets that language's conventions, in their region.)
+ * - **Numbers, money and the decimal key** follow the app's language, not the device and not the group:
+ *   in German a euro group reads `25,00 €` and a dollar group `25,00 $`; in English `€25.00`; in Spanish
+ *   `25,00 €`. Exactly as `Intl.NumberFormat` writes them for "en", "de" or "es": the marks, the
+ *   grouping, and where the sign goes and what stands between it and the number. One formatter for all
+ *   of it (`money` below); nothing writes an amount by hand.
  * - **Dates and anything else with words in it** are written in the app's language.
  *
  * Messages are ICU MessageFormat (`intl-messageformat`), in one typed dictionary per language; all
@@ -62,8 +65,8 @@ export function resolveLocale(choice: LanguageChoice, device = deviceLocale(), p
   return {
     choice,
     lang,
-    // Picked by hand, and not the device's own language: that language's way of writing numbers.
-    numbers: choice !== "auto" && !sameLanguage ? inRegion : device,
+    // The language the app is in, whatever the device's region: what's read in German is written the German way.
+    numbers: lang,
     words: sameLanguage ? device : inRegion,
   };
 }
@@ -90,6 +93,7 @@ export function setLanguage(choice: LanguageChoice) {
   }
   compiled.clear();
   marks.clear();
+  formats.clear();
   state.set(resolveLocale(choice));
   apply();
 }
@@ -156,21 +160,50 @@ export function rich(key: MessageKey, values?: Rich): ReactNode {
 
 // ---- numbers ----
 
-const marks = new Map<string, { decimal: string; signAfter: boolean; sign: string }>();
+const marks = new Map<string, { decimal: string; signAfter: boolean; sign: string; gap: string }>();
+const formats = new Map<string, Intl.NumberFormat>();
 
-/** How this device writes an amount in a currency: its decimal mark, the currency's sign, and which side the sign goes. */
+/**
+ * The one way an amount of money is written: `Intl.NumberFormat` in the app's language, the currency's
+ * own sign (`€`, `$`, `US$`, `CHF`). `sign: true` writes a plus in front of what's owed to you. Everything
+ * that shows money goes through here, or through `moneyStyle`, which reads the same format.
+ */
+export function moneyFormat(currency: string, { sign = false }: { sign?: boolean } = {}): Intl.NumberFormat {
+  const key = `${numberLocale()} ${currency} ${sign}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(numberLocale(), moneyOptions(currency, sign));
+    formats.set(key, format);
+  }
+  return format;
+}
+
+/** An amount (in minor units: cents) as text, written that one way. */
+export function money(minor: number, currency: string, sign = false): string {
+  try {
+    return moneyFormat(currency, { sign }).format(minor / 10 ** currencyDigits(currency));
+  } catch {
+    return formatMoney(minor, currency, { sign, locale: numberLocale() });
+  }
+}
+
+/** The options of that format, for what formats by itself (the rolling digits). */
+export const moneyOptions = (currency: string, sign = false) => ({ style: "currency", currency, signDisplay: sign ? "exceptZero" : "auto" }) as const;
+
+/** How an amount in a currency is written, in parts: the decimal mark, the currency's sign, which side it goes, and what stands between it and the number (a no-break space in German, nothing in English). */
 export function moneyStyle(currency: string) {
   let style = marks.get(currency);
   if (style) return style;
-  const locale = numberLocale();
   let parts: Intl.NumberFormatPart[];
   try {
-    parts = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: 1 }).formatToParts(1.5);
+    parts = moneyFormat(currency).formatToParts(1.5);
   } catch {
-    parts = [{ type: "currency", value: currency }, { type: "integer", value: "1" }, { type: "decimal", value: "." }, { type: "fraction", value: "5" }];
+    parts = [{ type: "integer", value: "1" }, { type: "decimal", value: "." }, { type: "fraction", value: "5" }, { type: "literal", value: " " }, { type: "currency", value: currency }];
   }
   const at = (type: string) => parts.findIndex((p) => p.type === type);
-  style = { decimal: decimalMark(), sign: parts[at("currency")]?.value ?? currency, signAfter: at("currency") > at("integer") };
+  const signAfter = at("currency") > at("integer");
+  const between = signAfter ? parts.slice(at("fraction") + 1, at("currency")) : parts.slice(at("currency") + 1, at("integer"));
+  style = { decimal: decimalMark(), sign: parts[at("currency")]?.value ?? currency, signAfter, gap: between.filter((p) => p.type === "literal").map((p) => p.value).join("") };
   marks.set(currency, style);
   return style;
 }
@@ -191,6 +224,14 @@ export function dayLabel(date: string): string {
   if (days === 0) return t("day.today");
   if (days === 1) return t("day.yesterday");
   return day.toLocaleDateString(wordLocale(), { weekday: "short", day: "numeric", month: "short", ...(y !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+/** A day where there's little room (a chip): "Today", else "23 Nov" / "23. Nov." / "23 nov", with the year when it isn't this one. */
+export function shortDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const now = new Date();
+  if (y === now.getFullYear() && m === now.getMonth() + 1 && d === now.getDate()) return t("day.today");
+  return new Date(y, m - 1, d).toLocaleDateString(wordLocale(), { day: "numeric", month: "short", ...(y !== now.getFullYear() ? { year: "2-digit" } : {}) });
 }
 
 /** "just now", "5 min. ago", "3 hr. ago", or the date. */

@@ -2,7 +2,7 @@ import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { currencyDigits } from "../core/index.ts";
-import { decimalMark, moneyStyle, numberLocale } from "../i18n";
+import { decimalMark, money, moneyOptions, moneyStyle, numberLocale } from "../i18n";
 import { useTier } from "../tier";
 
 const sharedStart = (a: string, b: string) => {
@@ -55,9 +55,9 @@ export function Morph({ text }: { text: string }) {
  */
 export function Money({ minor, currency, sign = false, className, testId }: { minor: number; currency: string; sign?: boolean; className?: string; testId?: string }) {
   const digits = currencyDigits(currency);
-  const format = { style: "currency", currency, signDisplay: sign ? "exceptZero" : "auto" } as const;
+  const format = moneyOptions(currency, sign);
   const locale = numberLocale();
-  const text = new Intl.NumberFormat(locale, format).format(minor / 10 ** digits);
+  const text = money(minor, currency, sign);
   const full = useTier() === "full";
   return (
     <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text}>
@@ -76,13 +76,14 @@ export function Money({ minor, currency, sign = false, className, testId }: { mi
 /**
  * An amount as it's being typed on the keypad: "12." and "12.5" are shown as typed, the thousands
  * separators move into place as the number grows, and each new digit rolls in. `text` is plain
- * digits with a "." for the decimal mark, whatever the mark is on this device; the currency's sign goes
- * on the side this device writes it ("$12.5" in America, "12,5 €" in Germany). `caret` marks it as where the next key goes: there is one
+ * digits with a "." for the decimal mark, whatever the mark is in the app's language; the currency's
+ * sign goes where that language writes it, as far from the number ("$12.5" in English, "12,5 €" in
+ * German and Spanish), from the same format as every other amount (`moneyStyle`). `caret` marks it as where the next key goes: there is one
  * caret on screen at a time, so it's only set while nothing else has the keyboard.
  */
 export function Typed({ text, currency, quiet, caret = false }: { text: string; currency: string; quiet?: boolean; caret?: boolean }) {
   const locale = numberLocale();
-  const { sign, signAfter } = moneyStyle(currency);
+  const { sign, signAfter, gap } = moneyStyle(currency);
   const [, decimals] = text.split(".");
   const typedDecimals = decimals?.length ?? 0;
   const format = { minimumFractionDigits: typedDecimals, maximumFractionDigits: typedDecimals };
@@ -115,7 +116,12 @@ export function Typed({ text, currency, quiet, caret = false }: { text: string; 
   });
   return (
     <span ref={root} className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown}>
-      {!signAfter && <span className="typed-sign">{sign}</span>}
+      {!signAfter && (
+        <span className="typed-sign">
+          {sign}
+          {gap}
+        </span>
+      )}
       {full ? (
         <>
           <span className="sr-only">{shown}</span>
@@ -128,6 +134,7 @@ export function Typed({ text, currency, quiet, caret = false }: { text: string; 
       <span className="caret" data-on={caret ? "" : undefined} aria-hidden="true" />
       {signAfter && (
         <span className="typed-sign" data-after="">
+          {gap}
           {sign}
         </span>
       )}

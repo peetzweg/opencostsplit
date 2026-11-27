@@ -190,6 +190,18 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     };
   }, [opener]);
 
+  // A new step: what had the focus in the last one lets go of it. (Chrome gives a clicked button the focus;
+  // the step it's in stays in the page a moment longer, on its way out, and Enter or Space would press
+  // that button again instead of being the new step's.) Only from the old step: the new one may already
+  // have given the focus to something of its own.
+  const firstStep = useRef(true);
+  useLayoutEffect(() => {
+    if (firstStep.current) return void (firstStep.current = false);
+    const at = document.activeElement;
+    const body = at instanceof HTMLElement && card.current?.contains(at) ? at.closest<HTMLElement>(".tray-body") : null;
+    if (body && body.dataset.step !== step) (at as HTMLElement).blur();
+  }, [step]);
+
   // Not `autoFocus`: focusing something that is still below the screen would scroll the page to it.
   useEffect(() => inner.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true }), []);
 
@@ -247,7 +259,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
               </button>
             </header>
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)", transition: tier === "none" ? { duration: 0 } : ARRIVE }} exit={{ opacity: 0, transition: tier === "none" ? { duration: 0 } : LEAVE }}>
+              <motion.div key={step} data-step={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)", transition: tier === "none" ? { duration: 0 } : ARRIVE }} exit={{ opacity: 0, transition: tier === "none" ? { duration: 0 } : LEAVE }}>
                 {children}
               </motion.div>
             </AnimatePresence>

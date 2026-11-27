@@ -3,8 +3,8 @@ import { createLocalSpace, lastName, openSpace, parseLink, peekSpace, type Local
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
-import { numberLocale, rich, t } from "../i18n";
-import { balances, currencyOf, formatMoney, groupReducer, isCurrency } from "../core/index.ts";
+import { money, rich, t } from "../i18n";
+import { balances, currencyOf, groupReducer, isCurrency } from "../core/index.ts";
 import { back, go } from "../router";
 import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
 import { haptic } from "./haptics";
@@ -190,7 +190,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
                             ? "\u00a0"
                             : sum.mine === 0
                               ? t(sum.expenses ? "home.row.settled" : "home.row.nothing")
-                              : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: formatMoney(Math.abs(sum.mine), currency, { locale: numberLocale() }), b: (chunks) => <b className="amount">{chunks}</b> })}
+                              : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: money(Math.abs(sum.mine), currency), b: (chunks) => <b className="amount">{chunks}</b> })}
                     </div>
                   </a>
                 </li>

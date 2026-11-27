@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useSpace } from "@peetzweg/spaces-kit/react";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { balances, currencyOf, formatMoney, groupInitials, groupReducer } from "../core/index.ts";
-import { numberLocale, t, useLocale } from "../i18n";
+import { balances, currencyOf, groupInitials, groupReducer } from "../core/index.ts";
+import { money, t, useLocale } from "../i18n";
 import { animalFor, isAnimal, useAnimals } from "./animals";
 
 /** One group, with what every screen asks of it: the currency, names, who I am and what I may do. */
@@ -35,6 +35,8 @@ export function useGroup(id: string) {
       member: (memberId: string | undefined) => (memberId ? byId.get(memberId) : undefined),
       /** Someone's name, your own included. Sentences about people are whole messages (`who`, `pair`), not a name with "You" swapped in. */
       name: (memberId: string | undefined) => displayName(memberId ? byId.get(memberId) : undefined),
+      /** Someone's name where there's little room (a chip): their first name, unless someone else here has the same one. */
+      short: (memberId: string | undefined) => shortName(memberId ? byId.get(memberId) : undefined, members),
       /** For messages that read differently about yourself: "You paid" and "Bob paid". */
       who: (memberId: string | undefined): "you" | "other" => (memberId !== undefined && memberId === me ? "you" : "other"),
       /** For messages about two people, either of whom may be you. */
@@ -48,7 +50,7 @@ export function useGroup(id: string) {
         const picked = state.avatars?.[memberId];
         return { text, animal: isAnimal(picked) ? picked : animalFor(memberId) };
       },
-      money: (minor: number, sign = false) => formatMoney(minor, currency, { sign, locale: numberLocale() }),
+      money: (minor: number, sign = false) => money(minor, currency, sign),
     };
     // (The locale: `money` and the names of people who have none are written in it.)
   }, [view, space, members, state, locale, animals]);
@@ -57,6 +59,15 @@ export function useGroup(id: string) {
 export type Group = ReturnType<typeof useGroup>;
 
 export const displayName = (m: Pick<Member, "name"> | undefined) => m?.name || t("person.someone");
+
+/** "Philip" for "Philip Poloczek"; the whole name when "Philip" alone wouldn't say which Philip. */
+export function shortName(m: Pick<Member, "id" | "name"> | undefined, members: readonly Pick<Member, "id" | "name">[]): string {
+  const full = displayName(m).trim();
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+  const word = first(full);
+  if (!m || word === full) return full;
+  return members.some((o) => o.id !== m.id && first(displayName(o)) === word) ? full : word;
+}
 
 /** "not joined yet", "left": what to say after a name, if anything. */
 export const statusNote = (m: Pick<Member, "status"> | undefined) => (m?.status === "placeholder" ? t("status.placeholder") : m?.status === "left" ? t("status.left") : m?.status === "removed" ? t("status.removed") : undefined);

@@ -2,7 +2,7 @@ import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
-import { rich, t } from "../i18n";
+import { rich, shortDay, t } from "../i18n";
 import { back } from "../router";
 import { Avatar, Thing } from "./bits";
 import { DateStep } from "./dates";
@@ -54,7 +54,7 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
 }
 
 function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; from?: string; to?: string; amount?: number }) {
-  const { people, me, currency, client, name } = group;
+  const { people, me, currency, client, short } = group;
   const home = `/g/${id}/balances`;
   const decimals = currencyDigits(currency);
   const [paymentId] = useState(uid);
@@ -116,23 +116,23 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
               <Typed text={amountText} currency={currency} caret />
             </div>
           </div>
-          <div className="chips" ref={chips}>
+          <div className="chips chips-line" ref={chips}>
             {/* "You paid Bob", "Von dir an Bob", "De ti para Bob": the words around the two names are the language's. */}
             {rich("pay.sentence", {
               w: (chunks) => <span className="chips-word">{chunks}</span>,
               from: () => (
                 <button type="button" className="chip" aria-label={t("pay.from.label")} onClick={() => setStep("from")}>
-                  {!payer ? t("pay.from.empty") : payer === me ? t("pay.from.you") : name(payer)}
+                  {!payer ? t("pay.from.empty") : payer === me ? t("pay.from.you") : <span className="chip-name">{short(payer)}</span>}
                 </button>
               ),
               to: () => (
                 <button type="button" className="chip" aria-label={t("pay.to.label")} onClick={() => setStep("to")}>
-                  {!payee ? t("pay.to.empty") : payee === me ? t("pay.to.you") : name(payee)}
+                  {!payee ? t("pay.to.empty") : payee === me ? t("pay.to.you") : <span className="chip-name">{short(payee)}</span>}
                 </button>
               ),
             })}
             <button type="button" className="chip" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => setStep("date")}>
-              {dayLabel(date)}
+              {shortDay(date)}
             </button>
           </div>
           <Keypad onKey={type} onPaste={paste} decimals={decimals} />

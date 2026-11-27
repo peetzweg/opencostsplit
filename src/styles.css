@@ -22,8 +22,9 @@
 
 /* ---------- Tokens ---------- */
 
-/* Black and white. The objects that stand for expenses are the colour; green is kept for two small
-   things: the caret where you type an amount, and the check when a group is settled. */
+/* Black and white. The objects that stand for expenses are the colour, and nothing else is: not even a
+   colour left for the browser or the system to choose (the selection, a caret, a form control's accent,
+   autofill, a tap). Those are set below, in the page's own two colours. */
 :root {
   color-scheme: light dark;
   /* The page colours are also in app.config.ts (theme-color, launch screens). Keep them the same. */
@@ -37,7 +38,8 @@
   --fill-2: rgba(10, 10, 10, 0.11);
   --thumb: #ffffff;
   --material: rgba(255, 255, 255, 0.8);
-  --accent: #0e9f6e;
+  /* Selected text: the label's colour, faint enough to read through. */
+  --selection: rgba(10, 10, 10, 0.16);
   --bad: #d92d20;
   --float: 0 10px 30px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
   --gutter: 24px;
@@ -73,7 +75,7 @@
     --fill-2: rgba(255, 255, 255, 0.17);
     --thumb: #3d3d3d;
     --material: rgba(0, 0, 0, 0.72);
-    --accent: #34d399;
+    --selection: rgba(255, 255, 255, 0.28);
     --bad: #f04438;
     --float: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   }
@@ -146,6 +148,29 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Never a colour the browser or the system picks. Left to them, a caret, selected text and its handles,
+   and a form control's accent take whatever tint the device, the browser or the installed app has (iOS
+   draws a selection's handles in the caret's colour, and in the system's tint where none is set: blue
+   handles over plain text, seen in the simulator). All of it inherits from here; nothing below sets a
+   colour of its own for these. */
+:root {
+  caret-color: var(--label);
+  accent-color: var(--label);
+}
+
+::selection {
+  background: var(--selection);
+  color: inherit;
+}
+
+/* Chrome fills a field it has filled in with its own blue, and Safari with its yellow: the field stays
+   the page's. (A background can't be set on an autofilled field; one that never arrives can.) */
+input:autofill,
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--label);
+  transition: background-color 0s 100000s;
+}
+
 body {
   font: 17px/1.3 var(--sans);
   letter-spacing: -0.01em;
@@ -210,7 +235,6 @@ textarea {
   border: 0;
   border-radius: 0;
   background: none;
-  caret-color: var(--accent);
   -webkit-appearance: none;
   appearance: none;
 }
@@ -910,9 +934,8 @@ code {
   margin-top: 14px;
 }
 
-/* The one green thing on the screen. */
 .drawn-check {
-  color: var(--accent);
+  color: var(--label);
 }
 
 .drawn-check path {
@@ -1490,25 +1513,19 @@ code {
 }
 
 .typed-sign {
-  margin-right: 0.04em;
   color: var(--label-3);
+  white-space: pre;
 }
 
 .typed number-flow-react {
   transition: color 200ms var(--ease-out);
 }
 
-/* Where the currency's sign is written after the amount ("12,50 €"), it stands off a little. */
-.typed-sign[data-after] {
-  margin-right: 0;
-  margin-left: 0.14em;
-}
-
 .typed[data-empty] number-flow-react {
   color: var(--label-3);
 }
 
-/* Where the next digit goes: the caret is the tray's one touch of green. There is only ever one on
+/* Where the next digit goes, drawn like a text field's caret. There is only ever one on
    screen: while a real field has the keyboard (the description, a search, the date), that field's own
    caret is the one, and this one is out of sight. */
 .caret {
@@ -1517,7 +1534,7 @@ code {
   height: 0.72em;
   margin-left: 0.06em;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--label);
   visibility: hidden;
 }
 
@@ -1560,6 +1577,50 @@ code {
 
 .chips[hidden] {
   display: none;
+}
+
+/* Who paid, how it's split, when: one line, always, on the narrowest phone and in every language. No
+   wrapping and no scrolling. The words are short to begin with (a first name, "Today" or "23 Nov"); a
+   name that still doesn't fit gives way, with an ellipsis, and only the name. */
+.chips-line {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.chips-line > * {
+  flex: none;
+}
+
+.chips-line > .chip {
+  padding: 0 14px;
+}
+
+.chips-line > .chip:has(.chip-name) {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* The space between a name and the words around it is part of the line. */
+  white-space: pre;
+}
+
+.chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A phone as narrow as an iPhone SE: the line takes some of the tray's margin, and the chips a size
+   smaller and a little tighter, so a name as long as "Maximiliano" still fits beside "Gleich geteilt"
+   and "23. Nov." (measured at 375 px in English, German and Spanish). */
+@media (max-width: 400px) {
+  .chips-line {
+    gap: 5px;
+    margin-inline: -14px;
+  }
+
+  .chips-line > .chip {
+    padding: 0 11px;
+    font-size: 14px;
+  }
 }
 
 .chip {
@@ -1657,23 +1718,6 @@ code {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.date-quick {
-  display: flex;
-  gap: 8px;
-  margin: 0 -20px;
-  padding: 0 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.date-quick::-webkit-scrollbar {
-  display: none;
-}
-
-.date-quick .chip {
-  flex: none;
 }
 
 .month {
