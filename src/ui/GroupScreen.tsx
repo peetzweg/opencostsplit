@@ -27,6 +27,9 @@ const ROW_STEPS = 6;
 /** What the server says when it refuses a change (src/core/rules.ts), in the reader's language. Anything else is shown as it came. */
 const REASONS: Record<string, MessageKey> = {
   "this expense was deleted in the meantime": "reason.deleted",
+  "someone else changed this expense in the meantime": "reason.changed",
+  "the currency can't change once there are expenses": "reason.currencyFixed",
+  "the currency is a three-letter code, like EUR": "reason.currency",
   "there's no such expense": "reason.noExpense",
   "there's no such payment": "reason.noPayment",
   "you can look, but not change anything here": "reason.viewer",

@@ -1077,6 +1077,15 @@ code {
   text-align-last: right;
 }
 
+.form-row .form-value {
+  flex: 1;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--label-2);
+}
+
 .form-row select {
   color: var(--label-2);
   padding-right: 18px;

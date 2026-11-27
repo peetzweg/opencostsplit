@@ -120,6 +120,12 @@ async function inviteWith(page: Page, kind: "One person" | "A group chat" | "Vie
   await page.getByRole("button", { name: kind }).click();
 }
 const people = (page: Page) => page.getByRole("button", { name: "People and sharing" }).click();
+/** What the space says about a link, asked the way a stranger who got it would. */
+async function linkStatus(url: string) {
+  const link = new URL(url);
+  const res = await fetch(`${BASE}/api/spaces/${link.pathname.split("/")[2]}/preview`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: link.hash.slice(1) }) });
+  return ((await res.json()) as { preview?: { status?: string } }).preview?.status;
+}
 const backButton = (page: Page) => page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();
 
 const alice = await device("alice");
@@ -1411,6 +1417,15 @@ const NAMED = "window.__name = (f) => f";
   await trayGone(dora);
   await dora.getByRole("button", { name: "Unirme como Dora" }).click();
   check("…and she's in as Dora, with the Spanish tab names", (await balanceIs(dora, "22,50")) && (await dora.getByRole("tab").allInnerTexts()).join() === "Gastos,Cuentas,Actividad", await dora.getByRole("tab").allInnerTexts());
+  // The links that still let someone in, and a way to turn one off (review 2026-11-27).
+  await anna.getByRole("button", { name: "Links that work" }).click();
+  const chatRow = tray(anna).locator('[data-links] li[data-link="group"]');
+  check("the links that work: the chat link, made by her, with the time it has left", (await seen(chatRow.waitFor({ timeout: 8000 }))) && /A group chat/.test(await chatRow.innerText()) && /By you · \d+ hours? left/.test(await chatRow.innerText()), await chatRow.innerText().catch(() => ""));
+  await chatRow.getByRole("button", { name: "Turn off" }).click();
+  check("turned off, it's gone from the list, and the link says so", (await seen(chatRow.waitFor({ state: "detached", timeout: 8000 }))) && (await linkStatus(chat)) === "revoked");
+  await closeSheet(anna);
+  await trayGone(anna);
+  check("with expenses in the group, its currency is shown and can't be changed", (await anna.locator("[data-currency-fixed]").innerText()) === "EUR" && (await anna.getByLabel("Currency").count()) === 0);
   await backButton(anna);
 
   // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.

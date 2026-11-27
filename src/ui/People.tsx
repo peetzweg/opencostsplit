@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { createInvite, deleteSpace, forgetSpace, leaveSpace, publishSpace } from "@peetzweg/spaces-kit/client";
-import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { api, createInvite, deleteSpace, forgetSpace, leaveSpace, publishSpace } from "@peetzweg/spaces-kit/client";
+import { RANK, isPresent, type Invite, type Member } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
 import { settle, toCsv } from "../core/index.ts";
 import { rich, t } from "../i18n";
@@ -15,8 +15,8 @@ import { Tray, Trays } from "./tray";
 
 type LinkKind = "personal" | "group" | "view";
 type Made = { url: string; heading: string; text: string; note: ReactNode };
-/** What's up over the screen: one person, the ways to invite, moving to another device, or the way out. */
-type Open = { member: string; added?: boolean } | "invite" | "device" | "leave" | "settle";
+/** What's up over the screen: one person, the ways to invite, the links that work, moving to another device, or the way out. */
+type Open = { member: string; added?: boolean } | "invite" | "links" | "device" | "leave" | "settle";
 
 /** Who's in the group, how to bring more people in, and the group's own settings. */
 export function PeopleScreen({ id }: { id: string }) {
@@ -121,6 +121,14 @@ export function PeopleScreen({ id }: { id: string }) {
             </button>
           </li>
         )}
+        {canEdit && space.shared && (
+          <li>
+            <button className="row-link" onClick={() => setOpen("links")}>
+              <span className="grow">{t("links.title")}</span>
+              <ChevronIcon />
+            </button>
+          </li>
+        )}
       </ul>
       {gone.length > 0 && (
         <section>
@@ -204,6 +212,11 @@ export function PeopleScreen({ id }: { id: string }) {
                 {error && <p className="error-text">{error}</p>}
               </div>
             )}
+          </Tray>
+        )}
+        {open === "links" && (
+          <Tray key="links" title={t("links.title")} onClose={close}>
+            <WorkingLinks group={group} />
           </Tray>
         )}
         {open === "settle" && <SettleSheet key="settle" group={group} onClose={close} />}
@@ -296,6 +309,67 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   );
 }
 
+/**
+ * The links that still let someone in or watch: everyone's for an admin, your own otherwise (the server
+ * decides which). Each can be turned off; whoever was watching through it is cut off at once.
+ */
+function WorkingLinks({ group }: { group: Group }) {
+  const spaceId = group.space!.id;
+  const [links, setLinks] = useState<Invite[]>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    api.invites(spaceId).then(
+      (r) => current && setLinks(r.invites),
+      (e: Error) => current && setError(navigator.onLine ? e.message : t("error.offline")),
+    );
+    return () => void (current = false);
+  }, [spaceId]);
+  async function turnOff(link: Invite) {
+    setBusy(link.id);
+    setError(undefined);
+    try {
+      await api.revokeInvite(spaceId, link.id);
+      setLinks((all) => all?.filter((l) => l.id !== link.id));
+    } catch (e) {
+      setError(navigator.onLine ? (e as Error).message : t("error.offline"));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+  const what = (l: Invite) =>
+    l.kind === "view" ? t("invite.kind.view") : l.kind === "group" ? t("invite.kind.group") : l.memberId || l.forName ? t("links.for", { name: l.memberId ? group.name(l.memberId) : l.forName! }) : t("invite.kind.personal");
+  const left = (l: Invite) => {
+    const ms = l.expiresAt - Date.now();
+    return ms >= 864e5 ? t("links.days", { n: Math.floor(ms / 864e5) }) : t("links.hours", { n: Math.max(1, Math.ceil(ms / 36e5)) });
+  };
+  if (!links) return error ? <p className="error-text">{error}</p> : null;
+  if (!links.length) return <p className="tray-text">{t("links.none")}</p>;
+  return (
+    <div className="stack">
+      <ul className="list" data-links="">
+        {links.map((l) => (
+          <li key={l.id} data-link={l.kind}>
+            <div className="row-static">
+              <div className="grow">
+                <div className="row-title">{what(l)}</div>
+                <div className="row-sub">
+                  {l.createdBy === group.me ? t("links.byYou") : t("links.by", { name: group.name(l.createdBy) })} · {left(l)}
+                </div>
+              </div>
+              <button className="text-button" disabled={busy === l.id} onClick={() => void turnOff(l)}>
+                {t("links.turnOff")}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error-text">{error}</p>}
+    </div>
+  );
+}
+
 function HandOver({ group, member, onDone }: { group: Group; member: Member; onDone: () => void }) {
   const [confirm, setConfirm] = useState(false);
   return confirm ? (
@@ -315,7 +389,9 @@ function HandOver({ group, member, onDone }: { group: Group; member: Member; onD
 }
 
 function GroupSettings({ group }: { group: Group }) {
-  const { space, client, currency } = group;
+  const { space, client, currency, state } = group;
+  // Amounts have no currency of their own: once something is in the group, its currency stays.
+  const fixed = state.expenses.length > 0 || state.payments.length > 0;
   const [title, setTitle] = useState(space?.title ?? "");
   const rename = () => {
     if (title.trim() && title.trim() !== space?.title) void client.dispatch("space.title", { title: title.trim() });
@@ -334,7 +410,13 @@ function GroupSettings({ group }: { group: Group }) {
           <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={rename} maxLength={120} name="title" enterKeyHint="done" />
         </FormRow>
         <FormRow label={t("field.currency")}>
-          <CurrencySelect value={currency} onChange={(c) => void client.dispatch("space.info", { info: { ...(space?.info ?? {}), currency: c } })} />
+          {fixed ? (
+            <span className="form-value" data-currency-fixed="">
+              {currency}
+            </span>
+          ) : (
+            <CurrencySelect value={currency} onChange={(c) => void client.dispatch("space.info", { info: { ...(space?.info ?? {}), currency: c } })} />
+          )}
         </FormRow>
       </ul>
     </form>
