@@ -78,6 +78,23 @@ function remember(r: Route) {
   }
 }
 
+/**
+ * How a group's screen arrives when it's gone to from inside the app. Never when the app opens on it
+ * (a launch, a reload, a restore, a return from the background): then it's simply there.
+ * - `stagger`: its parts arrive one after the other. In a wide window, the first time the group is shown
+ *   since the app was opened; on a phone, every time it's entered from the list.
+ * - `quick`: beside the list, a group that was already shown: a short fade, nothing more.
+ */
+export type Entrance = "stagger" | "quick";
+let entrance: { id: string; kind: Entrance; at: number } | undefined;
+/** The groups that have been on screen since the app was opened. */
+const visited = new Set<string>();
+export const markVisited = (id: string) => void visited.add(id);
+/** For a group's screen that is being put up now: how it arrives, if a change of screen just asked for it. */
+export const entranceOf = (id: string): Entrance | undefined => (entrance?.id === id && performance.now() - entrance.at < 600 ? entrance.kind : undefined);
+/** Which pane a route's screen is: what the wide window keeps for a moment while the next one comes in. */
+export const paneKey = (r: Route) => pageOf(r);
+
 /** How a change of screen moves: forward, back, a plain swap, only the pane beside the list, or (same screen) not at all. */
 type Motion = "push" | "pop" | "fade" | "pane" | "none";
 
@@ -124,7 +141,18 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   const paned = wide && document.querySelector(".panes") !== null;
   const motion: Motion = paned ? (paneOf(previous) === paneOf(currentRoute()) ? "none" : "pane") : pageOf(previous) === pageOf(currentRoute()) ? "none" : wide ? "fade" : wanted;
   lastMotion = motion;
-  if (motion === "none" || !canTransition()) return commit();
+  const next = currentRoute();
+  const to = "id" in next && pageOf(next) === `group:${next.id}` ? next.id : undefined;
+  entrance =
+    to && motion === "pane"
+      ? { id: to, kind: visited.has(to) ? "quick" : "stagger", at: performance.now() }
+      : to && motion === "push" && pageOf(previous) === "home"
+        ? { id: to, kind: "stagger", at: performance.now() }
+        : undefined;
+  // Beside the list the change is the pane's own (App.tsx, styles.css): the group that leaves fades while
+  // the next arrives under it. Not a view transition: that one freezes the whole window for a picture of
+  // it, a second one cuts the first short with a jump, and the list's highlight should slide meanwhile.
+  if (motion === "none" || motion === "pane" || !canTransition()) return commit();
   const root = document.documentElement;
   // A transition that's still running is cut short by this one. Its marks come off now: left to its own
   // clean-up, which runs a moment later, they'd take this one's marks with them, and the name that should
@@ -134,7 +162,6 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   named = [];
   delete root.dataset.fly;
   root.dataset.nav = motion;
-  const next = currentRoute();
   // A name only travels between two screens that take turns. Side by side, the row and the title are both there.
   const group = wide ? undefined : previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
   const carry = (el: HTMLElement | null) => el && ((el.style.viewTransitionName = NAME), named.push(el));

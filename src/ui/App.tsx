@@ -1,8 +1,8 @@
 import { MotionConfig } from "motion/react";
-import { useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { useLocale } from "../i18n";
-import { lastShownGroup, tabBehind, useRoute, type Route } from "../router";
+import { lastShownGroup, paneKey, tabBehind, useRoute, type Route } from "../router";
 import { useWide } from "../wide";
 import { ExpenseTray } from "./ExpenseForm";
 import { GroupScreen } from "./GroupScreen";
@@ -37,6 +37,44 @@ function Page({ route }: { route: Route }) {
   }
 }
 
+/**
+ * The pane beside the list. When it changes to another group, the one that was there stays for a moment,
+ * fading, over the one that arrives (styles.css, `.pane-slot`): no hard cut. Only ever one on its way
+ * out: clicked through in a hurry, the one before last is simply dropped, so nothing queues up and two
+ * groups are never left standing on top of each other. It's the real screen that fades, not a picture
+ * of it, and it can't be reached while it goes (`inert`).
+ */
+function Pane({ slot, children }: { slot: string; children: ReactNode }) {
+  type Slot = { slot: string; children: ReactNode };
+  const [state, setState] = useState<{ slot: string; leaving?: Slot }>({ slot });
+  // What was on screen as of the last render: what leaves when the slot changes.
+  const last = useRef<Slot>({ slot, children });
+  if (state.slot !== slot) setState({ slot, leaving: last.current.slot === slot ? undefined : last.current });
+  useLayoutEffect(() => {
+    last.current = { slot, children };
+  });
+  const leaving = state.leaving?.slot === slot ? undefined : state.leaving;
+  useEffect(() => {
+    if (!leaving) return;
+    // A little longer than its fade (110 ms). A timer, not the transition's end: that never comes in a hidden window.
+    const timer = setTimeout(() => setState((s) => (s.leaving === leaving ? { slot: s.slot } : s)), 150);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return (
+    <div className="pane-main">
+      {/* In this order, so the one that's already there is never moved in the page (that would put its scroll back to the top). */}
+      <div className="pane-slot" key={slot}>
+        {children}
+      </div>
+      {leaving && (
+        <div className="pane-slot" key={leaving.slot} data-leaving="" inert aria-hidden="true">
+          {leaving.children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function App() {
   const route = useRoute();
   // Everything below says what it says in the language and formats of the moment.
@@ -60,7 +98,7 @@ export function App() {
           <aside className="pane-list">
             <Home settings={route.name === "settings"} current={shown} />
           </aside>
-          <div className="pane-main">{"id" in route ? <Page route={route} /> : shown ? <GroupScreen key={shown} id={shown} tab="expenses" /> : null}</div>
+          <Pane slot={"id" in route ? paneKey(route) : `group:${shown}`}>{"id" in route ? <Page route={route} /> : shown ? <GroupScreen key={shown} id={shown} tab="expenses" /> : null}</Pane>
         </div>
       ) : (
         <Page route={route} />

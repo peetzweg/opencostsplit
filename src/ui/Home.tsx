@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createLocalSpace, lastName, openSpace, parseLink, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
@@ -81,6 +81,52 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
   return summaries;
 }
 
+/**
+ * Beside an open group, the list marks which one it is, and the mark slides from row to row the way the
+ * highlight of the tabs does (the same curve and time: styles.css, `.groups-thumb`). It slides only when
+ * another group is chosen. When it's the list that changed under it (a group added or gone, a new order,
+ * a name that now takes two lines), it's put where its row is at once, as it is the first time it's drawn.
+ */
+function useCurrentMark(current: string | undefined, spaces: LocalSpace[] | undefined) {
+  const list = useRef<HTMLUListElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  const placed = useRef<{ id?: string; top?: number; height?: number }>({});
+  useLayoutEffect(() => {
+    const [ul, el] = [list.current, mark.current];
+    if (!ul || !el) return;
+    const place = () => {
+      const row = current ? ul.querySelector<HTMLElement>(`li[data-group="${CSS.escape(current)}"]`) : null;
+      const was = placed.current;
+      if (!row) {
+        el.style.opacity = "0";
+        placed.current = {};
+        return;
+      }
+      // Where the row is laid out, to the fraction of a pixel, whatever is moving it for the moment (a new row rises into place).
+      const [box, within] = [row.getBoundingClientRect(), ul.getBoundingClientRect()];
+      const [top, height] = [box.top - within.top - new DOMMatrixReadOnly(getComputedStyle(row).transform).m42, box.height];
+      if (was.id === current && was.top === top && was.height === height) return;
+      const slide = was.id !== undefined && was.id !== current;
+      if (!slide) el.style.transition = "none";
+      el.style.transform = `translateY(${top}px)`;
+      el.style.height = `${height}px`;
+      el.style.opacity = "1";
+      if (!slide) {
+        // Taken in before the transition is given back, or it would run after all.
+        void el.offsetHeight;
+        el.style.transition = "";
+      }
+      placed.current = { id: current, top, height };
+    };
+    place();
+    // The font arriving, the window changing width: rows change height without anything being rendered again.
+    const observer = new ResizeObserver(place);
+    observer.observe(ul);
+    return () => observer.disconnect();
+  }, [current, spaces]);
+  return { list, mark };
+}
+
 export function Home({ settings = false, current }: { settings?: boolean; current?: string }) {
   const { spaces } = useSpaces();
   const summaries = useSummaries(spaces);
@@ -88,6 +134,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
   const settled = useSettled();
   const close = () => setTray(undefined);
   const empty = spaces?.length === 0;
+  const { list, mark } = useCurrentMark(current, spaces);
 
   return (
     <Screen
@@ -114,40 +161,43 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
         </section>
       )}
       {spaces && !empty && (
-        <ul className="groups" data-settled={settled}>
-          {spaces.map((s) => {
-            const sum = summaries[s.id];
-            const currency = currencyOf(s.info);
-            return (
-              <li key={s.id} data-group={s.id}>
-                <a
-                  className="group-row"
-                  href={`/g/${s.id}`}
-                  aria-current={s.id === current ? "page" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    go(`/g/${s.id}`);
-                  }}
-                >
-                  <div className="group-name">
-                    <span className="fly-name">{s.title || t("group.untitled")}</span>
-                  </div>
-                  <div className="group-line">
-                    {s.denied
-                      ? t("home.row.denied")
-                      : s.viewToken
-                        ? t("home.row.view")
-                        : !sum
-                          ? "\u00a0"
-                          : sum.mine === 0
-                            ? t(sum.expenses ? "home.row.settled" : "home.row.nothing")
-                            : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: formatMoney(Math.abs(sum.mine), currency, { locale: numberLocale() }), b: (chunks) => <b className="amount">{chunks}</b> })}
-                  </div>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="groups-wrap">
+          {current && <span className="groups-thumb" ref={mark} aria-hidden="true" />}
+          <ul className="groups" data-settled={settled} ref={list}>
+            {spaces.map((s) => {
+              const sum = summaries[s.id];
+              const currency = currencyOf(s.info);
+              return (
+                <li key={s.id} data-group={s.id}>
+                  <a
+                    className="group-row"
+                    href={`/g/${s.id}`}
+                    aria-current={s.id === current ? "page" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      go(`/g/${s.id}`);
+                    }}
+                  >
+                    <div className="group-name">
+                      <span className="fly-name">{s.title || t("group.untitled")}</span>
+                    </div>
+                    <div className="group-line">
+                      {s.denied
+                        ? t("home.row.denied")
+                        : s.viewToken
+                          ? t("home.row.view")
+                          : !sum
+                            ? "\u00a0"
+                            : sum.mine === 0
+                              ? t(sum.expenses ? "home.row.settled" : "home.row.nothing")
+                              : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: formatMoney(Math.abs(sum.mine), currency, { locale: numberLocale() }), b: (chunks) => <b className="amount">{chunks}</b> })}
+                    </div>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
       {/* Opening a group is what this screen is for. A new one is a quiet button under them: there when it's wanted. */}
       {spaces && !empty && (

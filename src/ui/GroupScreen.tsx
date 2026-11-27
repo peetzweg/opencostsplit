@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, type Payment } from "../core/index.ts";
 import { rich, t, type MessageKey } from "../i18n";
 import { tier } from "../tier";
-import { go, type Tab } from "../router";
+import { entranceOf, go, markVisited, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, goneNote, timeAgo, useGroup, type Group } from "./group";
 import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
@@ -18,6 +18,11 @@ const tabs = () =>
     ["balances", t("tabs.balances")],
     ["activity", t("tabs.activity")],
   ] as const;
+
+/** Arriving, a group's parts come in this order: its name, the figure, the tabs, then the list from here on. */
+const PANEL_STEP = 3;
+/** How many of the list's rows arrive one by one: about what a screen shows under the figure. The rest come with the last. */
+const ROW_STEPS = 6;
 
 /** What the server says when it refuses a change (src/core/rules.ts), in the reader's language. Anything else is shown as it came. */
 const REASONS: Record<string, MessageKey> = {
@@ -37,6 +42,18 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   const group = useGroup(id);
   const { space, status, canEdit, state } = group;
   const settled = useSettled();
+  // How it arrives is settled the moment it's put up, by what brought it here (the router's `Entrance`).
+  // Once it has arrived, or shows another tab, that's over: a tab opened later doesn't arrive again.
+  const [arrival] = useState(() => ({ kind: entranceOf(id), tab }));
+  const [arrived, setArrived] = useState(false);
+  const loaded = status !== "loading";
+  useEffect(() => markVisited(id), [id]);
+  useEffect(() => {
+    if (!loaded || !arrival.kind) return;
+    const timer = setTimeout(() => setArrived(true), 900);
+    return () => clearTimeout(timer);
+  }, [loaded, arrival]);
+  const enter = !arrived && arrival.tab === tab ? arrival.kind : undefined;
   if (status === "loading") return <Screen backTo="/" loading />;
   if (!space)
     return (
@@ -57,6 +74,7 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
     <Screen
       title={space.title || t("group.untitled")}
       flies
+      enter={enter}
       backTo="/"
       action={
         <button className="icon-button" aria-label={t("group.people")} onClick={() => go(`/g/${id}/people`)}>
@@ -80,11 +98,12 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
         </div>
       )}
       <Rejected group={group} />
-      {started && <Hero group={group} id={id} fade={settled} />}
+      {started && <Hero group={group} fade={settled} />}
       <Status group={group} />
       {(started || tab !== "expenses") && <Segments kind="tab" fade={settled} value={tab} options={tabs()} onChange={(t) => go(`/g/${id}${t === "expenses" ? "" : `/${t}`}`, { replace: true })} />}
-      <div className="panel" key={tab} data-fade={settled}>
-        {tab === "expenses" && <Expenses group={group} id={id} />}
+      {/* The list's first rows arrive one by one, each with its own place in the line (`--step`); anything else in the panel arrives as one. */}
+      <div className="panel" key={tab} data-fade={settled} data-rows={tab === "expenses" && started ? "" : undefined}>
+        {tab === "expenses" && <Expenses group={group} id={id} stepFrom={enter === "stagger" ? PANEL_STEP : undefined} />}
         {tab === "balances" && <Balances group={group} id={id} />}
         {tab === "activity" && <ActivityList group={group} />}
       </div>
@@ -141,12 +160,14 @@ function Rejected({ group }: { group: Group }) {
 }
 
 /**
- * The one thing the screen is for: where you stand, in the biggest type on it. When the last debt in
- * the group is paid while you watch, it gets its moment: the figure rolls down to nothing, a check
- * draws itself, and everyone hops. Once; after that it's just "All settled".
+ * The one thing the screen is for: where you stand, in the biggest type on it. A label, the figure, and
+ * at most one short line: who it goes to or comes from. Nothing else: what everyone paid and the group's
+ * total are under Balances. When the last debt in the group is paid while you watch, it gets its moment:
+ * the figure rolls down to nothing, a check draws itself, and everyone hops. Once; after that it's just
+ * "All settled".
  */
-function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) {
-  const { net, me, state, watching, currency, people, money, canEdit } = group;
+function Hero({ group, fade }: { group: Group; fade?: string }) {
+  const { net, me, state, watching, currency, people } = group;
   const mine = (me && net.get(me)) || 0;
   // (Settled with whom? A group of one has nobody to be square with.)
   const allSettled = people.length > 1 && [...net.values()].every((n) => n === 0);
@@ -158,86 +179,32 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
     if (!allSettled) setMoment(false);
     was.current = allSettled;
   }, [allSettled]);
-  // Everyone else's balance is one swipe to the side each, in the same big type: the screen stays about
-  // one figure, and the others are there for whoever looks. Nothing to swipe to when all are square.
-  const others = allSettled ? [] : people.filter((m) => m.id !== me);
-  const pages = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
-  const turn = (to: number) => {
-    const el = pages.current;
-    const target = el?.children[to] as HTMLElement | undefined;
-    if (el && target) el.scrollTo({ left: target.offsetLeft - el.offsetLeft, behavior: tier() === "none" ? "auto" : "smooth" });
-  };
-  // What a figure alone doesn't say: what someone paid against what their share came to, and who the
-  // difference is settled with (the fewest payments, the same list as under Balances).
-  const { paid, share } = totals(state);
-  const transfers = settle(net);
-  const about = (memberId: string | undefined) => {
-    if (!memberId || watching) return null;
-    const pays = transfers.filter((x) => x.from === memberId);
-    const gets = transfers.filter((x) => x.to === memberId);
-    const whom = [...gets.map((x) => t("hero.from", { who: group.who(x.from), name: group.name(x.from), amount: money(x.amount) })), ...pays.map((x) => t("hero.to", { who: group.who(x.to), name: group.name(x.to), amount: money(x.amount) }))];
-    return (
-      <div className="hero-about">
-        <div data-testid="paid-share">{t("hero.paidShare", { paid: money(paid.get(memberId) ?? 0), share: money(share.get(memberId) ?? 0) })}</div>
-        <div data-testid="settles-with">{whom.length > 0 ? whom.join(", ") : "\u00a0"}</div>
-      </div>
-    );
-  };
+  // Who the figure is settled with (the fewest payments, the same lines as under Balances): a name when
+  // it's one person, a count when it's several.
+  const mineWith = watching || !me ? [] : settle(net).filter((x) => (mine < 0 ? x.from === me : x.to === me));
+  const other = mineWith[0] && (mine < 0 ? mineWith[0].to : mineWith[0].from);
+  // The figure as text. When it's an amount, how long it is: a long one is set smaller, so it always fits its line.
+  const amount = watching ? totals(state).spent : allSettled || mine === 0 ? undefined : Math.abs(mine);
+  const figure = amount !== undefined ? group.money(amount) : t(allSettled ? "hero.allSettled" : "hero.youSettled");
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
-      <div
-        className="hero-pages"
-        ref={pages}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const width = (el.firstElementChild as HTMLElement | null)?.offsetWidth || 1;
-          setPage(Math.round(el.scrollLeft / (width + parseFloat(getComputedStyle(el).columnGap || "0"))));
-        }}
-      >
-        <div className="hero-page">
-          <div className="hero-label">{t(watching ? "hero.spent" : allSettled ? "hero.square" : mine > 0 ? "hero.owed" : mine < 0 ? "hero.owe" : "hero.nothing")}</div>
-          <div className="hero-figure" data-testid="my-balance" data-text={watching ? group.money(totals(state).spent) : allSettled ? t("hero.allSettled") : mine === 0 ? t("hero.youSettled") : group.money(Math.abs(mine))}>
-            {watching ? (
-              <Money minor={totals(state).spent} currency={currency} />
-            ) : allSettled ? (
-              <span className="hero-settled">
-                {t("hero.allSettled")} <DrawnCheck size={44} />
-              </span>
-            ) : mine === 0 ? (
-              <span className="hero-settled">{t("hero.youSettled")}</span>
-            ) : (
-              <Money minor={Math.abs(mine)} currency={currency} />
-            )}
-          </div>
-          {!allSettled && about(me)}
-        </div>
-        {others.map((m) => {
-          const theirs = net.get(m.id) ?? 0;
-          const name = displayName(m);
-          return (
-            <div className="hero-page" key={m.id} data-member={m.name} aria-hidden={others.indexOf(m) + 1 === page ? undefined : true}>
-              <div className="hero-label">{theirs > 0 ? t("hero.isOwed", { name }) : theirs < 0 ? t("hero.owes", { name }) : name}</div>
-              <div className="hero-figure" data-text={theirs === 0 ? t("hero.settledWord") : group.money(Math.abs(theirs))}>
-                {theirs === 0 ? <span className="hero-settled">{t("hero.settledWord")}</span> : <Money minor={Math.abs(theirs)} currency={currency} />}
-              </div>
-              {about(m.id)}
-            </div>
-          );
-        })}
+      <div className="hero-label">{t(watching ? "hero.spent" : allSettled ? "hero.square" : mine > 0 ? "hero.owed" : mine < 0 ? "hero.owe" : "hero.nothing")}</div>
+      <div className="hero-figure" data-testid="my-balance" data-text={figure} style={amount === undefined ? undefined : ({ "--chars": figure.length } as CSSProperties)}>
+        {watching ? (
+          <Money minor={totals(state).spent} currency={currency} />
+        ) : allSettled ? (
+          <span className="hero-settled">
+            {t("hero.allSettled")} <DrawnCheck size={44} />
+          </span>
+        ) : mine === 0 ? (
+          <span className="hero-settled">{t("hero.youSettled")}</span>
+        ) : (
+          <Money minor={Math.abs(mine)} currency={currency} />
+        )}
       </div>
-      {/* One dot per person: where you are among them, and a way there for a mouse or a keyboard. */}
-      {others.length > 0 && (
-        <div className="hero-dots" role="group" aria-label={t("hero.pages")}>
-          {[undefined, ...others].map((m, i) => (
-            <button type="button" key={m?.id ?? "me"} aria-label={m ? displayName(m) : group.name(me)} aria-current={i === page ? "true" : undefined} onClick={() => turn(i)} />
-          ))}
-        </div>
-      )}
-      {/* What the group has spent, said quietly: the figure above is yours, this is everyone's. (A watcher's figure already is the total.) */}
-      {!watching && (
-        <div className="hero-total" data-testid="total-spent">
-          {t("hero.total", { amount: group.money(totals(state).spent) })}
+      {mineWith.length > 0 && (
+        <div className="hero-with" data-testid="settles-with">
+          {t(mine < 0 ? "hero.to" : "hero.from", { count: mineWith.length, name: group.name(other) })}
         </div>
       )}
       {allSettled && !watching && (
@@ -264,7 +231,7 @@ function RowThing({ id, picture }: { id: string; picture: Picture }) {
   );
 }
 
-function Expenses({ group, id }: { group: Group; id: string }) {
+function Expenses({ group, id, stepFrom }: { group: Group; id: string; stepFrom?: number }) {
   const { state, me, money, name, who, pair, canEdit, people } = group;
   const shared = Boolean(group.space?.shared);
   const settled = useSettled();
@@ -291,11 +258,16 @@ function Expenses({ group, id }: { group: Group; id: string }) {
       </section>
     );
   const days = [...new Set(rows.map((r) => r.date))];
+  // Arriving: each row's place in the line, a day's heading with its first row.
+  const order = new Map(rows.map((r, i) => [r, i]));
+  const step = (r: Row | undefined) => (stepFrom === undefined || !r ? undefined : ({ "--step": stepFrom + Math.min(order.get(r) ?? 0, ROW_STEPS - 1) } as CSSProperties));
   return (
     <div className="stack" data-settled={settled}>
       {days.map((day) => (
         <section key={day} className="day">
-          <h3 className="heading">{dayLabel(day)}</h3>
+          <h3 className="heading" style={step(rows.find((r) => r.date === day))}>
+            {dayLabel(day)}
+          </h3>
           <ul className="list expenses">
             {rows
               .filter((r) => r.date === day)
@@ -303,7 +275,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                 if ("payment" in r) {
                   const p = r.payment;
                   return (
-                    <li key={p.id} data-landing={awaited(p.id) ? "" : undefined}>
+                    <li key={p.id} data-landing={awaited(p.id) ? "" : undefined} style={step(r)}>
                       <button className="row-link" onClick={() => canEdit && go(`/g/${id}/pay?edit=${p.id}`)}>
                         <RowThing id={p.id} picture={{ concept: PAYMENT_OBJECT, variant: 1 }} />
                         <div className="grow">
@@ -320,7 +292,7 @@ function Expenses({ group, id }: { group: Group; id: string }) {
                 const e = r.expense;
                 const effect = effectOn(e, me);
                 return (
-                  <li key={e.id} data-landing={awaited(e.id) ? "" : undefined}>
+                  <li key={e.id} data-landing={awaited(e.id) ? "" : undefined} style={step(r)}>
                     <button className="row-link" onClick={() => go(`/g/${id}/e/${e.id}`)}>
                       <RowThing id={e.id} picture={pictureOf(e)} />
                       <div className="grow">
@@ -349,8 +321,10 @@ const Waiting = () => (
 );
 
 function Balances({ group, id }: { group: Group; id: string }) {
-  const { people, net, money, me, name, pair, member, canEdit } = group;
+  const { people, net, money, me, name, pair, member, canEdit, state, watching } = group;
   const transfers = settle(net);
+  // What a balance is made of, for whoever looks: what each paid against what their share came to.
+  const { paid, share, spent } = totals(state);
   return (
     <div className="stack">
       <ul className="list balances">
@@ -363,6 +337,11 @@ function Balances({ group, id }: { group: Group; id: string }) {
               </span>
               <div className="grow">
                 <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
+                {spent > 0 && (
+                  <div className="row-sub" data-testid="paid-share">
+                    {t("balances.paidShare", { paid: money(paid.get(m.id) ?? 0), share: money(share.get(m.id) ?? 0) })}
+                  </div>
+                )}
                 {goneNote(m) && <div className="row-sub">{goneNote(m)}</div>}
               </div>
               <div className="right">{amount === 0 ? <span className="muted">{t("balances.settled")}</span> : <span className="amount">{money(amount, true)}</span>}</div>
@@ -411,6 +390,12 @@ function Balances({ group, id }: { group: Group; id: string }) {
         <button className="text-button quiet" onClick={() => go(`/g/${id}/pay`)}>
           {t("balances.record")}
         </button>
+      )}
+      {/* What the group has spent, said once and quietly. (A watcher's figure at the top already is the total.) */}
+      {spent > 0 && !watching && (
+        <p className="footnote" data-testid="total-spent">
+          {t("balances.total", { amount: money(spent) })}
+        </p>
       )}
     </div>
   );

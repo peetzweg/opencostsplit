@@ -27,9 +27,10 @@ import { finePointer } from "../wide";
  * floats at the bottom. The bar is clear until something scrolls under it. `inline` keeps the title in
  * the bar, for a screen whose content has a headline of its own. `flies` marks the title as the one
  * that travels here from the list of groups (see the router). `loading` holds the
- * screen back for a moment when it's navigated to, so it arrives with its content.
+ * screen back for a moment when it's navigated to, so it arrives with its content. `enter` says how
+ * it arrives when it was gone to from inside the app (the router's `Entrance`; styles.css, "Arriving").
  */
-export function Screen({ title, inline, flies, subtitle, onBack, backTo, action, dock, children, busy, loading }: { title?: ReactNode; inline?: boolean; flies?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
+export function Screen({ title, inline, flies, subtitle, onBack, backTo, action, dock, children, busy, loading, enter }: { enter?: string; title?: ReactNode; inline?: boolean; flies?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
   // Back to the list of groups: beside the list (a wide window), there's nowhere to go back to.
   const toList = !onBack && backTo === "/";
   const goBack = onBack ?? (backTo !== undefined ? () => back(backTo) : undefined);
@@ -40,7 +41,7 @@ export function Screen({ title, inline, flies, subtitle, onBack, backTo, action,
     if (!loading && from && scroll.current) scroll.current.scrollTop = from;
   }, [loading, from]);
   return (
-    <div className="screen" data-busy={busy ? "" : undefined} data-loading={loading ? "" : undefined}>
+    <div className="screen" data-busy={busy ? "" : undefined} data-loading={loading ? "" : undefined} data-enter={loading ? undefined : enter}>
       <header className="nav" data-scrolled={scrolled ? "" : undefined} data-inline={inline ? "" : undefined}>
         {goBack && (
           <button className="icon-button nav-back" data-to-list={toList ? "" : undefined} aria-label={t("nav.back")} onClick={goBack}>

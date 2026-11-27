@@ -183,7 +183,10 @@ await trayBack(alice);
 await save(alice);
 check("an expense split equally lands in the list", await seen(expenseRow(alice, "Dinner").waitFor()));
 check("…with what it means for you", (await expenseRow(alice, "Dinner").innerText()).includes("+€45.00") && (await balanceIs(alice, "€45.00")));
-check("what the group has spent is at the top too, quietly, under your own figure", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.evaluate(() => { const [hero, total] = [document.querySelector(".hero-figure")!, document.querySelector(".hero-total")!]; return total.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 12 && parseFloat(getComputedStyle(total).fontSize) <= 15 && total.getBoundingClientRect().top < 360; })), await alice.getByTestId("total-spent").innerText());
+check("the top of the group is three things: a label, your figure, and one line saying who it's from", (await alice.locator(".hero > *").evaluateAll((els) => els.map((el) => el.className).join())) === "hero-label,hero-figure,hero-with" && (await alice.getByTestId("settles-with").innerText()) === "from Carol", await alice.locator(".hero").innerText());
+await tab(alice, "Balances");
+check("what the group has spent is said once, quietly, under the balances", (await alice.getByTestId("total-spent").innerText()) === "€90.00 spent in total" && (await alice.getByText(/spent in total/).count()) === 1 && (await alice.getByTestId("total-spent").evaluate((el) => parseFloat(getComputedStyle(el).fontSize) <= 15)), await alice.getByTestId("total-spent").innerText());
+await tab(alice, "Expenses");
 check("the first write asks the browser to keep the storage, once", (await alice.evaluate(() => (window as any).persistAsked)) === 1);
 check("a local group has nothing waiting to sync", (await waiting(alice).count()) === 0 && (await statusText(alice)) === "");
 await alice.reload();
@@ -319,18 +322,12 @@ check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: +�
 
 await shot(alice, "group");
 
-// 7b. Everyone else's balance, a swipe to the side each -------------------------------------------------
-check("the group's screen is still about one figure: yours", (await balanceIs(alice, "€41.67")) && (await alice.locator(".hero-page").first().evaluate((el) => Math.abs(el.getBoundingClientRect().left - 24) < 1)));
-check("…with a dot for each person under it", (await alice.locator(".hero-dots button").count()) === 3 && (await alice.locator('.hero-dots button[aria-current]').getAttribute("aria-label")) === "Alice");
-await alice.locator(".hero-pages").evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
-const inView = (page: Page) => page.locator(".hero-page").evaluateAll((els) => els.filter((el) => Math.abs(el.getBoundingClientRect().left - 24) < 2).map((el) => `${el.querySelector(".hero-label")?.textContent}: ${el.querySelector(".hero-figure")?.getAttribute("data-text")}`).join());
-check("swiped to the end, it's the last person's: what Bob is owed", (await seen(alice.locator('.hero-dots button[aria-current][aria-label="Bob"]').waitFor({ timeout: 3000 }))) && (await inView(alice)) === "Bob is owed: €3.33", await inView(alice));
-await alice.locator('.hero-dots button[aria-label="Carol"]').click();
-check("a dot goes straight to its person: what Carol owes", (await seen(alice.locator('.hero-dots button[aria-current][aria-label="Carol"]').waitFor({ timeout: 3000 }))) && (await alice.waitForTimeout(500), await inView(alice)) === "Carol owes: €45.00", await inView(alice));
-await shot(alice, "hero-others");
-await alice.locator('.hero-dots button[aria-label="Alice"]').click();
-await alice.locator('.hero-dots button[aria-current][aria-label="Alice"]').waitFor({ timeout: 3000 });
-check("the total stays put under whoever is showing", (await alice.getByTestId("total-spent").innerText()) === "€125.00 spent in total");
+// 7b. One figure at the top, yours; everyone else's is under Balances ------------------------------------------
+check("the group's screen is about one figure: yours, with one line under it", (await balanceIs(alice, "€41.67")) && (await alice.locator(".hero-figure").count()) === 1 && (await alice.getByTestId("settles-with").innerText()) === "from Carol", await alice.locator(".hero").innerText());
+check("…and nothing beside it to swipe to: no dots, no second page", (await alice.locator(".hero-dots, .hero-pages, .hero-page, .hero button").count()) === 0);
+await tab(alice, "Balances");
+check("what everyone paid and what their share was is under the balances, a line each, and the total once", (await alice.getByTestId("paid-share").evaluateAll((els) => els.length === 3 && els.every((el) => /^Paid €[\d.,]+ · share €[\d.,]+$/.test(el.textContent ?? "")))) && (await alice.getByTestId("total-spent").innerText()) === "€125.00 spent in total", await alice.getByTestId("paid-share").allInnerTexts());
+await tab(alice, "Expenses");
 
 // 8. Offline: an edit that syncs later ---------------------------------------------------------------
 await bob.context().setOffline(true);
@@ -379,7 +376,7 @@ await shot(bob, "settle-up");
 await tray(bob).getByRole("button", { name: "Paid €2.67" }).click();
 check("recorded, the tray goes, the line it settled is gone from the balances, and the payment is in the list", (await seen(bob.locator(".tray-layer").waitFor({ state: "detached", timeout: 5000 }))) && (await seen(bob.locator(".transfers li", { hasText: "You pay Alice" }).waitFor({ state: "detached", timeout: 5000 }))) && (await tab(bob, "Expenses"), await seen(bob.locator(".expenses li", { hasText: "You paid Alice" }).waitFor({ timeout: 5000 }))));
 await shot(bob, "settled");
-check("someone who's square says so in the same place", (await bob.locator(".hero-page").first().locator(".hero-figure").getAttribute("data-text")) === "You're settled" && (await alice.locator('.hero-page[data-member="Bob"] .hero-figure').getAttribute("data-text")) === "Settled" || (await seen(alice.locator('.hero-page[data-member="Bob"] .hero-figure[data-text="Settled"]').waitFor({ state: "attached", timeout: 8000 }))));
+check("someone who's square says so in the same place, with no line under it", (await bob.getByTestId("my-balance").getAttribute("data-text")) === "You're settled" && (await bob.getByTestId("settles-with").count()) === 0);
 check("bob is settled up, on his phone and on alice's", (await balanceIs(bob, "You're settled")) && (await seen(alice.locator('.balances li[data-member="Bob"]', { hasText: "settled" }).waitFor({ timeout: 10_000 }))));
 check("one payment is left to make", (await alice.locator(".transfers li").count()) === 1);
 await tab(alice, "Activity");
@@ -397,7 +394,7 @@ await tray(alice).getByLabel("What for?").blur();
 await alice.waitForTimeout(250);
 await keys(alice, "<<100");
 await save(alice, "Save");
-check("…and the total at the top follows an edit", await seen(alice.locator('[data-testid="total-spent"]', { hasText: "€116.00 spent in total" }).waitFor({ timeout: 5000 })), await alice.getByTestId("total-spent").innerText());
+check("…and the total under the balances follows an edit", (await tab(alice, "Balances"), await seen(alice.locator('[data-testid="total-spent"]', { hasText: "€116.00 spent in total" }).waitFor({ timeout: 5000 }))) && (await tab(alice, "Expenses"), true));
 check("alice corrects dinner to 100; carol's phone follows", (await balanceIs(carol, "€52.00")) && (await expenseRow(carol, "Dinner").innerText()).includes("€100.00"));
 
 // 12. A view-only link ------------------------------------------------------------------------------------
@@ -411,7 +408,7 @@ check("a view-only link says so before opening", await visible(dave, /view only/
 await dave.getByRole("button", { name: "Open (view only)" }).click();
 check("the watcher sees expenses and names, live", (await seen(expenseRow(dave, "Dinner").waitFor({ timeout: 10_000 }))) && (await expenseRow(dave, "Dinner").innerText()).includes("Alice paid") && (await statusIs(dave, "live")) && (await statusText(dave)) === "View only");
 check("…and has no way to add anything", (await dave.getByRole("button", { name: "Add expense" }).count()) === 0);
-check("a watcher's headline already is the total, so it isn't said twice", (await dave.getByTestId("total-spent").count()) === 0 && (await dave.getByTestId("my-balance").getAttribute("data-text")) === "€116.00");
+check("a watcher's headline already is the total, so it isn't said again under the balances", (await dave.getByTestId("my-balance").getAttribute("data-text")) === "€116.00" && (await tab(dave, "Balances"), await dave.locator(".balances li").first().waitFor(), await dave.getByTestId("total-spent").count()) === 0 && (await tab(dave, "Expenses"), true));
 await shot(dave, "view-only-dark");
 
 // 13. Another device: the same person, a key of its own -------------------------------------------------
@@ -569,7 +566,7 @@ await closeSheet(alice);
   check("…on one row, with the tray's button on the screen", (await tray(hans).locator(".chips").evaluate((el) => el.getBoundingClientRect().height)) < 56 && (await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)));
   await shot(hans, "de-add-expense");
   await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).click();
-  check("the list says it in German, with the day and the total", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await visible(hans, /25,50\s\$ insgesamt ausgegeben/)), await expenseRow(hans, "Bier").innerText());
+  check("the list says it in German, with the day, and the total under the balances", (await seen(expenseRow(hans, "Bier").waitFor())) && /Du hast 25,50\s\$ bezahlt/.test(await expenseRow(hans, "Bier").innerText()) && (await visible(hans, "Heute")) && (await hans.getByRole("tab", { name: "Stand" }).click(), await visible(hans, /25,50\s\$ insgesamt ausgegeben/)) && (await hans.getByRole("tab", { name: "Ausgaben" }).click(), true), await expenseRow(hans, "Bier").innerText());
   check("…with the tabs and the headline", (await hans.getByRole("tab", { name: "Stand" }).count()) === 1 && (await balanceIs(hans, "Du bist quitt")));
   await shot(hans, "de-group");
   await hans.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
@@ -720,12 +717,14 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.press("Enter");
   say("a second group opens beside the same list", (await seen(page.locator(".pane-main .large-title", { hasText: "Flat" }).waitFor({ timeout: 5000 }))) && (await page.locator(".pane-list[data-same] .group-row").count()) === 2 && (await seen(page.locator(".pane-list .group-row[aria-current]", { hasText: "Flat" }).waitFor())));
   await page.locator(".pane-list .group-row", { hasText: "Lisbon trip" }).click();
+  // (The group that was there fades over the one arriving for a moment: once it has gone.)
+  await page.locator(".pane-slot[data-leaving]").waitFor({ state: "detached" });
   say("…and a click in the list brings the other one back", (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor({ timeout: 5000 }))) && (await seen(expenseRow(page, "Dinner").waitFor())) && (await page.locator(".pane-list[data-same]").count()) === 1);
   if (shots) await shot(page, "desktop-group");
   // E. One black button in the window: the group's own. A new group is a quiet button in the list beside it.
   const black = await page.locator("#root .button.primary").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.textContent?.trim()));
   say("one black button in the whole window, the group's; 'New group' beside it is a quiet one, still a button", black.join() === "Add expense" && (await page.locator(".pane-list").getByRole("button", { name: "New group" }).evaluate((el) => el.tagName === "BUTTON" && !el.classList.contains("primary") && getComputedStyle(el).backgroundColor !== "rgb(10, 10, 10)")), black);
-  say("the group's total is said once", (await page.locator(".pane-main").getByText(/spent in total/).count()) === 1);
+  say("the top of the group is the figure and nothing to add up: the total isn't there", (await page.locator(".pane-main .hero-figure").count()) === 1 && (await page.locator(".pane-main").getByText(/spent in total/).count()) === 0);
   // C. A ring follows the shape of what it's around: round corners, a little way off. Every button and link on the screen.
   await page.getByRole("tab", { name: "Balances" }).click();
   await page.locator(".transfers li").first().waitFor();
@@ -817,6 +816,209 @@ await desktop("WebKit");
   check("in German: App-Symbol, Baskisch, Mandarine, New York, Ohne Backen", (await visible(de, "Baskisch")) && (await visible(de, "Mandarine")) && (await visible(de, "New York")) && (await visible(de, "Ohne Backen")));
   await shot(de, "icon-picker-de");
   await de.context().close();
+}
+
+// 17d. Changing group: the mark slides, the group arrives; opened on a group, it's simply there ------------------
+{
+  // What is moving in the group's screen right now: the names of the animations and when each starts.
+  const ARRIVING = `[...document.querySelectorAll(".pane-slot:not([data-leaving]) .screen, #root > .screen")].flatMap((s) => s.getAnimations({ subtree: true })).filter((a) => a.animationName && a.animationName.startsWith("part-")).map((a) => ({ name: a.animationName, delay: a.effect.getTiming().delay, what: a.effect.target.className || a.effect.target.tagName, props: a.effect.getKeyframes().flatMap((k) => Object.keys(k)).filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k)).join() }))`;
+  type Part = { name: string; delay: number; what: string; props: string };
+  const arriving = (page: Page) => page.evaluate(ARRIVING) as Promise<Part[]>;
+  const enterIs = (page: Page, kind: "stagger" | "quick") => seen(page.locator(`.pane-slot:not([data-leaving]) .screen[data-enter="${kind}"], #root > .screen[data-enter="${kind}"]`).waitFor({ timeout: 800 }));
+  const noEnter = async (page: Page) => (await page.locator(".screen[data-enter]").count()) === 0 && (await arriving(page)).length === 0 && (await page.evaluate(() => document.querySelectorAll(".pane-slot[data-leaving]").length)) === 0;
+
+  // A wide window, three groups with something in them.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
+  contexts.push(context);
+  await context.addInitScript("window.__name = (f) => f");
+  const page = await context.newPage();
+  page.on("pageerror", (e) => console.log(`  [17d page error] ${e.message}`));
+  const noTray = () => page.waitForFunction(() => !document.querySelector(".tray-layer"));
+  await page.goto(BASE);
+  for (const title of ["Alps", "Flat", "Malta"]) {
+    await page.getByRole("button", { name: "New group" }).first().click();
+    await page.keyboard.type(title);
+    await page.getByLabel("Your name").fill("Alice");
+    await page.keyboard.press("Enter");
+    await page.locator(".pane-slot:not([data-leaving]) .large-title", { hasText: title }).waitFor();
+    await noTray();
+    for (const [amount, what] of [["42", "Dinner"], ["12", "Taxi"], ["30", "Museum"]] as const) {
+      await page.locator(".pane-slot:not([data-leaving]) .dock").getByRole("button", { name: "Add expense" }).click();
+      await tray(page).waitFor();
+      await page.keyboard.type(amount);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(what);
+      await page.keyboard.press("Enter");
+      await noTray();
+    }
+  }
+  const row = (title: string) => page.locator(".pane-list .group-row").filter({ has: page.getByText(title, { exact: true }) });
+  const title = () => page.locator(".pane-slot:not([data-leaving]) .large-title").innerText();
+  /** Where the mark is drawn against where the open group's row is. */
+  const mark = () =>
+    page.evaluate(() => {
+      const [thumb, current] = [document.querySelector<HTMLElement>(".groups-thumb")!, document.querySelector<HTMLElement>(".pane-list .group-row[aria-current]")!];
+      const [a, b] = [thumb.getBoundingClientRect(), current.getBoundingClientRect()];
+      return { off: Math.round(Math.abs(a.top - b.top) + Math.abs(a.height - b.height) + Math.abs(a.left - b.left) + Math.abs(a.width - b.width)), shown: getComputedStyle(thumb).opacity };
+    });
+
+  // Loaded again on a group, as when the app is opened where it was left.
+  await page.reload();
+  await page.locator(".pane-main .expenses li").first().waitFor();
+  check("a wide window opened on a group: it's simply there, nothing arrives", (await noEnter(page)) && (await title()) === "Malta");
+  const still = await mark();
+  check("…and the list's mark is on its row from the first frame, without sliding there", still.off === 0 && still.shown === "1" && (await page.locator(".groups-thumb").evaluate((el) => el.getAnimations().length)) === 0, still);
+  const curves = await page.evaluate(() => {
+    const of = (el: Element | null) => (el ? `${getComputedStyle(el).transitionDuration.split(",")[0]} ${getComputedStyle(el).transitionTimingFunction.split("),")[0]}` : "");
+    return [of(document.querySelector(".groups-thumb")), of(document.querySelector(".segment-thumb"))];
+  });
+  check("the mark moves on the tabs' curve, in the tabs' time", curves[0] !== "" && curves[0]!.replace(/\)$/, "") === curves[1]!.replace(/\)$/, "") && curves[0]!.startsWith("0.26s"), curves);
+
+  // A group not shown yet since the app was opened: the mark slides, the old group fades, the parts arrive in turn.
+  // (As text: tsx wraps a named function in a helper the page doesn't have.)
+  const watched = (await page.evaluate(`new Promise((done) => {
+    const thumb = document.querySelector(".groups-thumb");
+    const target = [...document.querySelectorAll(".pane-list .group-row")].find((r) => r.textContent.includes("Alps"));
+    const from = thumb.getBoundingClientRect().top;
+    const to = target.getBoundingClientRect().top;
+    const tops = [], gaps = [];
+    let slots = 0, last, started;
+    target.click();
+    const frame = (t) => {
+      started ??= t;
+      if (last !== undefined) gaps.push(t - last);
+      last = t;
+      tops.push(thumb.getBoundingClientRect().top);
+      slots = Math.max(slots, document.querySelectorAll(".pane-slot").length);
+      if (t - started < 700) return requestAnimationFrame(frame);
+      gaps.sort((a, b) => a - b);
+      done({ between: tops.filter((y) => Math.abs(y - from) > 1 && Math.abs(y - to) > 1).length, end: Math.abs(tops[tops.length - 1] - to), slots, left: document.querySelectorAll(".pane-slot").length, median: gaps[Math.floor(gaps.length / 2)], long: gaps.filter((g) => g > 34).length, worst: Math.round(gaps[gaps.length - 1]) });
+    };
+    requestAnimationFrame(frame);
+  })`)) as { between: number; end: number; slots: number; left: number; median: number; long: number; worst: number };
+  check("another group chosen: the mark slides to its row, the way the tabs' highlight does", watched.between >= 3 && watched.end < 1 && (await mark()).off === 0, watched);
+  check("…the group that was there stays for its fade, over the one arriving, and is gone after", watched.slots === 2 && watched.left === 1 && (await title()) === "Alps", watched);
+  check(`…with frames inside their budget while it happens (median ${watched.median?.toFixed(1)} ms, worst ${watched.worst} ms)`, watched.median < 18 && watched.long <= 2, watched);
+  await row("Flat").click();
+  check("a group seen for the first time since the app opened arrives in a stagger", await enterIs(page, "stagger"));
+  const parts = await arriving(page);
+  const delays = parts.map((p) => p.delay);
+  const order = ["title-block", "hero", "segments"].map((c) => parts.find((p) => p.what === c)?.delay ?? -1);
+  check("…its name, the figure, the tabs, then the rows, each a little after the one before", order[0]! >= 0 && order[0]! < order[1]! && order[1]! < order[2]! && parts.filter((p) => p.what === "LI").length === 3 && Math.min(...parts.filter((p) => p.what === "LI").map((p) => p.delay)) > order[2]!, parts.map((p) => `${p.what}@${p.delay}`));
+  check("…all inside 400 ms from first to last, and only transform and opacity", Math.max(...delays) - Math.min(...delays) < 400 && parts.every((p) => p.props.split(",").every((k) => k === "opacity" || k === "transform")), [Math.max(...delays) - Math.min(...delays), [...new Set(parts.map((p) => p.props))]]);
+  await page.waitForTimeout(1000);
+  check("…and once it has arrived, nothing is left of it: no mark on the screen, nothing still running", await noEnter(page));
+  await page.getByRole("tab", { name: "Balances" }).click();
+  await page.getByRole("tab", { name: "Expenses" }).click();
+  check("a tab opened afterwards doesn't arrive again", await noEnter(page));
+  await row("Malta").click();
+  check("back to a group already seen: the short fade only, no stagger", (await enterIs(page, "quick")) && (await arriving(page)).length === 0 && (await title()) === "Malta");
+  await page.waitForTimeout(400);
+  await row("Flat").click();
+  check("…and the one that staggered the first time doesn't the second", (await enterIs(page, "quick")) && (await arriving(page)).length === 0);
+  await page.waitForTimeout(400);
+
+  // Five clicks in a hurry.
+  const hurry = (await page.evaluate(`new Promise((done) => {
+    const rows = [...document.querySelectorAll(".pane-list .group-row")];
+    const pick = (name) => rows.find((r) => r.querySelector(".fly-name").textContent === name);
+    const names = ["Alps", "Malta", "Flat", "Alps", "Malta"];
+    let most = 0, i = 0;
+    const next = () => { pick(names[i++]).click(); if (i < names.length) setTimeout(next, 45); };
+    next();
+    const started = performance.now();
+    const frame = () => {
+      most = Math.max(most, document.querySelectorAll(".pane-slot").length);
+      if (performance.now() - started < 900) return requestAnimationFrame(frame);
+      done({ most, left: document.querySelectorAll(".pane-slot").length, leaving: document.querySelectorAll(".pane-slot[data-leaving]").length, titles: [...document.querySelectorAll(".pane-main .large-title")].map((el) => el.textContent).join(), opacity: getComputedStyle(document.querySelector(".pane-slot")).opacity });
+    };
+    requestAnimationFrame(frame);
+  })`)) as { most: number; left: number; leaving: number; titles: string; opacity: string };
+  check("five groups clicked through in a hurry: never more than two in the pane, and one, whole, at the end", hurry.most <= 2 && hurry.left === 1 && hurry.leaving === 0 && hurry.titles === "Malta" && hurry.opacity === "1" && (await mark()).off === 0, hurry);
+
+  // The list changes under the mark: a new group goes to the top.
+  await page.locator(".pane-list").getByRole("button", { name: "New group" }).click();
+  await page.keyboard.type("Newest");
+  await page.keyboard.press("Enter");
+  await page.locator(".pane-slot:not([data-leaving]) .large-title", { hasText: "Newest" }).waitFor();
+  await page.waitForTimeout(500);
+  check("a group added to the list: the mark is on its row", (await mark()).off === 0 && (await page.locator(".pane-list .group-row[aria-current]").innerText()).includes("Newest"), await mark());
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.waitForTimeout(100);
+  check("…and stays on it when the window, and so the rows, change size", (await mark()).off === 0, await mark());
+  await context.close();
+
+  // Asked for less motion: a plain cross-fade, nothing slides, nothing staggers.
+  const calm = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", reducedMotion: "reduce" });
+  contexts.push(calm);
+  await calm.addInitScript("window.__name = (f) => f");
+  const quiet = await calm.newPage();
+  await quiet.goto(BASE);
+  for (const title of ["One", "Two"]) {
+    await quiet.getByRole("button", { name: "New group" }).first().click();
+    await quiet.keyboard.type(title);
+    await quiet.getByLabel("Your name").fill("Alice");
+    await quiet.keyboard.press("Enter");
+    await quiet.locator(".pane-slot:not([data-leaving]) .large-title", { hasText: title }).waitFor();
+    await quiet.waitForFunction(() => !document.querySelector(".tray-layer"));
+  }
+  await quiet.reload();
+  await quiet.locator(".pane-main .large-title").waitFor();
+  await quiet.locator(".pane-list .group-row", { hasText: "One" }).click();
+  await quiet.locator('.pane-slot:not([data-leaving]) .screen[data-enter]').waitFor({ timeout: 800 }).catch(() => {});
+  const calmly = (await quiet.evaluate(`({ parts: ${ARRIVING}.length, moving: document.getAnimations().filter((a) => a.effect.getKeyframes().some((k) => k.transform && k.transform !== "none")).map((a) => a.animationName || a.transitionProperty).join(), fades: document.getAnimations().map((a) => a.animationName || a.transitionProperty).join(), thumb: getComputedStyle(document.querySelector(".groups-thumb")).transitionDuration })`)) as { parts: number; moving: string; fades: string; thumb: string };
+  check("with reduced motion a change of group is a plain cross-fade: no stagger, no slide, the mark simply moves", calmly.parts === 0 && calmly.moving === "" && /^0s/.test(calmly.thumb) && calmly.fades.includes("fade"), calmly);
+  await calm.close();
+
+  // A phone: into a group from the list, every time; opened on a group, never.
+  const phone = await device("visitor");
+  await phone.goto(BASE);
+  for (const title of ["Alps", "Flat"]) {
+    await phone.getByRole("button", { name: "New group" }).first().click();
+    await phone.getByLabel("What's it for?").fill(title);
+    await phone.getByLabel("Your name").fill("Alice");
+    await phone.getByRole("button", { name: "Create group" }).click();
+    await phone.locator(".large-title", { hasText: title }).waitFor();
+    await phone.waitForFunction(() => !document.querySelector(".tray-layer"));
+    for (const what of ["Dinner", "Taxi"]) {
+      await startExpense(phone, what, "20");
+      await save(phone);
+      await phone.waitForFunction(() => !document.querySelector(".tray-layer"));
+    }
+    await backButton(phone);
+    await phone.locator(".group-row", { hasText: title }).waitFor();
+    await phone.waitForTimeout(400);
+  }
+  await phone.locator(".group-row", { hasText: "Alps" }).click();
+  const first = (await enterIs(phone, "stagger")) && (await arriving(phone)).filter((p) => p.name === "part-along").length >= 4;
+  await phone.waitForTimeout(1100);
+  check("on a phone a group entered from the list arrives in a stagger, behind its name", first && (await noEnter(phone)));
+  await people(phone);
+  await phone.getByPlaceholder("Add someone by name…").waitFor();
+  await phone.waitForTimeout(400);
+  await backButton(phone);
+  await phone.locator(".expenses li").first().waitFor();
+  check("…coming back to it from one of its own screens isn't entering it: nothing arrives", await noEnter(phone));
+  await phone.waitForTimeout(400);
+  await backButton(phone);
+  await phone.locator(".group-row", { hasText: "Alps" }).waitFor();
+  await phone.waitForTimeout(400);
+  await phone.locator(".group-row", { hasText: "Alps" }).click();
+  check("…entered from the list again, it staggers again", (await enterIs(phone, "stagger")) && (await arriving(phone)).length >= 4);
+  await phone.waitForTimeout(1100);
+  // Opened where it was left: the page loaded on the group's own address.
+  await phone.reload();
+  await phone.locator(".expenses li").first().waitFor();
+  check("the app opened on the group it was left in: already there, with no entrance at all", (await noEnter(phone)) && (await phone.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => "transform" in k || "opacity" in k)).length)) === 0, await phone.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName || (a as CSSTransition).transitionProperty).join()));
+  // Back from the background: the page says it's hidden, then visible.
+  await phone.evaluate(() => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await phone.waitForTimeout(600);
+  check("…and brought back to the front, nothing arrives either", await noEnter(phone));
 }
 
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
@@ -1126,7 +1328,8 @@ const NAMED = "window.__name = (f) => f";
     if (exactly === undefined ? n > 1 : n !== exactly) seenPrimaries.push(`${where}: ${n}`);
   };
   const trayGone = (page: Page) => seen(page.locator(".tray-layer").waitFor({ state: "detached", timeout: 6000 }));
-  const about = (page: Page, member?: string) => page.locator(member ? `.hero-page[data-member="${member}"]` : ".hero-page").first().locator(".hero-about").innerText();
+  const withLine = (page: Page) => page.getByTestId("settles-with").innerText();
+  const paidShare = (page: Page, member: string) => page.locator(`.balances li[data-member="${member}"]`).getByTestId("paid-share").innerText();
 
   const anna = await device("anna");
   const ben = await device("ben", "light", "de-DE");
@@ -1161,19 +1364,16 @@ const NAMED = "window.__name = (f) => f";
   await save(anna);
   await balanceIs(anna, "€67.50");
 
-  // 6. A card says what the list doesn't: paid against share, and who it's settled with.
-  check("your own card: what you paid, what your share was, and who you get it back from", (await about(anna)).split("\n")[0] === "Paid €90.00 · share €22.50" && (await about(anna)).split("\n")[1]!.split(", ").sort().join(", ") === "€22.50 from Ben, €22.50 from Cleo, €22.50 from Dora", await about(anna));
-  await anna.locator('.hero-dots button[aria-label="Ben"]').click();
-  await anna.locator('.hero-dots button[aria-current][aria-label="Ben"]').waitFor();
-  check("someone else's: the same, and whom they pay", (await about(anna, "Ben")).replace(/\s+/g, " ") === "Paid €0.00 · share €22.50 €22.50 to you", await about(anna, "Ben"));
-  await anna.waitForTimeout(400);
+  // 6. The figure has one line under it. What it's made of is under Balances, per person: paid against share.
+  check("your own figure says only who it's from: several people, so a count", (await withLine(anna)) === "from 3 people", await withLine(anna));
+  await tab(anna, "Balances");
+  check("what each paid and what their share was is under the balances, with the total, once", (await paidShare(anna, "Anna")) === "Paid €90.00 · share €22.50" && (await paidShare(anna, "Ben")) === "Paid €0.00 · share €22.50" && (await anna.getByText(/spent in total/).count()) === 1 && (await anna.getByTestId("total-spent").innerText()) === "€90.00 spent in total", [await paidShare(anna, "Anna"), await paidShare(anna, "Ben")]);
   await shot(anna, "round7-balance-card");
-  await anna.locator('.hero-dots button[aria-label="Anna"]').click();
-  await anna.locator('.hero-dots button[aria-current][aria-label="Anna"]').waitFor();
+  await tab(anna, "Expenses");
   // Round 8: the top of a group is the figure and its lines. Settling up isn't there; it lives under the balances.
-  const heroControls = (page: Page) => page.locator(".hero").evaluate((el) => [...el.querySelectorAll("button, a")].filter((b) => !b.closest(".hero-dots")).map((b) => b.textContent));
-  check("there is no settle-up control by the figure: nothing to press in the hero but its dots", (await heroControls(anna)).length === 0 && (await anna.locator(".hero").getByText("Settle up").count()) === 0 && (await anna.locator("#root").getByRole("button", { name: "Settle up" }).count()) === 0 && (await primaries(anna)) === 1, await heroControls(anna));
-  check("the total is said once, under the figure, and not again under the list", (await anna.getByText(/spent in total/).count()) === 1);
+  const heroControls = (page: Page) => page.locator(".hero").evaluate((el) => [...el.querySelectorAll("button, a")].map((b) => b.textContent));
+  check("there is no settle-up control by the figure: nothing to press in the hero at all", (await heroControls(anna)).length === 0 && (await anna.locator(".hero").getByText("Settle up").count()) === 0 && (await anna.locator("#root").getByRole("button", { name: "Settle up" }).count()) === 0 && (await primaries(anna)) === 1, await heroControls(anna));
+  check("nothing at the top but the figure: no total, no dots, nothing to swipe to", (await anna.locator(".hero").getByText(/spent in total/).count()) === 0 && (await anna.locator(".hero button, .hero-dots, .hero-pages").count()) === 0 && (await anna.locator(".hero > *").count()) === 3, await anna.locator(".hero").innerText());
   await shot(anna, "round7-group-settle-button");
 
   // 4. A link for the whole chat: whoever is on the list already says so.
@@ -1197,7 +1397,10 @@ const NAMED = "window.__name = (f) => f";
   check("joined and not joined, side by side on the People screen", (await anna.locator('.members li[data-joined="no"]').count()) === 2 && (await anna.locator('.members li[data-joined="no"] .avatar[data-hollow]').count()) === 2 && (await anna.locator('.members li[data-joined="yes"] .avatar[data-hollow]').count()) === 0);
   await shot(anna, "round7-people");
   // D. Numbers follow the device: a German phone writes 17,50 € (here 22,50 €), sign after.
-  check("on a German phone money reads the German way, in the figure and under it", (await ben.locator(".hero-figure").first().getAttribute("data-text")) === "22,50 €" && /0,00\s€ bezahlt · Anteil 22,50\s€/.test(await about(ben)), [await ben.locator(".hero-figure").first().getAttribute("data-text"), await about(ben)]);
+  await ben.getByRole("tab", { name: "Stand" }).click();
+  const bensLine = await paidShare(ben, "Ben");
+  await ben.getByRole("tab", { name: "Ausgaben" }).click();
+  check("on a German phone money reads the German way, in the figure and under the balances", /^22,50\s€$/.test((await ben.locator(".hero-figure").first().getAttribute("data-text")) ?? "") && /^0,00\s€ bezahlt · Anteil 22,50\s€$/.test(bensLine), [await ben.locator(".hero-figure").first().getAttribute("data-text"), bensLine]);
   // B. The tab is "Stand".
   check("the German tabs: Ausgaben, Stand, Verlauf", (await ben.getByRole("tab").allInnerTexts()).join() === "Ausgaben,Stand,Verlauf");
   // Dora, on a Spanish phone, the same way.
@@ -1211,7 +1414,7 @@ const NAMED = "window.__name = (f) => f";
   await backButton(anna);
 
   // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.
-  check("on a German phone too the hero has no button, and says in a line whom he pays", (await heroControls(ben)).length === 0 && (await ben.locator(".hero").getByText(/Quitt werden|zurückzahlen/i).count()) === 0 && /22,50\s€ an Anna/.test(await about(ben)) && (await primaries(ben)) === 1, await about(ben));
+  check("on a German phone too the hero has no button, and says in a line whom he pays", (await heroControls(ben)).length === 0 && (await ben.locator(".hero").getByText(/Quitt werden|zurückzahlen/i).count()) === 0 && (await withLine(ben)) === "an Anna" && (await primaries(ben)) === 1, await withLine(ben));
   await shot(ben, "round7-de-group");
   await ben.getByRole("tab", { name: "Stand" }).click();
   const entry = await ben.getByTestId("settle-up").evaluate((el) => {

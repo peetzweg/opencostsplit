@@ -168,7 +168,7 @@ Closed: `docs/opencostsplit/spec-draft.md`, section 11. One finding for the kit:
 
 ### Everyone else's balance
 
-A swipe to the side of your own figure, one person per page, a dot each (`Hero` in `GroupScreen.tsx`). It's the browser's own scroll-snap, so it's as smooth as the phone's own scrolling in every motion tier, and there was nothing to tune. Shipped.
+Was a swipe to the side of your own figure, one person per page, a dot each. Taken out on 2026-11-27, with the paid-and-share line and the group's total that had gathered under the figure. The owner: "this is bad, it's too busy and weird details. Clean this up and make it simple again." The top of a group is now a label, the figure, and at most one line ("from Carol", "to 3 people"). What each person paid against their share is a quiet line per person under Balances, with the group's total once at the bottom (`Hero` and `Balances` in `GroupScreen.tsx`).
 
 ### The animal experiment
 
