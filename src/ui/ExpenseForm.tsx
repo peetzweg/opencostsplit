@@ -1,5 +1,5 @@
 import { useIsPresent } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
@@ -83,21 +83,13 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set(existing ? candidates.filter((m) => !(m.id in existing.owed)).map((m) => m.id) : []));
   const [exact, setExact] = useState<Record<string, string>>(() => (existing?.split.mode === "exact" ? Object.fromEntries(Object.entries(existing.owed).map(([k, v]) => [k, trim(plainAmount(v, currency))])) : {}));
   const [selected, setSelected] = useState<string>();
-  const [typing, setTyping] = useState(false);
-  // Whether the description has the caret right now. (`typing` lets go a beat later, for the pad's sake.)
+  // Whether the description has the caret right now.
   const [inWords, setInWords] = useState(false);
-  // The pad and the chips step aside for the system keyboard, and only for it: once it is really on its
-  // way up. Sooner, the tray would shrink while iOS isn't drawing the page (it stops for a moment as the
-  // keyboard starts), and be seen to snap. With a real keyboard there's nothing to make room for.
-  const keyboardUp = useKeyboardUp();
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    if (!typing) return setWaited(false);
-    // Where the page can't tell that a keyboard came (Android resizes the page instead): after a moment, on touch.
-    const timer = setTimeout(() => setWaited(matchMedia("(pointer: coarse)").matches), 450);
-    return () => clearTimeout(timer);
-  }, [typing]);
-  const squeezed = typing && (keyboardUp || waited);
+  // The pad and the chips step aside for the system keyboard, and only for it: once it is really up
+  // (sooner, the tray would shrink while iOS isn't drawing the page, and be seen to snap), and until it
+  // is really gone (sooner, they'd come back into the little room above it). With a real keyboard
+  // there's nothing to make room for.
+  const squeezed = useKeyboardUp();
   const [query, setQuery] = useState("");
   // The picture pops in when the words being typed point to a new one, not each time this step comes back.
   const [popped, setPopped] = useState<string>();
@@ -106,15 +98,6 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const thing = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const what = useRef<HTMLInputElement>(null);
-  // A long name or a long language puts the chips on two rows. The pad under them gives the height back
-  // (styles.css), so the button at the bottom stays on the screen in a browser with its bars showing.
-  const chips = useRef<HTMLDivElement>(null);
-  const [wrapped, setWrapped] = useState(false);
-  useLayoutEffect(() => {
-    const el = chips.current;
-    if (el && !el.hidden) setWrapped(el.offsetHeight > 56);
-  });
-
   useEffect(() => {
     if (!wanted || step !== "amount") return;
     what.current?.focus();
@@ -253,10 +236,10 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => (setTyping(true), setInWords(true))} onBlur={() => (setInWords(false), setTimeout(() => setTyping(false), 160))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), chosen || objectFor(e.target.value) === object || setPopped(objectFor(e.target.value)))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
-          <div className="chips" ref={chips} data-wrapped={wrapped ? "" : undefined} hidden={squeezed}>
+          <div className="chips" hidden={squeezed}>
             <button type="button" className="chip" onClick={() => setStep("payer")}>
               {t("chip.paid", { who: who(payer), name: name(payer) })}
             </button>
@@ -265,8 +248,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             </button>
             <DateChip value={date} label={dayLabel(date)} onChange={setDate} />
           </div>
-          {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back a beat
-              after the keyboard goes, so the tap that ended the typing lands on what was under the finger. */}
+          {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back when
+              the keyboard has gone, so the tap that ended the typing lands on what was under the finger. */}
           {!squeezed && mode !== "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} />}
           {action}
           {existing && (

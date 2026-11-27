@@ -24,6 +24,28 @@ const VELOCITY_WINDOW_MS = 80;
 let pressed: Element | null = null;
 addEventListener("pointerdown", (e) => (pressed = e.target instanceof Element ? e.target.closest("button, a") : null), true);
 
+/** How far a tray's content gives way when there isn't room for it: the steps are in styles.css ("A tray with less room than it wants"). */
+const STEPS = 5;
+/** A list in a tray never gets shorter than this: a row and most of the next. */
+const MIN_LIST = 96;
+const GLIDE = "tray-fit";
+/** What changes size when it gives way, and so glides by scaling. */
+const SCALES = ".figure, .entry-thing, h2";
+type Box = { top: number; height: number };
+
+/** What's laid out down a tray, piece by piece: the title, and each thing in the step that's showing (an entry's parts on their own). */
+function moving(box: HTMLElement): HTMLElement[] {
+  const body = showing(box);
+  const parts = [...(body?.children ?? [])].flatMap((child) => (child.classList.contains("entry") ? [...child.children] : [child]));
+  return [...box.querySelectorAll<HTMLElement>(":scope > .tray-head h2"), ...(parts as HTMLElement[])];
+}
+
+/** The step that's showing. (One that's leaving is still in the page for a moment, lifted out of the layout.) */
+function showing(box: HTMLElement) {
+  const bodies = [...box.querySelectorAll<HTMLElement>(":scope > .tray-body")];
+  return bodies.find((b) => getComputedStyle(b).position !== "absolute") ?? bodies.at(-1);
+}
+
 let trays = 0;
 function held(by: number) {
   const root = document.getElementById("root")!;
@@ -61,13 +83,75 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     return () => removeEventListener("keydown", onKey);
   }, [onClose, onBack]);
 
-  // The card is as tall as what's in it; when that changes, it follows.
+  // The card is as tall as what's in it; when that changes, it follows. And when there's less room than
+  // that (a keyboard, a small phone), what's in it gives way until it fits.
+  const tierNow = useRef(tier);
+  tierNow.current = tier;
   useLayoutEffect(() => {
-    const el = inner.current!;
-    setHeight(el.offsetHeight);
-    const observer = new ResizeObserver(() => setHeight(el.offsetHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
+    const el = card.current!;
+    const box = inner.current!;
+    const size = box.parentElement!;
+    const was = new WeakMap<Element, Box>();
+    let settled = "";
+    let frame = 0;
+
+    const fit = () => {
+      const room = parseFloat(getComputedStyle(size).maxHeight) || Infinity;
+      if (settled === `${room} ${box.offsetHeight}`) return;
+      const movers = moving(box);
+      // Where everything is to the eye right now: mid-glide if it's gliding, else where it was last laid out.
+      const top = box.getBoundingClientRect().top;
+      const before = movers.map((m) => {
+        const gliding = m.getAnimations().filter((a) => a.id === GLIDE);
+        if (!gliding.length) return was.get(m);
+        const r = m.getBoundingClientRect();
+        for (const a of gliding) a.cancel();
+        return { top: r.top - top, height: r.height };
+      });
+      // The fewest steps that fit. Each is tried in the page itself, with nothing drawn in between.
+      el.style.removeProperty("--tray-scroll-max");
+      let step = 0;
+      for (; ; step++) {
+        for (let i = 1; i <= STEPS; i++) el.classList.toggle(`tight-${i}`, i <= step);
+        if (box.offsetHeight <= room || step === STEPS) break;
+      }
+      // Still too tall: a list in it gets shorter and scrolls on its own, so the button under it stays in view.
+      const list = showing(box)?.querySelector<HTMLElement>(".tray-scroll");
+      if (list && box.offsetHeight > room) el.style.setProperty("--tray-scroll-max", `${Math.max(MIN_LIST, list.offsetHeight - (box.offsetHeight - room))}px`);
+      settled = `${room} ${box.offsetHeight}`;
+      setHeight(box.offsetHeight);
+      const origin = box.getBoundingClientRect().top;
+      movers.forEach((m, i) => {
+        const r = m.getBoundingClientRect();
+        const now = { top: r.top - origin, height: r.height };
+        const from = before[i];
+        was.set(m, now);
+        if (!from || tierNow.current !== "full" || !now.height || !from.height) return;
+        // A figure or a title changes size about its middle; everything else just moves.
+        const scales = m.matches(SCALES);
+        const scale = scales ? from.height / now.height : 1;
+        const dy = scales ? from.top + from.height / 2 - (now.top + now.height / 2) : from.top - now.top;
+        if (Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.01) return;
+        m.animate([{ transform: `translateY(${dy}px) scale(${scale})` }, { transform: "none" }], { id: GLIDE, duration: 270, easing: "cubic-bezier(0.25, 1, 0.5, 1)" });
+      });
+    };
+    // The room changes with the keyboard and the window; the page says so before the stylesheet has caught up.
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    addEventListener("resize", later);
+    visualViewport?.addEventListener("resize", later);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      removeEventListener("resize", later);
+      visualViewport?.removeEventListener("resize", later);
+    };
   }, []);
 
   // While a tray is up, the page behind is out of reach: for fingers, the keyboard and screen readers.

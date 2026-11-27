@@ -100,7 +100,7 @@
 
 /* Installed: the screen's height, measured in src/viewport.ts; 100dvh until that has run. */
 .standalone #root,
-.standalone #overlays {
+.standalone:not(.keyboard-up) #overlays {
   height: var(--app-height, 100dvh);
 }
 
@@ -108,15 +108,11 @@
   background: var(--bg);
 }
 
-/* Trays and toasts. Only what's in it takes touches; it ends where the keyboard begins. */
+/* Trays and toasts. Only what's in it takes touches. With the keyboard up it is exactly the part of
+   the screen that can still be seen (further down, with the trays). */
 #overlays {
   z-index: 20;
   pointer-events: none;
-  height: calc(100dvh - var(--keyboard, 0px));
-}
-
-.standalone #overlays {
-  height: calc(var(--app-height, 100dvh) - var(--keyboard, 0px));
 }
 
 /* The keyboard arrives in steps as far as a page can tell: the visible area shrinks at once, then iOS
@@ -223,27 +219,59 @@ input::placeholder {
   color: var(--label-3);
 }
 
+/* A ring shows where the keyboard is, for someone using one (src/keys.ts says when). A finger or a
+   mouse already knows where it is: a tap never draws one. Safari counts a tapped menu as "focus
+   visible", and ringed the row behind the menu it had just opened. */
 :focus-visible {
+  outline: none;
+}
+
+[data-keys] :focus-visible {
   outline: 2px solid var(--label);
   outline-offset: 2px;
 }
 
 /* A text field shows it has focus with its caret. A menu or a date has no caret: the row or chip it sits in gets the ring. */
-input:focus-visible,
-select:focus-visible {
+[data-keys] input:focus-visible,
+[data-keys] select:focus-visible {
   outline: none;
 }
 
-.form-row:has(select:focus-visible),
-.chip:has(input:focus-visible) {
+[data-keys] .chip:has(input:focus-visible),
+[data-keys] .switch-row input:focus-visible {
   outline: 2px solid var(--label);
-  outline-offset: -2px;
-  border-radius: 14px;
-}
-
-.chip:has(input:focus-visible) {
   outline-offset: 2px;
   border-radius: 19px;
+}
+
+/* The ring around a row of a form is the row as it's seen: the full width of the grey cell it's in,
+   and round where the cell is round. */
+.form-row {
+  position: relative;
+}
+
+[data-keys] .form-row:has(select:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0 -12px;
+  border: 2px solid var(--label);
+  border-radius: 14px;
+  pointer-events: none;
+}
+
+[data-keys] .tray .list .form-row:has(select:focus-visible)::after {
+  inset: 0 -16px;
+  border-radius: 6px;
+}
+
+[data-keys] .tray .list > li:first-child .form-row:has(select:focus-visible)::after {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+
+[data-keys] .tray .list > li:last-child .form-row:has(select:focus-visible)::after {
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
 }
 
 code {
@@ -1132,27 +1160,25 @@ code {
 }
 
 /* With the keyboard up (src/viewport.ts) the layer is exactly what can be seen above it, there's no
-   home indicator to clear, and the tray pulls itself together a little to fit. */
+   home indicator to clear, and the tray gives way to fit (below). */
 .keyboard-up #overlays {
   top: var(--overlay-top, 0px);
   height: var(--overlay-height, 100dvh);
+}
+
+/* iOS pans the page under the keyboard to bring the field into view. The app behind the tray stays
+   where it was: panned, its heading lands under the clock. */
+.keyboard-up:has(.tray-layer) #root {
+  top: var(--overlay-top, 0px);
 }
 
 .keyboard-up .tray-layer {
   padding-bottom: 8px;
 }
 
+/* (Installed, the visible part starts at the very top of the screen: the tray keeps clear of the clock.) */
 .keyboard-up .tray-size {
-  max-height: calc(var(--overlay-height, 100dvh) - 16px);
-}
-
-.keyboard-up .tray-head {
-  padding-top: 16px;
-}
-
-.keyboard-up .tray-body {
-  gap: 12px;
-  padding-bottom: 16px;
+  max-height: calc(var(--overlay-height, 100dvh) - var(--safe-top) - 16px);
 }
 
 /* On its way out, a tray no longer stands between the finger and the page. */
@@ -1201,10 +1227,10 @@ code {
 }
 
 /* As tall as what's in it (measured in src/ui/tray.tsx), and it grows and shrinks between steps.
-   Taller than the screen, it scrolls. */
+   Taller than the room there is, what's in it gives way (below); only when that isn't enough does it scroll. */
 .tray-size {
   transition: height 270ms cubic-bezier(0.25, 1, 0.5, 1);
-  max-height: calc(100dvh - var(--keyboard, 0px) - var(--safe-top) - max(8px, var(--safe-bottom)) - 16px);
+  max-height: calc(100dvh - var(--safe-top) - max(8px, var(--safe-bottom)) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1273,7 +1299,7 @@ code {
 
 /* A long list inside a tray scrolls on its own, so the button under it stays in reach. */
 .tray-scroll {
-  max-height: min(38vh, 320px);
+  max-height: min(38vh, 320px, var(--tray-scroll-max, 100vh));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1288,6 +1314,102 @@ code {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* ---------- A tray with less room than it wants ---------- */
+
+/* A keyboard, a small phone, a browser's bars: the tray may get less height than its content asks for.
+   Then what isn't being typed into gives way, a step at a time, until it fits (the steps are counted in
+   src/ui/tray.tsx, which measures; each class includes the ones before it):
+
+   1. the object shrinks, and the tray's own spacing tightens a little;
+   2. the object goes;
+   3. the figure becomes a line;
+   4. the title and the spacing tighten;
+   5. the keys of the pad, the button and the rows of a form get lower (never under 44 px, a finger's width).
+
+   The field with the caret and the button are never among them. The layout changes at once; what is
+   seen is each thing gliding from where it was to where it is now (also tray.tsx), drawn by the
+   compositor. With motion held back, it just changes. */
+.tight-1 .tray-head {
+  padding-top: 16px;
+}
+
+.tight-1 .tray-body {
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.tight-1 .tray-body > .stack {
+  gap: 12px;
+}
+
+.entry-thing {
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+.tight-1 .entry-thing {
+  width: 44px;
+  height: 44px;
+}
+
+/* Gone from the layout at once; to the eye it shrinks away where it stood. */
+.tight-2 .entry-thing {
+  height: 0;
+  align-items: flex-start;
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+}
+
+.tight-2 .entry-thing > span {
+  flex: none;
+  height: 44px;
+}
+
+.tight-3 .figure {
+  font-size: 32px;
+}
+
+.tight-4 .tray-head {
+  padding: 10px 14px 0 20px;
+}
+
+.tight-4 .tray-head h2 {
+  font-size: 18px;
+}
+
+.tight-4 .tray-body {
+  gap: 8px;
+  padding: 6px 16px 12px;
+}
+
+.tight-4 .tray-body > .stack {
+  gap: 8px;
+}
+
+.tight-5 .key {
+  height: 44px;
+  font-size: 25px;
+}
+
+.tight-5 .button.big {
+  min-height: 50px;
+}
+
+.tight-5 .title-input {
+  font-size: 28px;
+  min-height: 48px;
+}
+
+.tight-5 .row-link,
+.tight-5 .row-static,
+.tight-5 .form-row input,
+.tight-5 .form-row select,
+.tight-5 .add-person input {
+  min-height: 44px;
 }
 
 /* Letters that stay when a label changes slide to their new place; the rest come and go. */
@@ -1322,6 +1444,17 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* The picture is as big as the place it has. */
+.entry-thing > span,
+.entry-thing .thing {
+  width: 100%;
+  height: 100%;
+}
+
+.entry-thing > span {
+  padding: 2px;
 }
 
 /* The object pops in when the words point to a different one. */
@@ -1479,13 +1612,6 @@ code {
   font-family: var(--display);
   font-size: 28px;
   font-weight: 600;
-}
-
-/* Two rows of chips above it, on a screen with little height to spare: the keys give up what the second row took. */
-@media (max-height: 800px) {
-  .chips[data-wrapped] ~ .keypad .key {
-    height: 42px;
-  }
 }
 
 /* The pad of a step that's leaving takes no more taps. */
@@ -1765,11 +1891,6 @@ blockquote {
 .switch-row input:checked::before {
   transform: translateX(18px);
   background: var(--bg);
-}
-
-.switch-row input:focus-visible {
-  outline: 2px solid var(--label);
-  outline-offset: 2px;
 }
 
 .build {

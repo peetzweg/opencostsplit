@@ -9,8 +9,16 @@
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="%THEME_DARK%" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <!-- "default" keeps dark status bar text on the light theme; black-translucent forces white text. -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Installed, the page reaches under the status bar and to every edge of the screen, so the strip up
+         there is the page itself: its colour in light and dark, dimmed with it behind a tray. From iOS 26
+         the clock and battery are drawn dark or light to suit what's under them. With "default" iOS keeps
+         the strip to itself, picks its colour from what's fixed at the top of the page (a tray's dimmed
+         backdrop turned it grey, and it stayed grey), and starts the page below it. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Before iOS 26 a translucent bar always has white text: unreadable on a white page. There the bar stays the system's own. -->
+    <script>
+      if (!CSS.supports("anchor-name: --a")) document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = "default";
+    </script>
     <meta name="apple-mobile-web-app-title" content="%APP_NAME%" />
     <meta name="application-name" content="%APP_NAME%" />
     <meta name="description" content="%APP_DESCRIPTION%" />

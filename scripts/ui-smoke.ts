@@ -654,7 +654,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   say("…and a click in the list brings the other one back", (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor({ timeout: 5000 }))) && (await seen(expenseRow(page, "Dinner").waitFor())) && (await page.locator(".pane-list[data-same]").count()) === 1);
   if (shots) await shot(page, "desktop-group");
   await page.locator(".pane-list").getByRole("button", { name: "Settings" }).click();
-  say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Split|^Check for updates/ }).first().count()) === 1);
+  say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Open Cost Split|^Check for updates/ }).first().count()) === 1);
   if (shots) await shot(page, "desktop-settings");
   await page.keyboard.press("Escape");
   for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
@@ -741,6 +741,225 @@ check("a phone drawing 60 frames a second gets all the motion", (await alice.eva
   const still = await calm.newPage();
   await still.goto(BASE);
   check("someone who asked for less motion gets none", (await still.evaluate(() => document.documentElement.dataset.motion)) === "none");
+}
+
+/** tsx wraps a function that has a name in a helper; a page that's handed such a function needs the helper too. */
+const NAMED = "window.__name = (f) => f";
+
+// 18c. Entering data on small phones: nothing clipped, nothing to scroll ------------------------------------------
+// Headless Chrome has no software keyboard, so one is played: with a field focused, the window gets as
+// short as what an iPhone leaves above its keyboard, the bar over it and Safari's own. (Measured in the
+// simulator: 287 px on an iPhone SE, 377 on an iPhone 17 Pro; the owner's own phone left 366.)
+{
+  /** Where the tray's parts are, against the tray and what can be seen. */
+  const fits = (page: Page) =>
+    page.evaluate(() => {
+      const layer = document.querySelector(".tray-layer:not([data-leaving])")!;
+      const card = layer.querySelector(".tray")!.getBoundingClientRect();
+      const size = layer.querySelector(".tray-size")!;
+      const seenTo = visualViewport!.offsetTop + visualViewport!.height;
+      const inside = (el: Element | null) => {
+        if (!el) return true;
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.top >= card.top - 0.5 && r.bottom <= card.bottom + 0.5 && r.top >= visualViewport!.offsetTop - 0.5 && r.bottom <= seenTo + 0.5;
+      };
+      const body = [...layer.querySelectorAll(".tray-body")].at(-1)!;
+      return {
+        button: inside(body.querySelector(".button.big")),
+        field: inside(body.querySelector("input:focus")),
+        pad: [...body.querySelectorAll(".key")].every(inside),
+        card: card.top >= visualViewport!.offsetTop - 0.5 && card.bottom <= seenTo + 0.5,
+        scrolls: size.scrollHeight > size.clientHeight + 1,
+        steps: [...layer.querySelector(".tray")!.classList].filter((c) => c.startsWith("tight-")).length,
+        thing: getComputedStyle(body.querySelector(".entry-thing") ?? body).opacity !== "0" && (body.querySelector(".entry-thing")?.getBoundingClientRect().height ?? 0),
+        figure: parseFloat(getComputedStyle(body.querySelector(".figure") ?? body).fontSize),
+      };
+    });
+  const ok = (f: Awaited<ReturnType<typeof fits>>) => f.button && f.field && f.pad && f.card && !f.scrolls;
+  const settle = (page: Page) => page.waitForTimeout(450);
+
+  // [what it is, width, height with Safari's bars, height left with the keyboard up]
+  const phones: [string, number, number, number][] = [
+    ["an iPhone SE in Safari", 375, 549, 287],
+    ["an iPhone 13 mini in Safari", 375, 629, 320],
+    ["an iPhone 17 Pro in Safari", 402, 714, 366],
+    ["an iPhone 17 Pro Max in Safari", 440, 796, 440],
+    ["a small Android phone (360 by 640) in Chrome", 360, 572, 300],
+  ];
+  for (const [name, width, height, above] of phones) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-US" });
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on("pageerror", (e) => console.log(`  [${name} page error] ${e.message}`));
+    await page.addInitScript(NAMED);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "New group" }).click();
+    await page.getByLabel("What's it for?").fill("Malta");
+    await page.getByLabel("Your name").fill("Phil");
+    // The new group's own tray, with the keyboard it opens with.
+    await page.getByLabel("What's it for?").focus();
+    await page.setViewportSize({ width, height: above });
+    await settle(page);
+    let f = await fits(page);
+    check(`${name}: naming a group with the keyboard up, the fields and "Create group" are all in view`, ok(f) && (await page.evaluate(() => document.documentElement.classList.contains("keyboard-up"))), f);
+    await page.getByLabel("What's it for?").blur();
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Create group" }).click();
+    await page.getByRole("button", { name: "Add people" }).click();
+    for (const person of ["Anna", "Ben", "Carla", "Dev"]) {
+      await page.getByPlaceholder("Add someone by name…").fill(person);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+    }
+    await backButton(page);
+
+    // The amount, on the app's own pad.
+    await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+    await keys(page, "49.8");
+    await settle(page);
+    f = await fits(page);
+    check(`${name}: typing an amount, every key of the pad and "Next" are in view, and the tray doesn't scroll`, ok(f), f);
+    if (height >= 790) check(`${name}: with room to spare nothing gives way: the object and the figure are full size`, f.steps === 0 && f.thing === 76 && f.figure === 64, f);
+
+    // What for: the keyboard comes up.
+    await tray(page).getByLabel("What for?").focus();
+    await page.setViewportSize({ width, height: above });
+    await settle(page);
+    f = await fits(page);
+    check(`${name}: typing what it was for, the field and the button are whole, inside the tray, above the keyboard`, ok(f) && (await tray(page).locator(".keypad").count()) === 0, f);
+    if (above <= 290) check(`${name}: …the object has gone and the figure is a line, still bold`, f.thing === false && f.figure < 40 && Number(await tray(page).locator(".figure").evaluate((el) => getComputedStyle(el).fontWeight)) >= 700, f);
+    if (above >= 360) check(`${name}: …and the object is still there, smaller, with the figure at full size`, typeof f.thing === "number" && f.thing >= 40 && f.figure === 64, f);
+    await page.keyboard.type("Taxi");
+    check(`${name}: …the button says what it adds`, await seen(tray(page).getByRole("button", { name: /^Add \$49\.80/ }).waitFor({ timeout: 3000 })));
+
+    // The keyboard goes: everything comes back.
+    await tray(page).getByLabel("What for?").blur();
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    const back = await fits(page);
+    check(`${name}: when the keyboard goes the pad is back and the tray is as it was`, ok(back) && (await tray(page).locator(".keypad").count()) === 1 && !(await page.evaluate(() => document.documentElement.classList.contains("keyboard-up"))), back);
+
+    // Who's in, by amount: a list of people and the pad at once.
+    await tray(page).getByRole("button", { name: "Split equally" }).click();
+    await tray(page).getByRole("radio", { name: "By amount" }).click();
+    await settle(page);
+    f = await fits(page);
+    check(`${name}: splitting by amount between five, the pad and the button are in view; only the list of people scrolls`, ok(f) && (await tray(page).locator(".people li").count()) === 5, f);
+    await tray(page).getByRole("button", { name: "Back", exact: true }).click();
+    await settle(page);
+
+    // The picture: a search field with the keyboard up.
+    await tray(page).getByRole("button", { name: "Choose a picture" }).click({ force: true }).catch(() => {});
+    if ((await tray(page).getByLabel("Search pictures").count()) > 0) {
+      await tray(page).getByLabel("Search pictures").focus();
+      await page.setViewportSize({ width, height: above });
+      await settle(page);
+      f = await fits(page);
+      check(`${name}: searching the pictures with the keyboard up, the field is in view and the tray doesn't scroll`, ok(f), f);
+      await tray(page).getByLabel("Search pictures").blur();
+      await page.setViewportSize({ width, height });
+      await tray(page).getByRole("button", { name: "Back", exact: true }).click();
+      await settle(page);
+    }
+    await save(page);
+    check(`${name}: and the expense is added`, await seen(expenseRow(page, "Taxi").waitFor({ timeout: 5000 })));
+    const dock = await page.evaluate(() => {
+      const r = document.querySelector(".dock .button")!.getBoundingClientRect();
+      return { bottom: r.bottom, top: r.top, window: innerHeight, trays: document.querySelectorAll(".tray-layer").length, keyboard: document.documentElement.classList.contains("keyboard-up") };
+    });
+    check(`${name}: after the tray has closed, "Add expense" is whole and above the bottom of the screen`, dock.top > 0 && dock.bottom <= dock.window - 8 && !dock.keyboard, dock);
+    await context.close();
+    contexts.splice(contexts.indexOf(context), 1);
+  }
+}
+
+// 18d. Installed to the Home Screen: the whole screen, and nothing left behind by a tray ---------------------------
+{
+  const html = await (await fetch(BASE)).text();
+  check("installed, the page reaches under the status bar (translucent bar, viewport-fit=cover), so the strip is the page's own colour", /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/.test(html) && /viewport-fit=cover/.test(html));
+  for (const scheme of ["light", "dark"] as const) {
+    // An installed app on an iPhone 17 Pro: the screen is 874 tall. iOS either gives the page all of it
+    // (edge to edge) or starts it under a status bar of its own and gives it 812.
+    for (const [how, height] of [["edge to edge", 874], ["under a status bar of the system's own", 812]] as const) {
+      const context = await browser.newContext({ viewport: { width: 402, height }, screen: { width: 402, height: 874 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+      await page.addInitScript(NAMED);
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }, { name: "prefers-color-scheme", value: scheme }] });
+      await page.goto(BASE);
+      await page.getByRole("button", { name: "New group" }).click();
+      await page.getByLabel("What's it for?").fill("Malta");
+      await page.getByLabel("Your name").fill("Phil");
+      await page.getByRole("button", { name: "Create group" }).click();
+      await page.locator(".dock .button").waitFor();
+      await page.locator(".tray-layer").first().waitFor({ state: "detached" });
+      const look = () =>
+        page.evaluate(() => {
+          const r = document.querySelector(".dock .button")!.getBoundingClientRect();
+          const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+          const hex = (c: string) => "#" + (c.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+          const theme = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].find((m) => matchMedia(m.media).matches)?.content;
+          // Anything fixed to the top edge with a see-through colour of its own is what iOS takes the status bar's tint from.
+          const tints = [...document.querySelectorAll<HTMLElement>("#overlays *")].filter((el) => el.getBoundingClientRect().top <= 0 && /rgba\(.*, 0?\.\d+\)/.test(bg(el))).length;
+          return { standalone: document.documentElement.classList.contains("standalone"), root: document.getElementById("root")!.getBoundingClientRect().height, window: innerHeight, bottom: r.bottom, page: [hex(bg(document.documentElement)), hex(bg(document.body)), hex(bg(document.getElementById("root")!))], theme, trays: document.querySelectorAll(".tray-layer").length, tints };
+        });
+      let l = await look();
+      check(`installed, ${scheme}, ${how}: the app is exactly as tall as what iOS gives it, and "Add expense" is whole above the bottom edge`, l.standalone && l.root === l.window && l.bottom <= l.window - 8, l);
+      check(`installed, ${scheme}, ${how}: html, body and the app are the colour the status bar is told to be`, l.page.every((c) => c === l.theme), l);
+      // Open the expense tray, type with the keyboard up, close it.
+      await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+      await keys(page, "12");
+      const open = await look();
+      check(`installed, ${scheme}, ${how}: a tray's dimmed backdrop is an image, not a colour for iOS to tint its bars from`, open.trays === 1 && open.tints === 0, open);
+      await tray(page).getByLabel("What for?").focus();
+      // Installed, iOS shrinks the page as well as the part that can be seen.
+      await page.setViewportSize({ width: 402, height: 471 });
+      await page.waitForTimeout(450);
+      const up = await page.evaluate(() => {
+        const b = document.querySelector(".tray .button.big")!.getBoundingClientRect();
+        const c = document.querySelector(".tray")!.getBoundingClientRect();
+        return { keyboard: document.documentElement.classList.contains("keyboard-up"), button: b.bottom, tray: c.bottom, top: c.top, window: innerHeight };
+      });
+      check(`installed, ${scheme}, ${how}: with the keyboard up the tray rises above it, button and all`, up.keyboard && up.top >= 0 && up.button <= up.tray && up.tray <= up.window, up);
+      await tray(page).getByLabel("What for?").blur();
+      await page.setViewportSize({ width: 402, height });
+      await page.waitForTimeout(450);
+      await tray(page).getByRole("button", { name: "Close" }).click();
+      await page.locator(".tray-layer").first().waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      l = await look();
+      check(`installed, ${scheme}, ${how}: after the tray has closed nothing of it is left, and the app is back to its full height with "Add expense" whole`, l.trays === 0 && l.root === l.window && l.bottom <= l.window - 8 && l.page.every((c) => c === l.theme), l);
+      await context.close();
+      contexts.splice(contexts.indexOf(context), 1);
+    }
+  }
+}
+
+// 18e. A ring for the keyboard, never for a finger ------------------------------------------------------------------
+{
+  const page = await device("ring", "light", "de-DE");
+  await page.addInitScript(NAMED);
+  await page.goto(BASE);
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  const ring = () =>
+    page.evaluate(() => {
+      const row = document.querySelector(".tray .form-row:has(select)")!;
+      const cell = row.closest(".list")!.getBoundingClientRect();
+      const after = getComputedStyle(row, "::after");
+      const r = row.getBoundingClientRect();
+      const drawn = after.content !== "none" && parseFloat(after.borderTopWidth) > 0;
+      return { focused: document.activeElement instanceof HTMLSelectElement, drawn, outline: getComputedStyle(row).outlineStyle, left: r.left + parseFloat(after.left), right: r.right - parseFloat(after.right), cell: [cell.left, cell.right] };
+    });
+  await tray(page).locator("select").first().tap();
+  let r = await ring();
+  check("tapping the language row opens its menu and draws no ring around the row", r.focused && !r.drawn && r.outline === "none", r);
+  // (Headless Chrome opens no menu. A key says there's a keyboard in use.)
+  await page.keyboard.press("Tab");
+  await tray(page).locator("select").first().focus();
+  r = await ring();
+  check("reached by keyboard, the row's ring is the row itself: the full width of its grey cell", r.drawn && Math.abs(r.left - r.cell[0]!) < 1 && Math.abs(r.right - r.cell[1]!) < 1, r);
+  await tray(page).getByRole("button", { name: /Über Open Cost Split/ }).tap();
+  check("a tapped button or row draws no ring either", await page.evaluate(() => [...document.querySelectorAll("#overlays *")].every((el) => getComputedStyle(el).outlineStyle === "none")));
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------

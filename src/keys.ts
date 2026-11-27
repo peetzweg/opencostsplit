@@ -18,3 +18,19 @@ addEventListener("keydown", (e) => {
   e.preventDefault();
   next.focus();
 });
+
+/**
+ * Who is finding their way by keyboard: someone who has just pressed Tab, or a key anywhere but in a
+ * field they're typing into. Until they touch or click again, what has the focus shows a ring
+ * (styles.css). The browser's own guess (`:focus-visible`) isn't enough: on an iPhone it counts a
+ * tapped menu, and a button given the focus by the app after a click.
+ */
+addEventListener(
+  "keydown",
+  (e) => {
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    if (e.key === "Tab" || (!typing && !e.metaKey && !e.ctrlKey)) document.documentElement.dataset.keys = "";
+  },
+  true,
+);
+addEventListener("pointerdown", () => delete document.documentElement.dataset.keys, true);
