@@ -295,15 +295,36 @@ Installed to the Home Screen, software keyboard on, iOS 26.5, driven by a throwa
 
 The UI suite's phone read 30 frames a second where it draws 60, twice in two runs against production and never locally, and so went without its motion. `src/tier.ts` took one reading 600 ms after the start and kept it for the whole visit; a first load over a real network was busy at just that moment. A slow reading is now taken again a second later before it's believed. On its own, opened fresh, production measured 60 every time, so this was a narrow window; but it was one unlucky moment away from a visit with no rolling digits, which is the opposite of what the tier is for.
 
+## Copy: German and Spanish the way friends say it (2026-11-27)
+
+A targeted pass, not a rewrite: the words that read like bookkeeping went, the rest stayed. English is unchanged. One word per concept, everywhere it applies:
+
+| Concept | German | Spanish |
+| --- | --- | --- |
+| The balances (tab; "stays in them") | Stand; "bleibt in der Rechnung" | Cuentas; "sigue en las cuentas" |
+| Whose figure (screen reader, the dots) | Wer bekommt, wer schuldet | Cómo va cada uno |
+| The lines to settle (heading) | Wer zahlt wem | Quién paga a quién |
+| Settling up | Quitt werden; "Alles quitt" also on the home list (was "ausgeglichen") | Saldar cuentas (unchanged) |
+| Paying back (the tray, its button, the settle button, the feed) | Zurückzahlen; "{amount} zurückgezahlt"; "Ben hat dir 10 € zurückgezahlt" | Pagar a {name} (unchanged) |
+| Writing down a payment between anyone | Zurückzahlen (the same tray) | Anotar un pago; "Anotar {amount}" ("anotar" works in Spain and Latin America; the empty home screen says "anota" now too) |
+| A payment row's second line | Zurückgezahlt | Saldando cuentas (unchanged) |
+| Undoing a payment | Löschen, as for an expense | Eliminar, as for an expense |
+| Not sent yet | Noch nicht gesendet; "1 Änderung noch nicht gesendet" | Aún sin enviar; "1 cambio sin enviar" |
+| A change refused | "… hat nicht geklappt" | "No se pudo …" |
+| Amount, share, currency | Betrag, Anteil, Währung (the normal words) | cantidad (was importe), parte, Moneda |
+| No accounts (tagline) | Kein Konto | Sin registro (was "Sin cuentas", which now reads as "no bills" next to the Cuentas tab) |
+
+The UI suite measures the longest of these on an iPhone SE at 320 and 375 px, in all three languages: the quiet line under the balances, the tray's title beside its close button, and the button with a four-figure amount in it ("1.234,56 € zurückgezahlt").
+
 ## Tests
 
-As of round 7 (2026-11-27):
+As of round 7 and the copy pass after it (2026-11-27):
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
 | Unit tests (`pnpm -F costsplit test`): the core, the translations, and the picture match | 50 (36 core, 5 for the three dictionaries, 9 for the pictures: 713 descriptions and 147 that must stay the receipt) | pass | n/a |
 | `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 111 | pass | pass |
-| `scripts/ui-smoke.ts`: as in round 6, plus round 7's section: links, "Already on the list?", settling up (offline, part payments, one by one, the moment), the cards, the date step, one name, one black button, rings, on English, German and Spanish phones | 360 against a build (8 of them the PWA checks) | pass | pass (360) |
+| `scripts/ui-smoke.ts`: as in round 6, plus round 7's section: links, "Already on the list?", settling up (offline, part payments, one by one, the moment), the cards, the date step, one name, one black button, rings, on English, German and Spanish phones | 371 against a build (8 of them the PWA checks; since the copy pass, 6 that measure the paying-back words on an iPhone SE) | pass | pass (371; one run of two lost the English avatar check "someone joining picks an animal" to a 10 s timeout, the second passed) |
 | `scripts/motion-audit.ts`: 55 interactions recorded frame by frame in each motion tier | contact sheets to look at, plus numbers per frame | nothing flagged | n/a |
 | iOS simulator, software keyboard, driven by a throwaway XCUITest, installed to the Home Screen: iPhone SE (3rd gen) and iPhone 17 on iOS 26.5 | by eye, from screenshots: `apps/costsplit/docs/screens/round7-se-*`, `round7-*-installed.png`, `round7-home-screen-label*.png` | done, against the local build | not repeated against production |
 | `apps/todo` e2e (the kit's own rules) | 155 | pass | not deployed: the kit change ships with costsplit |
