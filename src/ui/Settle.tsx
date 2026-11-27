@@ -65,7 +65,9 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
   const [paymentId, setPaymentId] = useState(uid);
 
   const ready = group.status !== "loading";
-  const all = settle(net);
+  // Your own first: what you pay, then what you're paid, then what's between other people.
+  const mineFirst = (x: Transfer) => (x.from === me ? 0 : x.to === me ? 1 : 2);
+  const all = settle(net).sort((a, b) => mineFirst(a) - mineFirst(b));
   const open = all.filter((x) => !answered.includes(pairKey(x)) && (scope === "all" ? true : scope === "mine" ? x.from === me || x.to === me : x.from === scope.from && x.to === scope.to));
   // While one is being recorded (the coin is on its way across), it stays the one that's showing: the
   // balances have already moved on, and would have the next one up, or the tray gone, before it lands.
@@ -112,7 +114,7 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
     }
     // (Only where the list is what's behind the tray: over the balances there's no row for it to land in,
     // and it would hang in the air. There the coin has arrived where it was going.)
-    if (closes && group.space && tabBehind(group.space.id) === "expenses") launch(paymentId, el?.querySelector<HTMLElement>("img"));
+    if (closes && group.space && tabBehind(group.space.id) === "expenses" && document.querySelector("#root .expenses")) launch(paymentId, el?.querySelector<HTMLElement>("img"));
     setRecorded((old) => [...old, { ...current, amount }]);
     setAnswered((old) => [...old, pairKey(current)]);
     setEditing(undefined);
@@ -239,11 +241,16 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
   };
 }
 
-/** Settling up as a tray over the group: from the figure at the top ("Pay Polo back"), or from one line of the balances. */
+/** Settling up as a tray over the group: from the balances (all of it, or one line), by its own address. */
 export function SettleTray({ id, from, to, mine }: { id: string; from?: string; to?: string; mine?: boolean }) {
   const group = useGroup(id);
-  const close = () => back(`/g/${id}`);
-  const steps = useSettleSteps(group, { scope: from && to ? { from, to } : mine ? "mine" : "all", onDone: close });
+  return <SettleSheet group={group} scope={from && to ? { from, to } : mine ? "mine" : "all"} onClose={() => back(`/g/${id}`)} />;
+}
+
+/** The same tray for whoever has the group already and wants it over their own screen (the group's settings; round 8's closing of a group). */
+export function SettleSheet({ group, scope = "all", onClose }: { group: Group; scope?: SettleScope; onClose: () => void }) {
+  const close = onClose;
+  const steps = useSettleSteps(group, { scope, onDone: close });
   // Done, and on its way out: the tray leaves showing what it showed last.
   const kept = useRef(steps);
   if (steps.body) kept.current = steps;

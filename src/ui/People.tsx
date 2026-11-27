@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { createInvite, deleteSpace, forgetSpace, leaveSpace, publishSpace } from "@peetzweg/spaces-kit/client";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
-import { toCsv } from "../core/index.ts";
+import { settle, toCsv } from "../core/index.ts";
 import { rich, t } from "../i18n";
 import { go } from "../router";
 import { useAnimals } from "./animals";
@@ -10,12 +10,13 @@ import { setMyAnimal, setMyName } from "./me";
 import { AnimalPicker, Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "./icons";
+import { SettleSheet } from "./Settle";
 import { Tray, Trays } from "./tray";
 
 type LinkKind = "personal" | "group" | "view";
 type Made = { url: string; heading: string; text: string; note: ReactNode };
 /** What's up over the screen: one person, the ways to invite, moving to another device, or the way out. */
-type Open = { member: string; added?: boolean } | "invite" | "device" | "leave";
+type Open = { member: string; added?: boolean } | "invite" | "device" | "leave" | "settle";
 
 /** Who's in the group, how to bring more people in, and the group's own settings. */
 export function PeopleScreen({ id }: { id: string }) {
@@ -131,6 +132,15 @@ export function PeopleScreen({ id }: { id: string }) {
       {isAdmin && <GroupSettings group={group} />}
 
       <ul className="list">
+        {/* Only while someone still owes someone: the same one-by-one as under the balances. */}
+        {canEdit && settle(group.net).length > 0 && (
+          <li>
+            <button className="row-link" data-settle-row="" onClick={() => setOpen("settle")}>
+              <span className="grow">{t("settle.up")}</span>
+              <ChevronIcon />
+            </button>
+          </li>
+        )}
         {space.shared && space.key && !space.denied && (
           <li>
             <button className="row-link" onClick={() => setOpen("device")}>
@@ -196,6 +206,7 @@ export function PeopleScreen({ id }: { id: string }) {
             )}
           </Tray>
         )}
+        {open === "settle" && <SettleSheet key="settle" group={group} onClose={close} />}
         {open === "device" && (
           <Tray key="device" title={t("settings.device")} onClose={close}>
             <DeviceLink spaceId={id} />

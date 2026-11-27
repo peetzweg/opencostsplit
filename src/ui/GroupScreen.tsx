@@ -171,7 +171,7 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
   // difference is settled with (the fewest payments, the same list as under Balances).
   const { paid, share } = totals(state);
   const transfers = settle(net);
-  const about = (memberId: string | undefined, own: boolean) => {
+  const about = (memberId: string | undefined) => {
     if (!memberId || watching) return null;
     const pays = transfers.filter((x) => x.from === memberId);
     const gets = transfers.filter((x) => x.to === memberId);
@@ -179,14 +179,10 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
     return (
       <div className="hero-about">
         <div data-testid="paid-share">{t("hero.paidShare", { paid: money(paid.get(memberId) ?? 0), share: money(share.get(memberId) ?? 0) })}</div>
-        {/* Your own, with one person to settle with: the button under it says so already. */}
-        <div data-testid="settles-with">{whom.length > (own && canEdit ? 1 : 0) ? whom.join(", ") : "\u00a0"}</div>
+        <div data-testid="settles-with">{whom.length > 0 ? whom.join(", ") : "\u00a0"}</div>
       </div>
     );
   };
-  // Settling up sits with the figure it settles. One person to pay: by name.
-  const myDebts = transfers.filter((x) => x.from === me);
-  const involved = transfers.some((x) => x.from === me || x.to === me);
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
       <div
@@ -213,7 +209,7 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
               <Money minor={Math.abs(mine)} currency={currency} />
             )}
           </div>
-          {!allSettled && about(me, true)}
+          {!allSettled && about(me)}
         </div>
         {others.map((m) => {
           const theirs = net.get(m.id) ?? 0;
@@ -224,7 +220,7 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
               <div className="hero-figure" data-text={theirs === 0 ? t("hero.settledWord") : group.money(Math.abs(theirs))}>
                 {theirs === 0 ? <span className="hero-settled">{t("hero.settledWord")}</span> : <Money minor={Math.abs(theirs)} currency={currency} />}
               </div>
-              {about(m.id, false)}
+              {about(m.id)}
             </div>
           );
         })}
@@ -242,11 +238,6 @@ function Hero({ group, id, fade }: { group: Group; id: string; fade?: string }) 
         <div className="hero-total" data-testid="total-spent">
           {t("hero.total", { amount: group.money(totals(state).spent) })}
         </div>
-      )}
-      {canEdit && involved && (
-        <button className="button hero-settle" onClick={() => go(`/g/${id}/settle?mine`)}>
-          {myDebts.length === 1 && transfers.filter((x) => x.to === me).length === 0 ? t("settle.payBack", { name: group.name(myDebts[0]!.to) }) : t("settle.up")}
-        </button>
       )}
       {allSettled && !watching && (
         <div className="hero-crowd" aria-hidden="true">
@@ -408,9 +399,9 @@ function Balances({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       )}
-      {/* The button by the figure goes through your own. This one is for the rest: payments between other people. */}
-      {canEdit && transfers.length > 1 && transfers.some((x) => x.from !== me && x.to !== me) && (
-        <button className="button hero-settle" onClick={() => go(`/g/${id}/settle`)}>
+      {/* Settling up lives here, under the lines it goes through: one at a time, yours first. Not there when everyone is square. */}
+      {canEdit && transfers.length > 0 && (
+        <button className="button settle-up" data-testid="settle-up" onClick={() => go(`/g/${id}/settle`)}>
           {t("settle.up")}
         </button>
       )}

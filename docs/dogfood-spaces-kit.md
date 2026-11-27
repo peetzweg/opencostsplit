@@ -250,7 +250,7 @@ The rule, written down because it will be broken by accident otherwise: **a scre
 | --- | --- | --- |
 | Home, no groups yet | New group | "I have an invite link" is a line of text |
 | Home with groups | none: the screen is for opening a group | "New group" is a grey button under the list, on a phone and in the list pane of a wide window |
-| A group | Add expense, always | Settling up is a grey button by the figure it settles; the lines under Balances are rows |
+| A group | Add expense, always | Settling up is a wide grey button under the lines of the Balances tab, and a row in the group's settings, both only while something is open. (Round 7 had it by the figure; on a real phone it blew the top of the screen up for something that isn't needed all the time. The figure has no button.) |
 | People | none | In a person's tray: "Send … their link" |
 | A tray | its last step's action ("Add €12.00", "Paid €17.50", "Done") | "Later", "Not yet", "Delete": text |
 

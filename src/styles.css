@@ -929,14 +929,9 @@ code {
   text-overflow: ellipsis;
 }
 
-/* Settling up sits with the figure it settles. Not the screen's black button: that's "Add expense". */
-.hero-settle {
-  align-self: flex-start;
-  margin-top: 14px;
-  min-height: 44px;
-  padding: 0 20px;
-  border-radius: 22px;
-  font-size: 15px;
+/* Settling up, under the lines it goes through. The full width, and grey: the screen's black button is "Add expense". */
+.settle-up {
+  width: 100%;
 }
 
 .hero-dots {

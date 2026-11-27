@@ -701,7 +701,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
     }
     return out;
   });
-  say("every button and link the keyboard reaches has a ring with round corners, the text links too", square.length === 0 && (await page.getByRole("button", { name: "Record a payment" }).evaluate((el) => (el.focus(), parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 10 && getComputedStyle(el).outlineStyle === "solid"))), square);
+  say("every button and link the keyboard reaches has a ring with round corners, the text links too", square.length === 0 && (await page.getByRole("button", { name: "Another payment" }).evaluate((el) => (el.focus(), parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 10 && getComputedStyle(el).outlineStyle === "solid"))), square);
   if (shots) await shot(page, "round7-desktop-balances-ring");
   await page.getByRole("tab", { name: "Expenses" }).click();
   await page.locator(".pane-list").getByRole("button", { name: "Settings" }).click();
@@ -1079,7 +1079,9 @@ const NAMED = "window.__name = (f) => f";
   await shot(anna, "round7-balance-card");
   await anna.locator('.hero-dots button[aria-label="Anna"]').click();
   await anna.locator('.hero-dots button[aria-current][aria-label="Anna"]').waitFor();
-  check("settling up sits with the figure, and isn't a second black button", (await anna.locator(".hero .hero-settle").innerText()) === "Settle up" && (await anna.locator(".hero .hero-settle").evaluate((el) => !el.classList.contains("primary") && el.getBoundingClientRect().top < 420)) && (await primaries(anna)) === 1);
+  // Round 8: the top of a group is the figure and its lines. Settling up isn't there; it lives under the balances.
+  const heroControls = (page: Page) => page.locator(".hero").evaluate((el) => [...el.querySelectorAll("button, a")].filter((b) => !b.closest(".hero-dots")).map((b) => b.textContent));
+  check("there is no settle-up control by the figure: nothing to press in the hero but its dots", (await heroControls(anna)).length === 0 && (await anna.locator(".hero").getByText("Settle up").count()) === 0 && (await anna.locator("#root").getByRole("button", { name: "Settle up" }).count()) === 0 && (await primaries(anna)) === 1, await heroControls(anna));
   check("the total is said once, under the figure, and not again under the list", (await anna.getByText(/spent in total/).count()) === 1);
   await shot(anna, "round7-group-settle-button");
 
@@ -1118,12 +1120,21 @@ const NAMED = "window.__name = (f) => f";
   await backButton(anna);
 
   // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.
-  check("who owes one person can pay them back from the top of the screen, by name", (await ben.locator(".hero .hero-settle").innerText()) === "Anna zurückzahlen" && (await primaries(ben)) === 1);
+  check("on a German phone too the hero has no button, and says in a line whom he pays", (await heroControls(ben)).length === 0 && (await ben.locator(".hero").getByText(/Quitt werden|zurückzahlen/i).count()) === 0 && /22,50\s€ an Anna/.test(await about(ben)) && (await primaries(ben)) === 1, await about(ben));
   await shot(ben, "round7-de-group");
+  await ben.getByRole("tab", { name: "Stand" }).click();
+  const entry = await ben.getByTestId("settle-up").evaluate((el) => {
+    const lines = document.querySelector(".transfers")!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const other = [...document.querySelectorAll(".panel .text-button")].map((b) => b.textContent);
+    return { text: el.textContent, grey: !el.classList.contains("primary") && el.classList.contains("button"), underLines: r.top >= lines.bottom && r.top - lines.bottom < 60, wide: r.width > innerWidth * 0.8, tall: r.height >= 48, other };
+  });
+  check("under 'Wer zahlt wem' is the one way into settling up: a wide grey button, with the quiet line for any other payment under it, and no two alike", entry.text === "Quitt werden" && entry.grey && entry.underLines && entry.wide && entry.tall && entry.other.join() === "Andere Zahlung" && (await primaries(ben)) === 1, entry);
+  await shot(ben, "round8-de-balances");
   await ben.context().setOffline(true);
   await statusIs(ben, "offline");
-  await ben.locator(".hero .hero-settle").click();
-  check("the payment, as a moment of its own: the two of them, the words, the amount", (await seen(tray(ben).locator('.settle[data-from="Ben"][data-to="Anna"]').waitFor({ timeout: 5000 }))) && (await tray(ben).locator(".settle-pair .avatar").count()) === 2 && (await tray(ben).locator(".settle-line").innerText()) === "Du zahlst an Anna" && (await tray(ben).getByTestId("settle-amount").getAttribute("data-text")) === "22,50 €" && (await tray(ben).locator(".settle-count").count()) === 0);
+  await ben.getByTestId("settle-up").click();
+  check("the payment, as a moment of its own: the two of them, the words, the amount", (await seen(tray(ben).locator('.settle[data-from="Ben"][data-to="Anna"]').waitFor({ timeout: 5000 }))) && (await tray(ben).locator(".settle-pair .avatar").count()) === 2 && (await tray(ben).locator(".settle-line").innerText()) === "Du zahlst an Anna" && (await tray(ben).getByTestId("settle-amount").getAttribute("data-text")) === "22,50 €" && (await tray(ben).locator(".settle-count").innerText()) === "1 von 3");
   await onePrimary(ben, "settle tray", 1);
   await shot(ben, "round7-de-settle-step");
   await tray(ben).getByTestId("settle-amount").click();
@@ -1132,17 +1143,29 @@ const NAMED = "window.__name = (f) => f";
   await onePrimary(ben, "settle amount", 1);
   await shot(ben, "round7-de-settle-amount");
   await tray(ben).getByRole("button", { name: /^10,00\s€ zurückgezahlt$/ }).click();
-  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung noch nicht gesendet", await statusText(ben));
+  check("his own is asked first; the next is someone else's, and he can leave it there", (await seen(tray(ben).locator('.settle:not([data-from="Ben"])').waitFor({ timeout: 5000 }))) && (await ben.waitForTimeout(400), await tray(ben).locator(".settle-count").innerText()) === "2 von 3");
+  await tray(ben).getByRole("button", { name: "Schließen" }).click();
+  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await ben.getByRole("tab", { name: "Ausgaben" }).click(), await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung noch nicht gesendet", await statusText(ben));
   check("…and Anna doesn't have it yet", await balanceIs(anna, "€67.50"));
   await ben.context().setOffline(false);
   check("back online it reaches her", (await balanceIs(anna, "€57.50")) && (await seen(anna.locator(".expenses li", { hasText: "Ben paid you" }).waitFor({ timeout: 10_000 }))));
 
   // One by one, from the balances: paid, or not yet.
   await tab(anna, "Balances");
-  check("the lines to settle are each a way in; one button, by the figure, goes through them all; none of it black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
+  check("the lines to settle are each a way in; one button under them goes through them all; none of it black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel").getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
+  // The group's settings have the same way in, while there's something open.
+  await people(anna);
+  check("the group's settings have a 'Settle up' row while someone still owes someone", (await seen(anna.locator("[data-settle-row]", { hasText: "Settle up" }).waitFor({ timeout: 5000 }))) && (await primaries(anna)) === 0);
+  await anna.locator("[data-settle-row]").click();
+  check("…which opens the same one-by-one, over the settings, yours first", (await seen(tray(anna).locator('.settle[data-to="Anna"]').waitFor({ timeout: 5000 }))) && (await tray(anna).locator(".settle-count").innerText()) === "1 of 3" && (await anna.locator(".large-title", { hasText: "People" }).count()) === 1);
+  await onePrimary(anna, "settle tray over the settings", 1);
+  await shot(anna, "round8-settings-settle");
+  await closeSheet(anna);
+  await trayGone(anna);
+  await backButton(anna);
   check("whether someone has joined isn't said here", (await anna.locator(".balances").getByText("not joined yet").count()) === 0);
   await shot(anna, "round7-balances");
-  await anna.locator(".hero .hero-settle").click();
+  await anna.getByTestId("settle-up").click();
   await tray(anna).locator(".settle").waitFor();
   check("going through them: the first of three", (await tray(anna).locator(".settle-count").innerText()) === "1 of 3" && (await tray(anna).getByRole("button", { name: "Not yet" }).count()) === 1);
   const firstAsked = await tray(anna).locator(".settle").getAttribute("data-from");
@@ -1166,7 +1189,10 @@ const NAMED = "window.__name = (f) => f";
   await onePrimary(anna, "all settled", 1);
   await shot(anna, "round7-all-settled");
   await tray(anna).getByRole("button", { name: "Done" }).click();
-  check("…and behind it the group says so, with nothing left to settle", (await trayGone(anna)) && (await balanceIs(anna, "All settled")) && (await anna.locator(".hero .hero-settle").count()) === 0 && (await balanceIs(ben, "Alles quitt", 15_000)));
+  check("…and behind it the group says so, with nothing left to settle", (await trayGone(anna)) && (await balanceIs(anna, "All settled")) && (await anna.getByTestId("settle-up").count()) === 0 && (await anna.locator(".transfers").count()) === 0 && (await balanceIs(ben, "Alles quitt", 15_000)));
+  await people(anna);
+  check("…and the settings no longer offer it", (await anna.locator(".members").waitFor(), await anna.locator("[data-settle-row]").count()) === 0);
+  await backButton(anna);
   await shot(ben, "round7-de-all-settled");
 
   // 3. A link for someone who has already joined: an editor can make it, and it says what it costs.
@@ -1258,8 +1284,8 @@ const NAMED = "window.__name = (f) => f";
   check("the expense lands under the day that was picked", await seen(ben.locator(".day", { hasText: "Gestern" }).locator(".expenses li", { hasText: "Eis" }).waitFor({ timeout: 5000 })));
   // A payment outside the suggestions keeps its quiet place, with the same day step.
   await ben.getByRole("tab", { name: "Stand" }).click();
-  check("recording any other payment is a quiet line at the bottom", (await ben.getByRole("button", { name: "Zurückzahlen", exact: true }).evaluate((el) => el.classList.contains("text-button") && !el.classList.contains("primary"))));
-  await ben.getByRole("button", { name: "Zurückzahlen", exact: true }).click();
+  check("recording any other payment is a quiet line at the bottom", (await ben.getByRole("button", { name: "Andere Zahlung", exact: true }).evaluate((el) => el.classList.contains("text-button") && !el.classList.contains("primary"))));
+  await ben.getByRole("button", { name: "Andere Zahlung", exact: true }).click();
   await tray(ben).getByRole("button", { name: /^Wann: Heute$/ }).click();
   check("…and its day is the same step", (await seen(tray(ben).locator(".dates .month-grid").waitFor({ timeout: 3000 }))) && (await ben.locator('input[type="date"]').count()) === 0);
   await ben.keyboard.press("Escape");
@@ -1298,7 +1324,7 @@ const NAMED = "window.__name = (f) => f";
       check(`${label}: the three tabs fit in ${lang} (${tabs.map((x) => x.text).join(", ")})`, tabs.length === 3 && tabs.every((x) => !x.clipped && x.oneLine), tabs);
       // Paying back, in each language's words and at its longest: the quiet line under the balances, the tray's title beside its close button, and the button with a four-figure amount in it.
       await small.getByRole("tab", { name: { de: "Stand", es: "Cuentas", en: "Balances" }[lang], exact: true }).click();
-      const line = small.getByRole("button", { name: { de: "Zurückzahlen", es: "Anotar un pago", en: "Record a payment" }[lang], exact: true });
+      const line = small.getByRole("button", { name: { de: "Andere Zahlung", es: "Otro pago", en: "Another payment" }[lang], exact: true });
       const lineFits = await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5 && el.getBoundingClientRect().height <= 44.5);
       await line.click();
       await tray(small).locator(".keypad").waitFor();
