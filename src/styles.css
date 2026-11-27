@@ -163,6 +163,23 @@ body {
   color: inherit;
 }
 
+/* On a phone, a long press doesn't select plain text, as in an app: iOS draws that selection and its
+   handles in the system's tint whatever the page says (`::selection` and `caret-color` count only in a
+   field: blue handles over a paragraph, seen in the iOS 27 simulator, installed, after both were set).
+   Fields stay selectable, in our colours. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 /* Chrome fills a field it has filled in with its own blue, and Safari with its yellow: the field stays
    the page's. (A background can't be set on an autofilled field; one that never arrives can.) */
 input:autofill,
