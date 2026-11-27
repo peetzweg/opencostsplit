@@ -408,8 +408,9 @@ function Balances({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       )}
-      {canEdit && transfers.length > 1 && (
-        <button className="button" onClick={() => go(`/g/${id}/settle`)}>
+      {/* The button by the figure goes through your own. This one is for the rest: payments between other people. */}
+      {canEdit && transfers.length > 1 && transfers.some((x) => x.from !== me && x.to !== me) && (
+        <button className="button hero-settle" onClick={() => go(`/g/${id}/settle`)}>
           {t("settle.up")}
         </button>
       )}

@@ -222,7 +222,7 @@ export const de: Messages = {
   "member.name": "Name",
   "member.rename": "Umbenennen",
   "member.invite": "{name} den Link schicken",
-  "member.newPhone": "Neues Handy? {name} einen neuen Link schicken",
+  "member.newPhone": "Neues Handy? Neuen Link schicken",
   "member.newPhone.note": "Das bisherige Handy wird abgemeldet.",
   "member.bringBack": "{name} einen Link zum Zurückkommen schicken",
   "member.later": "Später",

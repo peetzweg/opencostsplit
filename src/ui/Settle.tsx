@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { uid } from "@peetzweg/spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, settle, today, type Transfer } from "../core/index.ts";
 import { t } from "../i18n";
-import { back } from "../router";
+import { back, tabBehind } from "../router";
 import { tier } from "../tier";
 import { Avatar, Thing } from "./bits";
 import { trim } from "./ExpenseForm";
@@ -107,10 +107,12 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
     if (el && tier() === "full" && !editing) {
       const to = el.parentElement?.lastElementChild;
       const dx = to ? to.getBoundingClientRect().left - el.getBoundingClientRect().left : 0;
-      await el.animate([{ transform: "none" }, { transform: `translate(${dx * 0.5}px, -18px) rotate(180deg)`, offset: 0.5 }, { transform: `translate(${dx}px, 0) rotate(360deg)` }], { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }).finished.catch(() => {});
+      await el.animate([{ transform: "none" }, { transform: `translate(${dx * 0.5}px, -18px) rotate(180deg)`, offset: 0.5 }, { transform: `translate(${dx}px, 0) rotate(360deg)` }], { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" }).finished.catch(() => {});
       boop(to, "scale(1.18)");
     }
-    if (closes) launch(paymentId, el?.querySelector<HTMLElement>("img"));
+    // (Only where the list is what's behind the tray: over the balances there's no row for it to land in,
+    // and it would hang in the air. There the coin has arrived where it was going.)
+    if (closes && group.space && tabBehind(group.space.id) === "expenses") launch(paymentId, el?.querySelector<HTMLElement>("img"));
     setRecorded((old) => [...old, { ...current, amount }]);
     setAnswered((old) => [...old, pairKey(current)]);
     setEditing(undefined);

@@ -41,6 +41,9 @@ export function PeopleScreen({ id }: { id: string }) {
     setError(undefined);
     try {
       await publishSpace(id, space!.name);
+      // Someone added a moment ago (or while the group lived on this device only) has to have reached the
+      // server before a link can be made for them: wait for what's waiting. (Seen on a phone: "no such member".)
+      if (target && client.view.pending > 0) await client.whenSynced(8000);
       const { url } = await createInvite(id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) });
       setMade(
         target

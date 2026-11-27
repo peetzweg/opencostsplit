@@ -159,6 +159,10 @@ for (const tier of TIERS) {
   await rec("blur-description-pad-returns", () => tray().locator(".what").blur(), 700);
   await rec("step-to-payer", () => tray().locator(".chips .chip").nth(0).click(), 700);
   await rec("step-payer-pick-back", () => tray().locator(".person").nth(1).click(), 700);
+  await rec("step-to-date", () => tray().locator(".chips .chip").last().click(), 800);
+  await rec("date-month-earlier", () => tray().locator(".month-turn").first().click(), 500);
+  await rec("date-month-later", () => tray().locator(".month-turn").last().click(), 500);
+  await rec("date-pick-back", () => tray().locator(".date-quick .chip").nth(1).click(), 800);
   await rec("step-to-split", () => tray().locator(".chips .chip").nth(1).click(), 700);
   await rec("split-toggle-out", () => tray().locator(".person").nth(2).click(), 600);
   await rec("split-toggle-in", () => tray().locator(".person").nth(2).click(), 700);
@@ -225,14 +229,22 @@ for (const tier of TIERS) {
   }
   await rec("push-people", () => page.getByRole("button", { name: "People and sharing" }).click(), 800);
   await rec("tray-open-member", () => page.locator(".members li").nth(1).click(), 800);
-  await rec("tray-close-scrim", () => page.locator(".tray-scrim").click({ position: { x: 20, y: 20 } }), 800);
+  await rec("tray-close-scrim", () => (phone ? page.touchscreen.tap(30, 120) : page.mouse.click(30, 120)), 800);
   await page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();
   await page.waitForTimeout(500);
 
   // Settling up: the one big moment.
   await rec("tab-to-balances-for-settle", () => page.getByRole("tab").nth(1).click(), 500);
-  await rec("tray-open-mark-paid", () => page.locator(".transfers .capsule").first().click(), 800);
-  await rec("record-payment-moment", () => tray().locator(".button.primary").click(), 2200);
+  await rec("tray-open-settle", () => page.locator(".transfers .row-link").first().click(), 900);
+  await rec("settle-to-amount", () => tray().locator(".figure-button").click(), 800);
+  await rec("settle-amount-back", () => tray().locator(".tray-icon").click(), 800);
+  const lastOne = (await page.locator(".transfers .row-link").count()) === 1;
+  await rec(lastOne ? "settle-paid-all-settled-moment" : "settle-paid-coin-crosses-tray-leaves", () => tray().locator(".button.primary").click(), 2400);
+  if (!lastOne) {
+    await rec("tray-open-settle-last", () => page.locator(".transfers .row-link").first().click(), 900);
+    await rec("settle-paid-all-settled-moment", () => tray().locator(".button.primary").click(), 2600);
+  }
+  await rec("moment-done", () => tray().locator(".button.primary").click(), 900);
 
   // The app's own tray, and its steps of very different heights.
   if (phone) await page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();

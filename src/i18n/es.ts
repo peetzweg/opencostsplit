@@ -222,7 +222,7 @@ export const es: Messages = {
   "member.name": "Nombre",
   "member.rename": "Renombrar",
   "member.invite": "Enviar a {name} su enlace",
-  "member.newPhone": "¿Móvil nuevo? Enviar a {name} un enlace nuevo",
+  "member.newPhone": "¿Móvil nuevo? Enviar un enlace nuevo",
   "member.newPhone.note": "Su móvil actual se desconectará.",
   "member.bringBack": "Enviar a {name} un enlace para volver",
   "member.later": "Luego",

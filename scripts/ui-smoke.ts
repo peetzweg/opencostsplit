@@ -1053,7 +1053,14 @@ const NAMED = "window.__name = (f) => f";
   for (const name of ["Ben", "Cleo", "Dora"]) {
     await anna.getByPlaceholder("Add someone by name…").fill(name);
     await anna.getByRole("button", { name: "Add", exact: true }).click();
-    await tray(anna).getByRole("button", { name: "Later" }).click();
+    if (name === "Ben") {
+      // The main path: added, and the link sent at once, in a group that has never left this phone. The
+      // group goes to the server, the name with it, and only then is there someone to make a link for.
+      await tray(anna).getByRole("button", { name: "Send Ben their link" }).click();
+      check("the link can be sent the moment someone is added, even in a group that was never shared", (await seen(anna.locator(".link-url").waitFor({ timeout: 10_000 }))) && (await anna.locator(".error-text").count()) === 0 && (await visible(anna, "Whoever opens it joins as Ben. Works once, for 7 days.")));
+      await shot(anna, "round7-link-card");
+      await closeSheet(anna);
+    } else await tray(anna).getByRole("button", { name: "Later" }).click();
     await trayGone(anna);
   }
   await onePrimary(anna, "people", 0);
@@ -1132,10 +1139,10 @@ const NAMED = "window.__name = (f) => f";
 
   // One by one, from the balances: paid, or not yet.
   await tab(anna, "Balances");
-  check("the lines to settle are each a way in, with one button to go through them all, and none of them black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.locator(".panel").getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
+  check("the lines to settle are each a way in; one button, by the figure, goes through them all; none of it black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
   check("whether someone has joined isn't said here", (await anna.locator(".balances").getByText("not joined yet").count()) === 0);
   await shot(anna, "round7-balances");
-  await anna.locator(".panel").getByRole("button", { name: "Settle up" }).click();
+  await anna.locator(".hero .hero-settle").click();
   await tray(anna).locator(".settle").waitFor();
   check("going through them: the first of three", (await tray(anna).locator(".settle-count").innerText()) === "1 of 3" && (await tray(anna).getByRole("button", { name: "Not yet" }).count()) === 1);
   const firstAsked = await tray(anna).locator(".settle").getAttribute("data-from");
@@ -1178,9 +1185,9 @@ const NAMED = "window.__name = (f) => f";
   await cleo.getByRole("button", { name: "Join as Cleo" }).click();
   await cleo.locator(".hero").waitFor({ timeout: 10_000 });
   await ben.locator('.members li[data-member="Cleo"][data-joined="yes"]').click();
-  check("for someone who has joined, the button and its note say what a new link does", (await seen(tray(ben).getByRole("button", { name: "Neues Handy? Cleo einen neuen Link schicken" }).waitFor({ timeout: 5000 }))) && (await visible(ben, "Das bisherige Handy wird abgemeldet.")));
+  check("for someone who has joined, the button and its note say what a new link does", (await seen(tray(ben).getByRole("button", { name: "Neues Handy? Neuen Link schicken" }).waitFor({ timeout: 5000 }))) && (await tray(ben).getByRole("button", { name: "Neues Handy? Neuen Link schicken" }).evaluate((el) => el.getBoundingClientRect().height <= 60)) && (await visible(ben, "Das bisherige Handy wird abgemeldet.")));
   await shot(ben, "round7-de-new-phone");
-  await tray(ben).getByRole("button", { name: "Neues Handy? Cleo einen neuen Link schicken" }).click();
+  await tray(ben).getByRole("button", { name: "Neues Handy? Neuen Link schicken" }).click();
   const cleoAgain = await linkFromSheet(ben);
   check("…and so does the link's own note", await visible(ben, /ist ab dann Cleo, und das Handy, das Cleo jetzt nutzt, wird abgemeldet/));
   await tray(ben).getByRole("button", { name: "Schließen" }).click();

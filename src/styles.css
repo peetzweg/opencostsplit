@@ -931,6 +931,7 @@ code {
 
 /* Settling up sits with the figure it settles. Not the screen's black button: that's "Add expense". */
 .hero-settle {
+  align-self: flex-start;
   margin-top: 14px;
   min-height: 44px;
   padding: 0 20px;
@@ -1600,7 +1601,8 @@ code {
 }
 
 /* With the caret in it, the field is empty: a caret in the middle of "What for?" reads as a mistake. */
-.what:focus::placeholder {
+.what:focus::placeholder,
+.title-input:focus::placeholder {
   color: transparent;
 }
 

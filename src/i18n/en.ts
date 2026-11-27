@@ -237,7 +237,7 @@ export const en = {
   "member.name": "Name",
   "member.rename": "Rename",
   "member.invite": "Send {name} their link",
-  "member.newPhone": "New phone? Send {name} a new link",
+  "member.newPhone": "New phone? Send a new link",
   "member.newPhone.note": "Their current phone will be signed out.",
   "member.bringBack": "Send {name} a link to come back",
   "member.later": "Later",
