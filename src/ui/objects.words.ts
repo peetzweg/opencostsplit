@@ -154,7 +154,7 @@ export const WORDS: readonly (readonly [id: string, en: string, de: string, es: 
   [
     "shopping-cart",
     "groceries, grocery, supermarket, supermarkets, market, lidl, aldi, tesco, carrefour, whole foods, trader joes, trader joe, sainsburys, asda, waitrose, walmart, costco, kroger, safeway, albert heijn, jumbo, morrisons, food shopping, grocery shopping, big shop, weekly shop, auchan, monoprix, intermarche",
-    "supermarkt, einkauf*, *einkauf, einkaufen, einkäufe, lebensmittel, rewe, edeka, migros, coop, penny, netto, kaufland, spar, billa, hofer, denns, alnatura, biomarkt, tegut, markt, wocheneinkauf, großeinkauf, feinkost, getränkemarkt",
+    "supermarkt, einkauf*, *einkauf, einkaufen, einkäufe, lebensmittel, rewe, edeka, migros, coop, penny, netto, kaufland, spar, billa, hofer, denner, denns, alnatura, biomarkt, tegut, markt, wocheneinkauf, großeinkauf, feinkost, getränkemarkt",
     "supermercado, mercadona, compra, compras, mercado, eroski, alcampo, consum, hipercor, bonpreu, condis, despensa, víveres, abarrotes, la compra",
   ],
   [
@@ -188,12 +188,12 @@ export const WORDS: readonly (readonly [id: string, en: string, de: string, es: 
     "u-bahn, ubahn, s-bahn, sbahn, bvg, mvg, hvv, vbb, kvb, rmv, vvs, öffis, öpnv, nahverkehr, deutschlandticket, monatskarte, tageskarte, wiener linien, fahrschein, fahrscheine",
     "bonometro, abono transporte, tmb, transporte público",
   ],
-  ["train", "railway, regional train", "eisenbahn, regionalbahn, regio, bahnhof, gleis", "ferrocarril"],
+  ["train", "railway, regional train, amtrak, sncf, trenitalia", "eisenbahn, regionalbahn, regio, bahnhof, gleis, db, sbb, öbb, deutsche bahn", "ferrocarril, renfe"],
   [
     "high-speed-train",
-    "train, trains, rail, eurostar, interrail, eurail, railcard, amtrak, lner, thalys, tgv, sncf, trenitalia, italo, night train, sleeper train, train ticket, train tickets, shinkansen",
-    "zug*, züge, bahn*, db, sbb, öbb, deutsche bahn, bahncard, bahnticket, zugticket, zugfahrt, fahrkarte, fahrkarten, nachtzug, sparpreis, flixtrain, railjet, westbahn, ICE",
-    "tren, trenes, renfe, cercanías, rodalies, ouigo, iryo, avlo, billete de tren, AVE",
+    "train, trains, rail, eurostar, interrail, eurail, railcard, lner, thalys, tgv, italo, night train, sleeper train, train ticket, train tickets, shinkansen",
+    "zug*, züge, bahn*, bahncard, bahnticket, zugticket, zugfahrt, fahrkarte, fahrkarten, nachtzug, sparpreis, flixtrain, railjet, westbahn, ICE",
+    "tren, trenes, cercanías, rodalies, ouigo, iryo, avlo, billete de tren, AVE",
   ],
   [
     "airplane",
@@ -331,7 +331,7 @@ export const WORDS: readonly (readonly [id: string, en: string, de: string, es: 
   ["teddy-bear", "toy, toys, lego, playmobil, teddy, plush, kids, children, toys r us, smyths, puzzle, doll, barbie, playground, trampoline, pokemon", "spielzeug*, kuscheltier, stofftier, kinder*, spielwaren, puppe, spielplatz, trampolin", "juguete, juguetes, peluche, niños, juguetería, rompecabezas, muñeca, parque infantil"],
   ["scissors", "scissors, craft, crafts, sewing, fabric, wool, knitting, yarn, hobby, hobbies", "schere, basteln, bastelsachen, bastelbedarf, nähen, nähzeug, stoff*, wolle, stricken, garn", "tijeras, manualidades, costura, tela, telas, lana"],
   ["lipstick", "makeup, make-up, cosmetics, lipstick, sephora, douglas, beauty, nails, manicure, pedicure, waxing, perfume, mascara, skincare, skin care, lashes", "schminke, kosmetik*, lippenstift, nagelstudio, maniküre, pediküre, parfum, parfüm, kosmetikerin, flaconi, wimpern", "maquillaje, cosméticos, pintalabios, uñas, manicura, pedicura, primor, druni, pestañas, esteticista, perfumería"],
-  ["soap", "drugstore, toiletries, soap, shampoo, shower gel, deodorant, hygiene, spa, wellness, sauna, massage, hammam, thermal bath, baths, tampons, razor", "drogerie*, dm, rossmann, budni, seife, duschgel, deo, hygieneartikel, therme, periodenprodukte, rasierer", "droguería, jabón, champú, gel de ducha, desodorante, higiene, masaje, masajes, balneario, compresas, maquinilla, cuchillas"],
+  ["soap", "drugstore, superdrug, toiletries, soap, shampoo, shower gel, deodorant, hygiene, spa, wellness, sauna, massage, hammam, thermal bath, baths, tampons, razor", "drogerie*, dm, rossmann, müller, bipa, budni, seife, duschgel, deo, hygieneartikel, therme, periodenprodukte, rasierer", "droguería, jabón, champú, gel de ducha, desodorante, higiene, masaje, masajes, balneario, compresas, maquinilla, cuchillas"],
   ["roll-of-paper", "toilet paper, toiletpaper, kitchen roll, paper towels, tissues, napkins, loo roll", "klopapier, toilettenpapier, küchenrolle, küchenpapier, taschentücher, servietten, klorollen, zewa", "papel higiénico, papel de cocina, pañuelos, servilletas"],
   ["broom", "cleaning, cleaner, cleaners, cleaning fee, cleaning supplies, household, dish soap, bin bags, trash bags, garbage, rubbish, sponge, vacuum, hoover, mop, bleach", "~putz*, putzen, putzmittel, putzfrau, putzhilfe, reinigung*, reinigungskraft, endreinigung, haushalt*, spülmittel, müllbeutel, müll*, schwamm, staubsauger", "limpieza, limpiar, productos de limpieza, lavavajillas, bolsas de basura, basura, esponja, aspiradora, fregona, lejía, limpiadora"],
   ["hammer", "hammer, handyman, craftsman, renovation, construction, painter, paint, plumber, electrician, carpenter", "handwerker*, renovierung, renovieren, bauarbeiten, umbau, sanierung, maler, farbe*, streichen, klempner, installateur, elektriker, schreiner, tischler, zimmermann", "manitas, reforma, reformas, obra, obras, pintor, pintura, fontanero, electricista, carpintero"],
