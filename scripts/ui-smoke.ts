@@ -1131,8 +1131,8 @@ const NAMED = "window.__name = (f) => f";
   await keys(ben, "<<<<<<10");
   await onePrimary(ben, "settle amount", 1);
   await shot(ben, "round7-de-settle-amount");
-  await tray(ben).getByRole("button", { name: /^10,00\s€ bezahlt$/ }).click();
-  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung wartet auf Abgleich", await statusText(ben));
+  await tray(ben).getByRole("button", { name: /^10,00\s€ zurückgezahlt$/ }).click();
+  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung noch nicht gesendet", await statusText(ben));
   check("…and Anna doesn't have it yet", await balanceIs(anna, "€67.50"));
   await ben.context().setOffline(false);
   check("back online it reaches her", (await balanceIs(anna, "€57.50")) && (await seen(anna.locator(".expenses li", { hasText: "Ben paid you" }).waitFor({ timeout: 10_000 }))));
@@ -1258,8 +1258,8 @@ const NAMED = "window.__name = (f) => f";
   check("the expense lands under the day that was picked", await seen(ben.locator(".day", { hasText: "Gestern" }).locator(".expenses li", { hasText: "Eis" }).waitFor({ timeout: 5000 })));
   // A payment outside the suggestions keeps its quiet place, with the same day step.
   await ben.getByRole("tab", { name: "Stand" }).click();
-  check("recording any other payment is a quiet line at the bottom", (await ben.getByRole("button", { name: "Zahlung eintragen" }).evaluate((el) => el.classList.contains("text-button") && !el.classList.contains("primary"))));
-  await ben.getByRole("button", { name: "Zahlung eintragen" }).click();
+  check("recording any other payment is a quiet line at the bottom", (await ben.getByRole("button", { name: "Zurückzahlen", exact: true }).evaluate((el) => el.classList.contains("text-button") && !el.classList.contains("primary"))));
+  await ben.getByRole("button", { name: "Zurückzahlen", exact: true }).click();
   await tray(ben).getByRole("button", { name: /^Wann: Heute$/ }).click();
   check("…and its day is the same step", (await seen(tray(ben).locator(".dates .month-grid").waitFor({ timeout: 3000 }))) && (await ben.locator('input[type="date"]').count()) === 0);
   await ben.keyboard.press("Escape");
@@ -1296,6 +1296,23 @@ const NAMED = "window.__name = (f) => f";
       await small.locator(".segments .segment").first().waitFor();
       const tabs = await small.locator(".segments .segment").evaluateAll((els) => els.map((el) => ({ text: el.textContent, clipped: el.scrollWidth > el.clientWidth + 0.5, oneLine: el.getBoundingClientRect().height <= 44 })));
       check(`${label}: the three tabs fit in ${lang} (${tabs.map((x) => x.text).join(", ")})`, tabs.length === 3 && tabs.every((x) => !x.clipped && x.oneLine), tabs);
+      // Paying back, in each language's words and at its longest: the quiet line under the balances, the tray's title beside its close button, and the button with a four-figure amount in it.
+      await small.getByRole("tab", { name: { de: "Stand", es: "Cuentas", en: "Balances" }[lang], exact: true }).click();
+      const line = small.getByRole("button", { name: { de: "Zurückzahlen", es: "Anotar un pago", en: "Record a payment" }[lang], exact: true });
+      const lineFits = await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5 && el.getBoundingClientRect().height <= 44.5);
+      await line.click();
+      await tray(small).locator(".keypad").waitFor();
+      await keys(small, "1234.56");
+      await small.waitForTimeout(700);
+      const words = await small.evaluate(() => {
+        const layer = document.querySelector(".tray-layer:not([data-leaving])")!;
+        const title = layer.querySelector<HTMLElement>(".tray-head h2")!;
+        const button = layer.querySelector<HTMLElement>(".button.primary.big")!;
+        return { title: title.querySelector(".sr-only")?.textContent ?? title.textContent, titleFits: title.scrollWidth <= title.clientWidth + 0.5, button: button.querySelector(".sr-only")?.textContent ?? button.textContent, buttonFits: button.scrollWidth <= button.clientWidth + 0.5 && button.getBoundingClientRect().height <= 58.5 };
+      });
+      check(`${label}: paying back fits in ${lang} ("${words.title}", "${words.button}")`, lineFits && words.titleFits && words.buttonFits && /1.?234/.test(words.button ?? ""), { lineFits, ...words });
+      await small.keyboard.press("Escape");
+      await trayGone(small);
     }
     await context.close();
   }
