@@ -194,17 +194,51 @@ Both lean on people having a colour or an animal of their own, so they only make
 - **A heat map of who paid when.** A row per person, a column per day, a cell as dark as what they paid that day, in the person's colour. On a long-running group (a flat, a year) it shows at a glance who has been carrying it lately, which a single net balance hides. The doubt: it's a chart in an app that has none, and "who has been carrying it" is one sentence ("Anna paid for most of November") that could be said under the hero instead, with no chart at all.
 - A cheaper first step for either: that one sentence. If it earns its place, the picture can follow.
 
+## Round 6: the phone in the owner's hand (2026-11-27)
+
+Three things the owner hit on a real iPhone, two of them only in the app installed to the Home Screen. None showed in round 5's checks, because those drove Safari in the simulator and headless Chrome: **the installed app had never been opened in a simulator.** It is now, by the same throwaway XCUITest (Share → Add to Home Screen, then the icon), and all three reproduced there before anything was changed.
+
+| What was seen | Cause | Fix |
+| --- | --- | --- |
+| Installed: a grey strip behind the clock, on every screen once a tray had been open | With the `default` status bar style iOS keeps the strip for itself and colours it from what's fixed at the top of the page. A tray's dimmed backdrop made it grey, and it stayed grey. (Round 3's fix, a gradient instead of a colour, only holds in Safari.) | `black-translucent`: the page reaches under the clock, so the strip *is* the page, in light and dark, and dims with it behind a tray. From iOS 26 the clock is drawn dark or light to suit. Before iOS 26 a translucent bar means white text, so there an inline script puts the style back to `default` |
+| Installed: "Add expense" cut off by the bottom of the screen | `--app-height` was the screen's height (874), from otomo, which is edge to edge. Here the page started under the system's strip and was 812 tall: the bottom 62 px of the app were off the screen, always | The screen's height only where the page really is edge to edge (there's a safe-area inset at the top, or the page is as tall as the screen); otherwise the page's own height |
+| Installed: the tray didn't move for the keyboard; the field and "Next" were behind it | "Keyboard up" was `innerHeight - visualViewport.height - offsetTop > 80`. Installed, iOS shrinks `innerHeight` too and scrolls the page: 689 - 471 - 185 = 33 | The keyboard is up when a field has the caret and the visible area is clearly shorter than it was without one. Once up, it's up until the visible area is back |
+| Safari: with the keyboard up the tray was taller than the room above it, and "Next" was cut off | The tray's content had one size. 370 px of it in the 361 an iPhone 17 Pro leaves (350 on the owner's, with two keyboard languages), 271 on an iPhone SE | A tray measures its room and gives way in steps until it fits (below) |
+| A thick ring around the language row, off to one side, when its menu was tapped open | Safari counts a tapped `<select>` as `:focus-visible`; the ring was drawn on the label, which is narrower than the grey cell | A ring only while someone is using the keyboard (`data-keys` on `<html>`, set by Tab or a key outside a field, cleared by a touch or click). The row's ring is the row as it's seen: the cell's width, round where the cell is round |
+
+### A tray that gives way
+
+`fit` in `src/ui/tray.tsx` reads the room (the tray's computed `max-height`) and tries the steps in the page itself, nothing drawn in between, until the content fits: `tight-1` … `tight-5` in `styles.css`. The object shrinks, then goes; the figure becomes a line; the title and spacing tighten; the pad's keys, the button and form rows get lower (never under 44 px). If that still isn't enough, a list inside the tray gets shorter and scrolls on its own, so the button stays in view. It runs for every tray, with or without a keyboard: the amount step on an iPhone SE in Safari needs four steps for its pad.
+
+The layout changes at once. What's seen is each piece gliding from where it was to where it is (a transform, 270 ms, the same curve as the tray's height), started from wherever it is if it's already moving. In the light and none tiers it just changes.
+
+What each phone gets, measured in the simulator:
+
+| | Room above the keyboard | Steps taken |
+| --- | --- | --- |
+| iPhone SE (3rd gen), Safari | 271 | 3: no object, the figure as a line |
+| iPhone SE, installed | 303 | 2: no object |
+| iPhone 17 Pro, Safari | 361 (350 on the owner's) | 1: a smaller object |
+| iPhone 17, installed | 455 | 0 |
+
+### For the kit and the next apps
+
+- **Test the installed app, not just Safari.** They are different browsers in what matters here: the viewport's height, what the keyboard does to it, and who owns the status bar.
+- **`--app-height` from `screen.height` (otomo's fix) is only right edge to edge.** The starter's PWA base (open item 1) should carry the check, and `black-translucent`.
+- **`vite preview` with the Cloudflare plugin doesn't see a rebuild.** A build under a running preview server is answered with `index.html` for the new script's address, and the browser caches that for a year. Restart it after every build.
+- Not checked: any iOS before 26 (no simulator runtime here), and whether a copy already on a Home Screen picks up the new bar style on its own or has to be removed and added again. If the strip is still there after an update, re-adding it is the way.
+
 ## Tests
 
-As of round 5 (2026-11-27):
+As of round 6 (2026-11-27):
 
 | Suite | Checks | Local | Production |
 | --- | --- | --- | --- |
 | Unit tests (`pnpm -F costsplit test`): the core, and the translations | 41 (36 core, 5 for the three dictionaries) | pass | n/a |
 | `scripts/e2e.ts`: protocol, server-side rules, the CLI, the kit's client in Node | 98 | pass | pass |
-| `scripts/ui-smoke.ts`: phones at 390 px, a German, a Spanish and a French phone, and a 1440 px window in Chrome, Firefox and WebKit | 193 against `vite dev`, 201 against a build (8 PWA checks) | pass | pass (201) |
+| `scripts/ui-smoke.ts`: phones at 390 px, a German, a Spanish and a French phone, a 1440 px window in Chrome, Firefox and WebKit; from round 6 five phone sizes with a played keyboard, the installed app in light and dark, and the focus ring | 266 against `vite dev`, 274 against a build (8 PWA checks) | pass | pass (274) |
 | `scripts/motion-audit.ts` (`pnpm -F costsplit motion`): 48 interactions recorded frame by frame in each motion tier, at phone or desktop size | contact sheets to look at, plus numbers per frame | nothing flagged | n/a |
-| iOS simulator (iPhone 17, iOS 27, Safari, software keyboard), driven by a throwaway XCUITest | by eye, from screenshots and `recordVideo` frames: one caret, the keyboard coming and going, the swipe between balances, a phone set to German | done | German checked against production |
+| iOS simulator, software keyboard, driven by a throwaway XCUITest, **in Safari and installed to the Home Screen**: iPhone SE (3rd gen) and iPhone 17 on iOS 26.5, iPhone 17 on iOS 27 | by eye, from screenshots and `recordVideo` frames: `apps/costsplit/docs/screens/round6-*` | done | iOS 27 checked against production, in both |
 | `apps/todo` e2e and UI, `scripts/check-starter.sh` | unchanged | not rerun: the kit wasn't touched this round | not rerun |
 
 What the new checks cover: one caret at a time (six states); German grouping, the comma key, the sign after the amount, money in the device's format whatever the group's currency, Spanish sentences, English for a language the app doesn't speak, the override in Settings; unknown fields refused and `x` kept through edits (unit and against the server); the total under the hero; everyone else's balance by swipe and by dot; the desktop layout, an expense by keyboard alone, focus, hover, paste, three window sizes; the avatar switch, both ways, across phones.
