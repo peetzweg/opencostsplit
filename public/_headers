@@ -1,16 +1,15 @@
 # Cache rules for Cloudflare's static assets. Its default for every file is
 # "public, max-age=0, must-revalidate": always asked for again, answered with a cheap 304. That is
-# right for what announces a new version (index.html, sw.js, manifest.webmanifest, workbox-*), so those
+# right for what announces a new version (index.html, sw.js, the manifests, workbox-*), so those
 # have no rule here. Rules for the same header add up instead of overriding, so there's no catch-all.
 
 # Hashed by the build: the name changes when the content does.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Icons and launch screens: generated from favicon.svg, rarely change.
+# Icons (public/icons/<id>/) and launch screens: made by `pnpm icons`, rarely change. The manifests
+# (one per icon) have no rule: like index.html, they're asked for again each time.
 /*.png
   Cache-Control: public, max-age=3600
 /favicon.ico
-  Cache-Control: public, max-age=3600
-/favicon.svg
   Cache-Control: public, max-age=3600

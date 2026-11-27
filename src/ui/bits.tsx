@@ -5,6 +5,7 @@ import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
 import { APP_NAME, APP_TAGLINE } from "../../app.config";
 import { language, rich, t, wordLocale } from "../i18n";
+import { iconImage, iconSquare, useIcon } from "../icon";
 import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { back, restoredScroll } from "../router";
 import type { Group } from "./group";
@@ -217,8 +218,6 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
 
 // ---- install ----
 
-const ICON = "/apple-touch-icon-180x180.png";
-
 /**
  * How to put the app on the Home Screen. Where Chrome offers its prompt, a real button. Otherwise the
  * steps are shown, not told: `<install-guide>` plays them as they look in this very browser (Safari on an
@@ -228,10 +227,11 @@ const ICON = "/apple-touch-icon-180x180.png";
 export function InstallSteps() {
   const canPrompt = usePwa((s) => s.canPrompt);
   const tier = useTier();
+  const icon = useIcon();
   if (canPrompt) {
     return (
       <div className="stack">
-        <img className="install-icon" src={ICON} alt="" />
+        <img className="install-icon" src={iconImage(icon)} alt="" />
         <p className="tray-text center">{t("install.prompt")}</p>
         <button className="button primary" onClick={() => void promptInstall()}>
           {t("install.button")}
@@ -241,9 +241,9 @@ export function InstallSteps() {
   }
   return (
     <div className="stack">
-      <install-guide className="install-guide" name={APP_NAME} long-name={`${APP_NAME} · ${APP_TAGLINE}`} icon={ICON} lang={language()} motion={tier}>
+      <install-guide className="install-guide" name={APP_NAME} long-name={`${APP_NAME} · ${APP_TAGLINE}`} icon={iconSquare(icon)} lang={language()} motion={tier}>
         <div className="stack">
-          <img className="install-icon" src={ICON} alt="" />
+          <img className="install-icon" src={iconImage(icon)} alt="" />
           <p className="tray-text center">{isIosSafari ? rich("install.ios", { share: <ShareIcon size={18} /> }) : t("install.other")}</p>
         </div>
       </install-guide>
@@ -261,11 +261,12 @@ export function InstallHint({ onOpen }: { onOpen: () => void }) {
   const installed = usePwa((s) => s.installed);
   const canPrompt = usePwa((s) => s.canPrompt);
   const dismissed = usePwa((s) => s.hintDismissed);
+  const icon = useIcon();
   if (installed || dismissed || (!canPrompt && !isIosSafari)) return null;
   return (
     <aside className="hint">
       <button className="hint-main" onClick={onOpen}>
-        <img src={ICON} alt="" />
+        <img src={iconImage(icon)} alt="" />
         <span>{finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("install.hint", { app: APP_NAME })}</span>
       </button>
       <button className="icon-button hint-close" aria-label={t("install.dismiss")} onClick={dismissInstallHint}>

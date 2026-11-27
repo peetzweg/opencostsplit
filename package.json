@@ -14,7 +14,8 @@
     "cli": "tsx cli/index.ts",
     "e2e": "tsx scripts/e2e.ts",
     "ui": "tsx scripts/ui-smoke.ts",
-    "motion": "tsx scripts/motion-audit.ts"
+    "motion": "tsx scripts/motion-audit.ts",
+    "icons": "tsx scripts/icons.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
@@ -34,9 +35,9 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.2.1",
     "playwright-core": "^1.65.0",
+    "sharp": "^0.35.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",

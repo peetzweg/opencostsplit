@@ -1,9 +1,10 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE, THEME } from "./app.config";
+import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
 
 /** Short commit of the build, shown under Settings so you can tell which version a phone runs. */
 const commit = (() => {
@@ -13,6 +14,70 @@ const commit = (() => {
     return "dev";
   }
 })();
+
+/** One manifest per icon, the same app in each: only the icons differ. */
+const manifest = (id: IconId) => {
+  const files = iconFiles(id);
+  return JSON.stringify({
+    id: "/",
+    start_url: "/",
+    scope: "/",
+    name: `${APP_NAME} · ${APP_TAGLINE}`,
+    short_name: APP_NAME,
+    description: APP_DESCRIPTION,
+    lang: "en",
+    theme_color: THEME.accent,
+    background_color: "#ffffff",
+    display: "standalone",
+    categories: ["finance", "productivity", "lifestyle"],
+    shortcuts: [{ name: "New group", url: "/?new=1" }],
+    icons: [
+      { src: files.any192, sizes: "192x192", type: "image/png" },
+      { src: files.any512, sizes: "512x512", type: "image/png" },
+      { src: files.maskable, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  });
+};
+
+/**
+ * The manifests (served in dev, written in the build), and the page's <link>s for the default icon and
+ * the launch screens. Right after them, a few lines put back the icon this device chose, before the
+ * page is drawn: no flash of the default in the tab, and the right one for "Add to Home Screen".
+ */
+function icons(): Plugin {
+  const manifests = Object.fromEntries(ICONS.map((id) => [iconFiles(id).manifest, manifest(id)]));
+  const files = iconFiles(DEFAULT_ICON);
+  const splash = SPLASH_SCREENS.flatMap((screen) =>
+    (["light", "dark"] as const).flatMap((mode) =>
+      (["portrait", "landscape"] as const).map(
+        (orientation) =>
+          `<link rel="apple-touch-startup-image" media="screen and ${mode === "dark" ? "(prefers-color-scheme: dark) and " : ""}(device-width: ${screen[0]}px) and (device-height: ${screen[1]}px) and (-webkit-device-pixel-ratio: ${screen[2]}) and (orientation: ${orientation})" href="${splashFile(mode, orientation, screen)}">`,
+      ),
+    ),
+  );
+  const head = [
+    `<link rel="manifest" href="${files.manifest}">`,
+    `<link rel="icon" href="${files.favicon}" type="image/png" sizes="64x64">`,
+    `<link rel="apple-touch-icon" href="${files.touch}">`,
+    `<script>${prePaintScript()}</script>`,
+    ...splash,
+  ].join("\n    ");
+  return {
+    name: "icons",
+    transformIndexHtml: { order: "pre", handler: (html) => html.replace("<!-- %ICONS% -->", head) },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const body = manifests[req.url?.split("?")[0] ?? ""];
+        if (!body) return next();
+        res.setHeader("Content-Type", "application/manifest+json");
+        res.end(body);
+      });
+    },
+    generateBundle() {
+      for (const [url, source] of Object.entries(manifests)) this.emitFile({ type: "asset", fileName: url.slice(1), source });
+    },
+  };
+}
 
 export default defineConfig({
   define: {
@@ -30,35 +95,27 @@ export default defineConfig({
         handler: (html) => html.replaceAll("%APP_NAME%", APP_NAME).replaceAll("%APP_DESCRIPTION%", APP_DESCRIPTION).replaceAll("%THEME_LIGHT%", THEME.light).replaceAll("%THEME_DARK%", THEME.dark),
       },
     },
+    icons(),
     // `cloudflare()` runs the Worker and its Durable Objects inside `vite dev`, the same as in production.
     cloudflare(),
     VitePWA({
       // Never reload under someone's finger: src/pwa.ts decides when a new version is swapped in.
       registerType: "prompt",
-      pwaAssets: { config: true, overrideManifestIcons: true, includeHtmlHeadLinks: true, injectThemeColor: false },
+      // The manifests and icons are the app's own (icons() above): one manifest per icon.
+      manifest: false,
       workbox: {
-        // No webmanifest here: the plugin adds it, and a duplicate breaks the whole precache.
         // The objects (webp) and the display face (woff2) too: an expense has its picture with no network.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
-        globIgnores: ["**/apple-splash-*", "**/og.*"],
+        // Not the four icon sets: a device needs only the one it shows, and fetches it with the page.
+        // Each file is kept the first time it's used (below), so the chosen icon is there offline.
+        globIgnores: ["**/apple-splash-*", "**/og.*", "icons/**"],
+        runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith("/icons/"), handler: "StaleWhileRevalidate", options: { cacheName: "icons", expiration: { maxEntries: 40 } } }],
         // The first time the app is opened, the service worker takes the page over as soon as it has the
         // files, not at the next launch: an object that was never shown still loads with no network. (A
         // later version still waits until src/pwa.ts lets it in.)
         clientsClaim: true,
         // The API must always reach the Worker. Everything else is the app: /join/… and /g/… open offline too.
         navigateFallbackDenylist: [/^\/api\//],
-      },
-      manifest: {
-        id: "/",
-        name: `${APP_NAME} · ${APP_TAGLINE}`,
-        short_name: APP_NAME,
-        description: APP_DESCRIPTION,
-        lang: "en",
-        theme_color: THEME.accent,
-        background_color: "#ffffff",
-        display: "standalone",
-        categories: ["finance", "productivity", "lifestyle"],
-        shortcuts: [{ name: "New group", url: "/?new=1" }],
       },
     }),
   ],

@@ -732,13 +732,64 @@ await desktop("Chrome", Boolean(SHOTS));
 await desktop("Firefox");
 await desktop("WebKit");
 
+// 17b. The app's icon: four cakes, Basque by default, the choice kept on this device only ---------------------------
+{
+  const page = await device("icon");
+  const api: string[] = [];
+  page.on("request", (r) => void (new URL(r.url()).pathname.startsWith("/api/") && api.push(`${r.method()} ${r.url()}`)));
+  await page.goto(BASE);
+  const links = () => page.evaluate(() => ["manifest", "icon", "apple-touch-icon"].map((rel) => document.querySelector(`link[rel="${rel}"]`)?.getAttribute("href")));
+  check("a first visit shows Basque: the manifest, the favicon and the touch icon", JSON.stringify(await links()) === JSON.stringify(["/manifest.webmanifest", "/icons/basque/favicon.png", "/icons/basque/apple-touch-icon.png"]), await links());
+  await page.getByRole("button", { name: "Settings" }).click();
+  check("Settings has an App icon row with the one in use", await seen(tray(page).getByRole("button", { name: "App icon Basque" }).waitFor({ timeout: 5000 })));
+  await tray(page).getByRole("button", { name: "App icon Basque" }).click();
+  const radios = tray(page).getByRole("radio");
+  await radios.first().waitFor();
+  check("…which opens four, named, Basque chosen", (await radios.count()) === 4 && (await tray(page).getByRole("radio", { name: "Basque" }).isChecked()) && (await visible(page, "No-bake")) && (await visible(page, "New York")) && (await visible(page, "Mandarin")));
+  check("…with a line under them saying what it can't change", /keeps|takes this one/.test(await tray(page).locator(".icon-hint").innerText()), await tray(page).locator(".icon-hint").innerText());
+  const before = api.length;
+  await tray(page).getByText("Mandarin", { exact: true }).click();
+  check("picking Mandarin marks it, and points the page's links at it at once", (await tray(page).getByRole("radio", { name: "Mandarin" }).isChecked()) && JSON.stringify(await links()) === JSON.stringify(["/manifest-mandarin.webmanifest", "/icons/mandarin/favicon.png", "/icons/mandarin/apple-touch-icon.png"]), await links());
+  await page.waitForTimeout(500);
+  check("…keeps it in this device's storage, and tells no server about it", (await page.evaluate(() => localStorage.getItem("split.icon"))) === "mandarin" && api.length === before, api.slice(before));
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href)).json());
+  check("…whose manifest is the same app with Mandarin's icons", manifest.id === "/" && manifest.start_url === "/" && manifest.scope === "/" && manifest.icons.every((i: { src: string }) => i.src.startsWith("/icons/mandarin/")) && manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable"), manifest);
+  await trayBack(page);
+  await tray(page).getByRole("button", { name: /^About/ }).click();
+  check("About shows the chosen icon", ((await tray(page).locator(".about img").getAttribute("src")) ?? "").includes("/icons/mandarin/"));
+  await trayBack(page);
+  await closeSheet(page);
+  // Before the page is drawn: with the app's own code kept from loading, the head alone has already switched.
+  await page.route(/\/(src\/main\.tsx|assets\/index-[^/]+\.js)$/, (r) => r.abort());
+  await page.reload();
+  check("before any of the app's code runs, the head already points at Mandarin (no flash of Basque)", JSON.stringify(await links()) === JSON.stringify(["/manifest-mandarin.webmanifest", "/icons/mandarin/favicon.png", "/icons/mandarin/apple-touch-icon.png"]), await links());
+  await page.unroute(/\/(src\/main\.tsx|assets\/index-[^/]+\.js)$/);
+  await page.reload();
+  await page.getByRole("button", { name: "Settings" }).click();
+  check("after a reload it's still Mandarin", await seen(tray(page).getByRole("button", { name: "App icon Mandarin" }).waitFor({ timeout: 5000 })));
+  await closeSheet(page);
+  const icons = await Promise.all(["basque", "mandarin", "new-york", "no-bake"].flatMap((id) => ["apple-touch-icon", "192", "512", "maskable", "favicon", "app"].map((f) => fetch(`${BASE}/icons/${id}/${f}.png`).then((r) => r.ok && r.headers.get("content-type") === "image/png"))));
+  check("every icon has all six files", icons.every(Boolean));
+  const de = await device("icon-de", "light", "de-DE");
+  await de.goto(BASE);
+  await de.getByRole("button", { name: "Einstellungen" }).click();
+  await tray(de).getByRole("button", { name: /^App-Symbol/ }).click();
+  check("in German: App-Symbol, Baskisch, Mandarine, New York, Ohne Backen", (await visible(de, "Baskisch")) && (await visible(de, "Mandarine")) && (await visible(de, "New York")) && (await visible(de, "Ohne Backen")));
+  await shot(de, "icon-picker-de");
+  await de.context().close();
+}
+
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
 const sw = await fetch(`${BASE}/sw.js`).then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("javascript"), () => false);
 if (sw) {
   const manifest = await fetch(`${BASE}/manifest.webmanifest`).then((r) => r.json() as Promise<Record<string, any>>, () => undefined);
-  check("the manifest names the app, starts standalone and has icons from 64 to 512 px, one maskable", manifest?.display === "standalone" && manifest.short_name?.length > 0 && manifest.id === "/" && manifest.icons?.some((i: any) => i.sizes === "512x512" && i.purpose === "maskable") && manifest.icons.some((i: any) => i.sizes === "192x192"), manifest);
-  const icon = await fetch(`${BASE}/apple-touch-icon-180x180.png`);
+  check("the manifest names the app, starts standalone and has Basque's icons at 192 and 512 px, one maskable", manifest?.display === "standalone" && manifest.short_name?.length > 0 && manifest.id === "/" && manifest.icons?.some((i: any) => i.sizes === "512x512" && i.purpose === "maskable") && manifest.icons.some((i: any) => i.sizes === "192x192") && manifest.icons.every((i: any) => i.src.startsWith("/icons/basque/")), manifest);
+  const others = await Promise.all(["mandarin", "new-york", "no-bake"].map((id) => fetch(`${BASE}/manifest-${id}.webmanifest`).then((r) => r.json() as Promise<Record<string, any>>, () => undefined)));
+  check("…and one per other icon, the same app in each", others.every((m, i) => m?.id === "/" && m.name === manifest?.name && m.icons?.every((x: any) => x.src.startsWith(`/icons/${["mandarin", "new-york", "no-bake"][i]}/`))));
+  const icon = await fetch(`${BASE}/icons/basque/apple-touch-icon.png`);
   check("the icons exist", icon.ok && icon.headers.get("content-type") === "image/png");
+  const worker = await (await fetch(`${BASE}/sw.js`)).text();
+  check("the service worker doesn't fetch the four icon sets up front: they're kept as they're used", !/icons\/(basque|mandarin|new-york|no-bake)\//.test(worker) && /\/icons\//.test(worker));
   const html = await (await fetch(BASE)).text();
   check("the page links the manifest, the touch icon and the launch screens, and allows zooming", /rel="manifest"/.test(html) && /apple-touch-icon/.test(html) && /apple-touch-startup-image/.test(html) && /viewport-fit=cover/.test(html) && !/maximum-scale|user-scalable/.test(html));
   const pwa = await device("pwa");

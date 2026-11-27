@@ -53,8 +53,8 @@ test("every select and plural has an `other`, so a value nobody planned for stil
 });
 
 test("nothing was left in English by accident", () => {
-  // Words that are the same in both languages, or names.
-  const same = new Set(["field.namePlaceholder", "link.label", "member.name"]);
+  // Words that are the same in both languages, or names (a New York cheesecake is one in German too).
+  const same = new Set(["field.namePlaceholder", "link.label", "member.name", "icon.new-york"]);
   for (const [name, messages] of Object.entries(languages))
     for (const key of Object.keys(en) as (keyof typeof en)[]) if (!same.has(key)) assert.notEqual(messages[key], en[key], `${name}: ${key} is still the English`);
 });

@@ -4,6 +4,7 @@ import "./viewport";
 import "./tier";
 import "./keys";
 import "./pwa";
+import "./icon";
 import "./ui/me";
 import "./styles.css";
 import { App } from "./ui/App";

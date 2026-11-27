@@ -3,11 +3,14 @@ import { store } from "@peetzweg/spaces-kit/client";
 import { setMyName } from "./me";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
+import { ICONS, SQUIRCLE, type IconId } from "../../icons.config";
+import { iconImage, setIcon, useIcon } from "../icon";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
-import { applyUpdate, checkForUpdate, promptInstall, usePwa } from "../pwa";
+import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { setAnimals, useAnimals } from "./animals";
 import { DeviceLink, FormRow, InstallSteps } from "./bits";
 import { PasteLink } from "./Home";
+import { haptic } from "./haptics";
 import { ChevronIcon } from "./icons";
 import { Tray } from "./tray";
 import { finePointer } from "../wide";
@@ -19,8 +22,9 @@ void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 /** On a computer it's "Install Open Cost Split"; there is no Home Screen to add it to. */
 export const installLabel = () => (finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("settings.install"));
 
-type Step = "main" | "device" | "paste" | "install" | "about";
-const title = (step: Step) => (step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : t("settings.about", { app: APP_NAME }));
+type Step = "main" | "device" | "paste" | "install" | "icon" | "about";
+const title = (step: Step) =>
+  step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : step === "icon" ? t("settings.icon") : t("settings.about", { app: APP_NAME });
 
 /** The app itself, as a tray over the list of groups: your name, moving to another device, installing it, updates. */
 export function SettingsTray({ onClose }: { onClose: () => void }) {
@@ -38,6 +42,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<Step>("main");
   const [build, setBuild] = useState(false);
   const animals = useAnimals();
+  const icon = useIcon();
   const press = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refreshStorage = async () => setPersisted((persistedBefore = await navigator.storage?.persisted?.()));
   useEffect(() => void refreshStorage(), []);
@@ -75,6 +80,13 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
                 ))}
               </select>
             </FormRow>
+            <li>
+              <button className="row-link" onClick={() => setStep("icon")}>
+                <span className="form-label">{t("settings.icon")}</span>
+                <img className="row-icon" src={iconImage(icon)} alt={t(`icon.${icon}`)} width={30} height={30} />
+                <ChevronIcon />
+              </button>
+            </li>
           </ul>
           <ul className="list">
             {canMove && row(t("settings.useOther"), () => setStep("device"))}
@@ -89,6 +101,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
       {step === "device" && <DeviceLink />}
       {step === "paste" && <PasteLink onDone={onClose} />}
       {step === "install" && <InstallSteps />}
+      {step === "icon" && <IconPicker />}
       {step === "about" && (
         <div className="about">
           {/* Which build this is sits behind a long press: nobody needs it until something is wrong. (From otomo.) */}
@@ -100,7 +113,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
             onPointerCancel={() => clearTimeout(press.current)}
             onContextMenu={(e) => e.preventDefault()}
           >
-            <img src="/favicon.svg" alt="" width={64} height={64} />
+            <img src={iconImage(icon)} alt="" width={64} height={64} />
           </button>
           <p className="tray-text">{t("about.open")}</p>
           <p className="tray-text">{t("about.local")}</p>
@@ -130,3 +143,41 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
     </Tray>
   );
 }
+
+/**
+ * Which cake this device shows. Picked is applied: the tab, the app's own pictures of itself, and what
+ * the next "Add to Home Screen" or install takes. It stays on this device (src/icon.ts). The line under
+ * it says what it can't do: change an app that's already on a Home Screen.
+ */
+function IconPicker() {
+  const current = useIcon();
+  const installed = usePwa((s) => s.installed);
+  const pick = (id: IconId) => {
+    if (id === current) return;
+    haptic();
+    setIcon(id);
+  };
+  return (
+    <div className="stack">
+      <div className="icon-picker" role="radiogroup" aria-label={t("settings.icon")}>
+        {ICONS.map((id) => (
+          <label key={id} className="icon-choice">
+            <input className="sr-only" type="radio" name="app-icon" value={id} checked={id === current} onChange={() => pick(id)} />
+            <span className="icon-choice-art">
+              <img src={iconImage(id)} alt="" width={64} height={64} draggable={false} />
+              <svg className="icon-choice-ring" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                <path d={SQUIRCLE} />
+              </svg>
+            </span>
+            <span className="icon-choice-name">{t(`icon.${id}`)}</span>
+          </label>
+        ))}
+      </div>
+      <p className="tray-text icon-hint">{t(iconHint(installed))}</p>
+    </div>
+  );
+}
+
+/** What changing it does here, honestly: a Home Screen keeps the icon it was given. */
+// (`isIosSafari` is true in the installed app on an iPhone too: it's Safari's `navigator.standalone`.)
+const iconHint = (installed: boolean) => (isIosSafari ? (installed ? "icon.hint.iosInstalled" : "icon.hint.ios") : finePointer() ? (installed ? "icon.hint.desktopInstalled" : "icon.hint.desktop") : installed ? "icon.hint.androidInstalled" : "icon.hint.android");
