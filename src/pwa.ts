@@ -64,7 +64,8 @@ export function dismissInstallHint() {
  * under your finger and never while a form is open.
  *
  * - Look for one on launch, every hour while open, and on coming back after AWAY_MS or more.
- * - Swap it in on coming back after AWAY_MS, before you've touched anything; or, if it only turns up in
+ * - Swap it in the moment the app is hidden (another tab, the Home Screen), unless a form is open; on
+ *   coming back after AWAY_MS, before you've touched anything; or, if it only turns up in
  *   the first SETTLE_MS of a (re)start, as long as you still haven't. Otherwise it waits: Settings
  *   shows "Update ready", and the next fresh start has it anyway.
  */
@@ -98,6 +99,9 @@ const updateServiceWorker = registerSW({
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         hiddenAt = Date.now();
+        // Nobody is looking: the one moment a reload can't be seen. A desktop tab can stay open for days,
+        // touched every few minutes, and never get a fresh start; it would keep the old version for good.
+        if (pwa.get().update === "ready" && !busy()) void updateServiceWorker(true);
         return;
       }
       if (hiddenAt === undefined || Date.now() - hiddenAt < AWAY_MS) return;
