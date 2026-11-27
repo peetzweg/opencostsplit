@@ -5,13 +5,15 @@ import { MAX_AMOUNT, MAX_WEIGHT, splitByWeights, splitEqually, sum } from "./mon
  * The app's ops. Ids of members are the kit's member ids; amounts are minor units.
  *
  *   expense.add     ExpenseBody                the op's id is the expense's id
- *   expense.edit    ExpenseBody & { id }       replaces the expense; the last edit wins
+ *   expense.edit    ExpenseBody & { id }       replaces the expense; refused if someone else changed it after the op's `seen`
  *   expense.remove  { id }
  *   payment.add     PaymentBody                a settle-up: `from` gave `to` money. The op's id is the payment's id
  *   payment.remove  { id }
  *   avatar.set      { animal }                 the author's own avatar: the id of a picture (an experiment, see src/ui/animals.ts)
  *
  * The group's currency lives in the space's info (`{ currency: "EUR" }`), its title is the space's title.
+ * The currency is fixed once the group has an expense or a payment: amounts have no currency of their
+ * own, so changing it would turn 12.50 € into ¥1250.
  */
 export const OP_VERSION = 1;
 
@@ -104,9 +106,10 @@ export interface GroupState {
   activity: Activity[];
 }
 
-/** The app's part of `space.info`. */
+/** The app's part of `space.info`: the currency, and another client's own fields in `x`. */
 export interface GroupInfo {
   currency: string;
+  x?: Extension;
 }
 
 export const DEFAULT_CURRENCY = "EUR";

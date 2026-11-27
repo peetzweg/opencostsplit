@@ -10,9 +10,20 @@ export const MAX_WEIGHT = 10_000;
 
 const digitsCache = new Map<string, number>();
 
-/** Is this a currency code `Intl` knows how to format? */
+/** Every ISO 4217 code this runtime knows, where it can say. `Intl.NumberFormat` alone takes any three capitals. */
+const KNOWN_CURRENCIES: ReadonlySet<string> | undefined = (() => {
+  try {
+    const known = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("currency");
+    return known?.length ? new Set(known) : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+
+/** Is this a real currency code that `Intl` knows how to format? */
 export function isCurrency(code: unknown): code is string {
   if (typeof code !== "string" || !/^[A-Z]{3}$/.test(code)) return false;
+  if (KNOWN_CURRENCIES && !KNOWN_CURRENCIES.has(code)) return false;
   try {
     new Intl.NumberFormat("en", { style: "currency", currency: code });
     return true;

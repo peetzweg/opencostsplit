@@ -1,13 +1,14 @@
 import { handleSpacesApi, SpaceDO, SPACE_DEFAULTS, type ApplyContext, type KitEnv, type SpaceConfig } from "@peetzweg/spaces-kit/server";
 import type { Op } from "@peetzweg/spaces-kit/protocol";
-import { canApply, entryChange } from "../src/core/index.ts";
+import { canApply, canChangeSettings, entryChange } from "../src/core/index.ts";
+import { GROUP_MIGRATIONS } from "./tables.ts";
 
 interface Env extends KitEnv {
   SPACE: DurableObjectNamespace<ExpenseGroup>;
   ASSETS: Fetcher;
 }
 
-type EntryRow = { type: "expense" | "payment"; removed: number };
+type EntryRow = { type: "expense" | "payment"; removed: number; changed_seq: number | null; changed_by: string | null };
 
 /** One per group of people splitting costs. The rules are in `src/core/rules.ts`; this only answers their questions. */
 export class ExpenseGroup extends SpaceDO<Env> {
@@ -21,9 +22,12 @@ export class ExpenseGroup extends SpaceDO<Env> {
     claimRole: "editor",
   };
 
-  /** Which expenses and payments exist, so an edit of something deleted meanwhile can be refused. */
+  /**
+   * Which expenses and payments exist, so an edit of something deleted meanwhile can be refused; and for
+   * an expense, the op that last added or changed it, so an edit made without having seen that can be.
+   */
   protected override migrations() {
-    return ["CREATE TABLE entries (id TEXT PRIMARY KEY, type TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0)"];
+    return GROUP_MIGRATIONS;
   }
 
   protected canApply(op: Op, ctx: ApplyContext) {
@@ -31,17 +35,25 @@ export class ExpenseGroup extends SpaceDO<Env> {
       author: ctx.author,
       member: ctx.member,
       entry: (id) => {
-        const row = this.sql.exec<EntryRow>("SELECT type, removed FROM entries WHERE id = ?", id).toArray()[0];
-        return row && { type: row.type, removed: row.removed === 1 };
+        const row = this.sql.exec<EntryRow>("SELECT type, removed, changed_seq, changed_by FROM entries WHERE id = ?", id).toArray()[0];
+        return row && { type: row.type, removed: row.removed === 1, changedSeq: row.changed_seq ?? undefined, changedBy: row.changed_by ?? undefined };
       },
     });
   }
 
-  protected override onApplied(op: Op) {
+  /** The kit's ops the app has a say in: the currency is a real one, and stays once anything has been added. */
+  protected override canApplySystem(op: Op) {
+    if (op.kind !== "space.info") return true;
+    const hasEntries = this.sql.exec("SELECT 1 FROM entries WHERE removed = 0 LIMIT 1").toArray().length > 0;
+    return canChangeSettings(op.body, { info: this.space().info, hasEntries });
+  }
+
+  protected override onApplied(op: Op & { seq: number; author: string }) {
     const change = entryChange(op);
     if (!change) return;
     if (change.removed) this.sql.exec("UPDATE entries SET removed = 1 WHERE id = ? AND type = ?", change.id, change.type);
-    else this.sql.exec("INSERT INTO entries (id, type) VALUES (?, ?)", change.id, change.type);
+    else if (change.edited) this.sql.exec("UPDATE entries SET changed_seq = ?, changed_by = ? WHERE id = ? AND type = 'expense'", op.seq, op.author, change.id);
+    else this.sql.exec("INSERT INTO entries (id, type, changed_seq, changed_by) VALUES (?, ?, ?, ?)", change.id, change.type, op.seq, op.author);
   }
 }
 

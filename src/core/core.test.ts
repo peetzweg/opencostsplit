@@ -5,6 +5,7 @@ import type { Member, Op } from "@peetzweg/spaces-kit/protocol";
 import {
   balances,
   canApply,
+  canChangeSettings,
   computeOwed,
   currencyDigits,
   entryChange,
@@ -270,7 +271,7 @@ test("settling is deterministic and survives random groups", () => {
 // ---- the server's rules ----
 
 const member = (id: string, role: Member["role"] = "editor"): Member => ({ id, name: id, role, status: "active", joinedAt: 0 });
-function context(author: Member, entries: Record<string, { type: "expense" | "payment"; removed: boolean }> = {}): RuleContext {
+function context(author: Member, entries: Record<string, ReturnType<RuleContext["entry"]>> = {}): RuleContext {
   const members = new Map([ANNA, BOB, CARL].map((id) => [id, member(id)]));
   return { author, member: (id) => members.get(id), entry: (id) => entries[id] };
 }
@@ -347,10 +348,35 @@ test("payments are between two different members", () => {
   assert.match(String(rule("payment.add", { from: BOB, to: ANNA, amount: 0, date: "2026-11-26" })), /above zero/);
 });
 
-test("the server's table follows adds and removes", () => {
+test("the server's table follows adds, edits and removes", () => {
   assert.deepEqual(entryChange({ id: "expense-0001", kind: "expense.add", body: {} }), { id: "expense-0001", type: "expense", removed: false });
   assert.deepEqual(entryChange({ id: "op-000002", kind: "payment.remove", body: { id: "payment-0001" } }), { id: "payment-0001", type: "payment", removed: true });
-  assert.equal(entryChange({ id: "op-000003", kind: "expense.edit", body: { id: "expense-0001" } }), undefined);
+  assert.deepEqual(entryChange({ id: "op-000003", kind: "expense.edit", body: { id: "expense-0001" } }), { id: "expense-0001", type: "expense", removed: false, edited: true });
+});
+
+test("an edit made without having seen someone else's newer change is refused; a run of one's own edits isn't", () => {
+  const body = { id: "expense-0001", ...expense("expense-0001", 1000, ANNA, [ANNA, BOB]) };
+  const changed = (changedSeq?: number, changedBy?: string) => context(anna, { "expense-0001": { type: "expense", removed: false, changedSeq, changedBy } });
+  const edit = (ctx: RuleContext, seen?: number) => canApply({ id: "op-edit-01", kind: "expense.edit", body, seen }, ctx);
+  assert.match(String(edit(changed(7, BOB), 5)), /changed this expense in the meantime/);
+  assert.equal(edit(changed(7, BOB), 7), true, "had seen it");
+  assert.equal(edit(changed(7, ANNA), 5), true, "her own edit, made after this one but sent before it");
+  assert.equal(edit(changed(7, BOB)), true, "a client that doesn't say what it had seen: the last edit wins, as before");
+  assert.equal(edit(changed(undefined, undefined), 0), true, "nothing known about the expense's last change");
+});
+
+test("a group's currency is a real code, and stays what it is once anything has been added", () => {
+  const change = (info: unknown, current: unknown, hasEntries: boolean) => canChangeSettings({ info }, { info: current, hasEntries });
+  assert.equal(change({ currency: "JPY" }, { currency: "EUR" }, false), true);
+  assert.match(String(change({ currency: "JPY" }, { currency: "EUR" }, true)), /can't change once/);
+  assert.equal(change({ currency: "EUR" }, { currency: "EUR" }, true), true, "the same currency again");
+  assert.equal(change({ currency: "EUR" }, {}, true), true, "a group without one has been in euros all along");
+  assert.match(String(change({ currency: 12 }, { currency: "EUR" }, false)), /three-letter code/);
+  assert.match(String(change({ currency: "eur" }, { currency: "EUR" }, false)), /three-letter code/);
+  assert.match(String(change({ currency: "ZZZ" }, { currency: "EUR" }, false)), /three-letter code/);
+  assert.match(String(change({ currency: "EUR", anything: "goes" }, { currency: "EUR" }, false)), /no field "anything"/);
+  assert.equal(change({ currency: "EUR", x: { "acme.theme": "dark" } }, { currency: "EUR" }, true), true);
+  assert.match(String(canChangeSettings({}, { info: {}, hasEntries: false })), /settings/);
 });
 
 // ---- export ----
