@@ -12,6 +12,7 @@ export const es: Messages = {
   "day.today": "Hoy",
   "day.yesterday": "Ayer",
   "time.now": "ahora mismo",
+  "home.tagline": "Protocolo abierto. Sin cuentas.",
 
   "home.empty.title": "Divide la cuenta",
   "home.empty.text": "Crea un grupo, apunta lo que pagó cada uno y mira quién debe a quién.",
@@ -286,6 +287,7 @@ export const es: Messages = {
   "update.ready": "Lista",
   "about.hold": "{app}: mantén pulsado para ver la versión",
   "about.local": "Tus grupos viven en este dispositivo, no en una cuenta.",
+  "about.open": "Open Cost Split es un protocolo abierto. Usa esta app o cualquier otra que lo hable.",
   "about.objects": "Los objetos son Fluent Emoji de Microsoft, usados bajo la <a>licencia MIT</a>.",
   "link.qr": "El enlace como código QR",
   "link.label": "Enlace",

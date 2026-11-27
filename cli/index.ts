@@ -1,4 +1,4 @@
-// Split from a terminal: the same groups, the same core (`src/core`), the same server-side rules as
+// Open Cost Split from a terminal: the same groups, the same core (`src/core`), the same server-side rules as
 // the web app. A bot or a script would look the same.
 //
 //   pnpm cli link '<transfer url>'                 add your groups from the app ("Use on another device or CLI")

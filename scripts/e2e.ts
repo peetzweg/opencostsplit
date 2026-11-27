@@ -1,4 +1,4 @@
-// End-to-end check of Split against a running server: "devices" holding their own member ids and
+// End-to-end check of Open Cost Split against a running server: "devices" holding their own member ids and
 // keys talk to the real API and Durable Objects over plain fetch and WebSocket, the way a client
 // written by someone else would. Then the CLI, as a child process, and the kit's client in Node.
 //   BASE=http://localhost:5175 pnpm e2e

@@ -15,7 +15,7 @@ import { finePointer } from "../wide";
 let persistedBefore: boolean | undefined;
 void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 
-/** On a computer it's "Install Split"; there is no Home Screen to add it to. */
+/** On a computer it's "Install Open Cost Split"; there is no Home Screen to add it to. */
 export const installLabel = () => (finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("settings.install"));
 
 type Step = "main" | "device" | "paste" | "install" | "about";
@@ -96,6 +96,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           >
             <img src="/favicon.svg" alt="" width={64} height={64} />
           </button>
+          <p className="tray-text">{t("about.open")}</p>
           <p className="tray-text">{t("about.local")}</p>
           <p className="tray-text">
             {rich("about.objects", {

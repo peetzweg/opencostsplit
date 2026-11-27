@@ -1,6 +1,6 @@
 # Dogfooding the kit: the cost-split app
 
-Written 2026-11-26. `apps/costsplit` ("Split", https://costsplit.phil-czek.workers.dev) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
+Written 2026-11-26. `apps/costsplit` ("Open Cost Split", https://costsplit.phil-czek.workers.dev) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
 
 The app was built in two sessions. The first was cut off before it committed or wrote anything down, so the quirks it hit are reconstructed here from its kit diff and from the app code that works around the kit. The second session reviewed, finished, tested and deployed.
 
@@ -164,7 +164,7 @@ English, German and Spanish, with `intl-messageformat` and one typed dictionary 
 
 ### Fields nobody knows
 
-Closed: `docs/open-split/spec-draft.md`, section 11. One finding for the kit: `canApply` is the only place an app can bound what goes into its log, and nothing in the README says an app should check for unknown fields. The todo example doesn't. One sentence, and one line in the example, would do.
+Closed: `docs/opencostsplit/spec-draft.md`, section 11. One finding for the kit: `canApply` is the only place an app can bound what goes into its log, and nothing in the README says an app should check for unknown fields. The todo example doesn't. One sentence, and one line in the example, would do.
 
 ### Everyone else's balance
 

@@ -1,6 +1,6 @@
-# Split on a computer
+# Open Cost Split on a computer
 
-Written 2026-11-26, round 5. Split was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is the last section of `src/styles.css`, `src/wide.ts`, `src/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseForm.tsx`.
+Written 2026-11-26, round 5. The app was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is the last section of `src/styles.css`, `src/wide.ts`, `src/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseForm.tsx`.
 
 ## What the references say
 
@@ -13,7 +13,7 @@ Written 2026-11-26, round 5. Split was a phone layout. This is what it does in a
 
 ## The decisions
 
-1. **Two panes from 900 px: the list of groups on the left, the group beside it.** A 560 px column in a 1440 px window leaves two thirds of it empty and makes changing group a round trip (back, pick, forward). List and detail is how every list-and-thing app on a computer works (Mail, Notes, Things), and Split is exactly a list and a thing. The group's column stays narrow (640 px) and its type stays big: the design is the typography, and a wider measure would thin it out.
+1. **Two panes from 900 px: the list of groups on the left, the group beside it.** A 560 px column in a 1440 px window leaves two thirds of it empty and makes changing group a round trip (back, pick, forward). List and detail is how every list-and-thing app on a computer works (Mail, Notes, Things), and this app is exactly a list and a thing. The group's column stays narrow (640 px) and its type stays big: the design is the typography, and a wider measure would thin it out.
    - The list's own address (`/`) names no group, so the pane keeps showing the last one (remembered in `localStorage`), or the first. Nothing is ever "not selected".
    - With no group yet, and on the way in through an invite, there's one thing to show, so there's one column.
    - Below 900 px it's the phone layout, centred.
@@ -31,7 +31,7 @@ Written 2026-11-26, round 5. Split was a phone layout. This is what it does in a
    - Focus: a 2 px ring on whatever the keyboard reaches (`:focus-visible`), a caret in text fields. Closing a tray puts the focus back on what opened it (Safari doesn't focus a clicked button, so "what opened it" is the last thing pressed).
    - Tab reaches everything; ↑ ↓ move within a list, ← → between tabs.
    - The pointer is a hand over anything that can be pressed, including the date chip and the menus.
-7. **Words.** "Phone" became "device" everywhere. On a computer "Add to Home Screen" reads "Install Split", and Safari on a Mac no longer gets the iPhone's install hint.
+7. **Words.** "Phone" became "device" everywhere. On a computer "Add to Home Screen" reads "Install Open Cost Split", and Safari on a Mac no longer gets the iPhone's install hint.
 
 ## Checked
 

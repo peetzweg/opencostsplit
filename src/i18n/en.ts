@@ -22,6 +22,7 @@ export const en = {
   "time.now": "just now",
 
   // ---- the list of groups ----
+  "home.tagline": "Open protocol. No accounts.",
   "home.empty.title": "Split the bill",
   "home.empty.text": "Make a group, add what everyone paid, and see who owes whom.",
   "home.newGroup": "New group",
@@ -303,6 +304,7 @@ export const en = {
   "update.ready": "Ready",
   "about.hold": "{app}: hold for the build",
   "about.local": "Your groups live on this device, not in an account.",
+  "about.open": "Open Cost Split is an open protocol. Use this app, or any other app that speaks it.",
   "about.objects": "The little objects are Microsoft's Fluent Emoji, used under the <a>MIT licence</a>.",
   "link.qr": "The link as a QR code",
   "link.label": "Link",

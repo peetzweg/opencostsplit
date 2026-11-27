@@ -91,6 +91,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
   return (
     <Screen
       title={APP_NAME}
+      subtitle={<p className="status">{t("home.tagline")}</p>}
       loading={!spaces}
       action={
         <button className="icon-button" aria-label={t("home.settings")} onClick={() => go("/settings")}>

@@ -2,7 +2,7 @@
   "name": "costsplit",
   "private": true,
   "version": "0.0.0",
-  "description": "Split: shared expenses for groups, offline first. The first real app on spaces-kit.",
+  "description": "Open Cost Split: shared expenses for groups, offline first. The first real app on spaces-kit.",
   "author": "peetzweg <phil.czek@gmail.com>",
   "type": "module",
   "scripts": {

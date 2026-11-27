@@ -12,6 +12,7 @@ export const de: Messages = {
   "day.today": "Heute",
   "day.yesterday": "Gestern",
   "time.now": "gerade eben",
+  "home.tagline": "Offenes Protokoll. Kein Konto.",
 
   "home.empty.title": "Rechnung teilen",
   "home.empty.text": "Gruppe anlegen, eintragen, wer was bezahlt hat, und sehen, wer wem was schuldet.",
@@ -286,6 +287,7 @@ export const de: Messages = {
   "update.ready": "Bereit",
   "about.hold": "{app}: gedrückt halten für die Version",
   "about.local": "Deine Gruppen liegen auf diesem Gerät, nicht in einem Konto.",
+  "about.open": "Open Cost Split ist ein offenes Protokoll. Nutz diese App oder jede andere, die es spricht.",
   "about.objects": "Die kleinen Objekte sind Microsofts Fluent Emoji, genutzt unter der <a>MIT-Lizenz</a>.",
   "link.qr": "Der Link als QR-Code",
   "link.label": "Link",
