@@ -1,6 +1,8 @@
 import { lastName, onSpacesChanged, openSpace, peekSpace, store } from "@peetzweg/spaces-kit/client";
+import { cleanName } from "@peetzweg/spaces-kit/protocol";
 import { groupReducer } from "../core/index.ts";
 import { animalsOn, isAnimal, lastAnimal, rememberAnimal, type Animal } from "./animals";
+import { changesFor } from "./identity";
 
 /**
  * In this app you are one person: one name (and, with the experiment on, one animal) in every group.
@@ -46,18 +48,18 @@ let running: Promise<void> = Promise.resolve();
 const queued = (work: () => Promise<void>) => (running = running.then(work, work).catch(() => {}));
 
 async function spread() {
-  const name = lastName.get().trim();
+  const name = lastName.get();
   const animal = animalsOn() ? lastAnimal() : undefined;
   for (const group of await mine()) {
-    const client = openSpace(group.id, groupReducer);
-    if (name && group.me.name !== name) await client.dispatch("member.name", { name });
-    if (animal && group.state.avatars[group.me.id] !== animal) await client.dispatch("avatar.set", { animal });
+    const changes = changesFor(group, name, animal);
+    const client = changes.length ? openSpace(group.id, groupReducer) : undefined;
+    for (const { kind, body } of changes) await client!.dispatch(kind, body);
   }
 }
 
-/** Your name, everywhere. */
+/** Your name, everywhere: kept as the server will keep it, so the two always compare equal. */
 export function setMyName(name: string) {
-  const next = name.trim();
+  const next = cleanName(name);
   if (!next) return running;
   lastName.set(next);
   write(NAME_AT, Date.now());
@@ -85,7 +87,7 @@ export function reconcile() {
       const id = state.avatars[me.id];
       if (id && at > animal.at) animal = { at, id };
     }
-    if (newest.name) (lastName.set(newest.name), write(NAME_AT, newest.at));
+    if (cleanName(newest.name)) (lastName.set(cleanName(newest.name)), write(NAME_AT, newest.at));
     if (isAnimal(animal.id)) (rememberAnimal(animal.id), write(ANIMAL_AT, animal.at));
     await spread();
   });
