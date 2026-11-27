@@ -105,6 +105,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const thing = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const what = useRef<HTMLInputElement>(null);
+  const saving = useRef(false);
   useEffect(() => {
     if (!wanted || step !== "amount") return;
     what.current?.focus();
@@ -184,15 +185,23 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   }
 
   async function save() {
+    // A second press (or Enter twice) before the first has gone back: one save, one way back.
+    if (saving.current) return;
     if (amount <= 0 || !description.trim()) return next();
     if (!payer || !isDate(date) || typeof body === "string") return shake(figure.current);
+    saving.current = true;
     // A picture picked here is remembered for this name, on this device, from now on.
     if (pickedHere && chosen) void taught.pick(description.trim(), chosen);
     // The object leaves the tray for its place in the list; the row that gets it calls `land`.
     if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("img"));
     // Stored and shown at once; sent when there's a connection.
-    if (existing) await client.dispatch("expense.edit", { id: existing.id, ...body });
-    else await client.dispatch("expense.add", body, { id: expenseId });
+    try {
+      if (existing) await client.dispatch("expense.edit", { id: existing.id, ...body });
+      else await client.dispatch("expense.add", body, { id: expenseId });
+    } catch (e) {
+      saving.current = false;
+      throw e;
+    }
     haptic();
     back(home);
   }

@@ -65,14 +65,23 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   const [date, setDate] = useState(today());
   const figure = useRef<HTMLDivElement>(null);
   const chips = useRef<HTMLDivElement>(null);
+  const saving = useRef(false);
   const value = parseAmount(amountText, currency) ?? 0;
   const body = { from: payer, to: payee, amount: value, date };
   const type = useCallback((key: Key) => step === "amount" && setAmountText((text) => press(text, key, decimals)), [step, decimals]);
 
   async function save() {
+    // A second press before the first has gone back: one save, one way back.
+    if (saving.current) return;
     if (!payer || !payee || payer === payee) return shake(chips.current);
     if (!value || typeof parsePayment(body) === "string") return shake(figure.current);
-    await client.dispatch("payment.add", body, { id: paymentId });
+    saving.current = true;
+    try {
+      await client.dispatch("payment.add", body, { id: paymentId });
+    } catch (e) {
+      saving.current = false;
+      throw e;
+    }
     haptic();
     back(home);
   }
