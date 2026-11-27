@@ -12,7 +12,7 @@ import { DeviceLink, FormRow, InstallSteps, Thing } from "./bits";
 import { PasteLink } from "./Home";
 import { haptic } from "./haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
-import { conceptName } from "./objects";
+import { conceptName, normalize, variantOf } from "./objects";
 import { taught, useTaught } from "./pictures";
 import { language } from "../i18n";
 import { Tray } from "./tray";
@@ -168,7 +168,8 @@ function YourPictures() {
         <ul className="list your-pictures tray-scroll">
           {sorted.map((r) => (
             <li key={r.key} className="taught">
-              <Thing id={r.concept} size={40} still />
+              {/* The variant the name gets in the list. */}
+              <Thing id={r.concept} variant={variantOf(r.concept, normalize(r.label))} size={40} still />
               <div className="grow">
                 <div className="row-title">{r.label}</div>
                 <div className="row-sub">{conceptName(r.concept, names)}</div>
