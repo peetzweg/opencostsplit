@@ -31,8 +31,13 @@ function set(next: Tier, fps?: number) {
 }
 
 let measuring = 0;
-/** Count frames for a third of a second or so, and settle on a tier. */
-function measure() {
+/**
+ * Count frames for a third of a second or so, and settle on a tier. A slow reading is taken again a
+ * second later before it's believed: Low Power Mode is slow every time it's asked, a page that was busy
+ * for a moment (a first load over a slow network, with everything arriving at once) isn't, and one
+ * unlucky reading would cost the whole visit its motion.
+ */
+function measure(again = false) {
   if (reduced.matches) return set("none");
   if (document.visibilityState !== "visible") return;
   const run = ++measuring;
@@ -44,6 +49,7 @@ function measure() {
     // The middle value of the gaps: one long frame while the page was busy doesn't count.
     const gaps = times.slice(1).map((t, i) => t - times[i]!).sort((a, b) => a - b);
     const fps = 1000 / gaps[Math.floor(gaps.length / 2)]!;
+    if (fps < SLOW_BELOW && !again) return void setTimeout(() => run === measuring && measure(true), 1000);
     set(fps < SLOW_BELOW ? "light" : "full", fps);
   };
   requestAnimationFrame(frame);
@@ -51,6 +57,6 @@ function measure() {
 
 set(tiers.get().tier);
 // Not during the first paint, when everything is busy anyway.
-setTimeout(measure, 600);
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && setTimeout(measure, 400));
-reduced.addEventListener("change", measure);
+setTimeout(() => measure(), 600);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && setTimeout(() => measure(), 400));
+reduced.addEventListener("change", () => measure());
