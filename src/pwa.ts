@@ -14,12 +14,21 @@ const standalone = () => matchMedia("(display-mode: standalone)").matches || (na
 
 const HINT_KEY = "split.installHintDismissed";
 
+/** A stored setting, or nothing where storage is blocked: the app starts either way. */
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 const pwa = createStore({
   /** Running from the Home Screen rather than in a browser tab. */
   installed: standalone(),
   /** Chrome/Android offered an install prompt we can show on our own button. */
   canPrompt: false,
-  hintDismissed: localStorage.getItem(HINT_KEY) === "1",
+  hintDismissed: stored(HINT_KEY) === "1",
   update: "idle" as UpdateStatus,
 });
 export const usePwa = <S>(selector: (state: ReturnType<typeof pwa.get>) => S) => useStore(pwa, selector);
@@ -53,7 +62,11 @@ export async function promptInstall() {
 }
 
 export function dismissInstallHint() {
-  localStorage.setItem(HINT_KEY, "1");
+  try {
+    localStorage.setItem(HINT_KEY, "1");
+  } catch {
+    // Storage blocked: dismissed until the page is closed.
+  }
   pwa.set({ hintDismissed: true });
 }
 
