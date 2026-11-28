@@ -24,6 +24,8 @@ const run = (cmd: string, args: string[]) => {
 };
 const build = (dir: string, ...extra: string[]) => run("pnpm", ["exec", "vite", "build", "--outDir", dir, "--emptyOutDir", "--logLevel", "warn", ...extra]);
 const serve = async (dir: string, port: number) => {
+  // Something else answering there would be measured instead of this build.
+  if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) throw new Error(`Port ${port} is taken: stop what's serving there first`);
   const child = spawn("node", [join(here, "serve.mjs"), dir, String(port)], { stdio: "inherit" });
   for (let i = 0; i < 50; i++) {
     if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return child;
