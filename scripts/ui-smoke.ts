@@ -138,6 +138,19 @@ await alice.addInitScript(() => {
 });
 await alice.goto(BASE);
 check("first launch needs no account: an empty list and what the app is for", await visible(alice, /see who owes whom/));
+// Some checks measure text: none before the fonts are in. And say which face the body text is drawn in,
+// so a measured check that fails on another machine says why (CI pins it to Inter, as on a Mac).
+await alice.evaluate(() => document.fonts.ready);
+{
+  const cdp = await alice.context().newCDPSession(alice);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument");
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: ".empty p, p" });
+  const faces = nodeId ? (await cdp.send("CSS.getPlatformFontsForNode", { nodeId })).fonts.map((f) => f.familyName) : [];
+  console.log(`– body text is drawn in ${faces.join(", ") || "(unknown)"}`);
+  await cdp.detach();
+}
 await shot(alice, "home-empty");
 check("nothing scrolls sideways at 390 px", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 
@@ -1366,12 +1379,16 @@ const NAMED = "window.__name = (f) => f";
       const after = getComputedStyle(row, "::after");
       const r = row.getBoundingClientRect();
       const drawn = after.content !== "none" && parseFloat(after.borderTopWidth) > 0;
-      return { focused: document.activeElement instanceof HTMLSelectElement, drawn, outline: getComputedStyle(row).outlineStyle, left: r.left + parseFloat(after.left), right: r.right - parseFloat(after.right), cell: [cell.left, cell.right] };
+      return { focused: document.activeElement instanceof HTMLSelectElement, keys: "keys" in document.documentElement.dataset, drawn, outline: getComputedStyle(row).outlineStyle, left: r.left + parseFloat(after.left), right: r.right - parseFloat(after.right), cell: [cell.left, cell.right] };
     });
   await tray(page).locator("select").first().tap();
   let r = await ring();
   check("tapping the language row opens its menu and draws no ring around the row", r.focused && !r.drawn && r.outline === "none", r);
-  // (Headless Chrome opens no menu. A key says there's a keyboard in use.)
+  // A tapped menu may have its popup open, and the popup takes the next key, not the page: Chrome on Linux
+  // draws one even headless (seen on the CI runner: a Tab after the tap never reached the page, so nothing
+  // said a keyboard was in use). Put the focus elsewhere first, which closes it; then a key says there's a
+  // keyboard in use, and the menu is reached again.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Tab");
   await tray(page).locator("select").first().focus();
   r = await ring();
