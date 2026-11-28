@@ -38,38 +38,52 @@ let lastSummaries: Record<string, Summary> = {};
 /** How many shared groups the list keeps in sync while it's on screen. The rest show what this device last saw. */
 const LIVE_ROWS = 20;
 
+/** Each group's line, worked out once per change of the group: a balance goes through every expense. */
+const summarised = new WeakMap<object, { members: unknown; me?: string; summary: Summary }>();
+function summarise(peek: Parameters<typeof summaryOf>[0], me: string | undefined) {
+  const known = summarised.get(peek.state);
+  if (known && known.members === peek.members && known.me === me) return known.summary;
+  const summary = summaryOf(peek, me);
+  summarised.set(peek.state, { members: peek.members, me, summary });
+  return summary;
+}
+
 /**
- * Each group's headline. Read from this device's storage (`peekSpace`), so it's there at once and
- * offline; the newest shared groups are also opened, so a group that changed since it was last looked
- * at (or that has just arrived from another device, and was never opened here) shows its real balance.
+ * Each group's headline. The newest shared groups are kept open while the list is on screen, so a
+ * group that changed since it was last looked at (or that has just arrived from another device, and
+ * was never opened here) shows its real balance; their lines come from their clients, which have
+ * folded everything already (`peekSpace` answers from an open client). The rest are read from this
+ * device's storage (`peekSpace`), which is there at once and offline, when the list appears or the app
+ * comes back, not again for every change in another group: nothing on this page changes them.
  */
 function useSummaries(spaces: LocalSpace[] | undefined) {
   const [summaries, setSummaries] = useState(lastSummaries);
   useEffect(() => {
     let stale = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = async () => {
+    // Groups that only live here too: beside an open group (a wide window) the list stays on screen while that group changes.
+    const live = (spaces ?? []).filter((s) => !s.denied).slice(0, LIVE_ROWS);
+    const liveIds = new Set(live.map((s) => s.id));
+    // Opened before anything is read, so each is read once, by its client.
+    const unsubscribe = live.map((s) => openSpace(s.id, groupReducer).subscribe(() => later()));
+    const read = async (all: boolean) => {
       const entries = await Promise.all(
         (spaces ?? []).map(async (s) => {
+          if (!all && !liveIds.has(s.id) && lastSummaries[s.id]) return [s.id, lastSummaries[s.id]!] as const;
           const peek = await peekSpace(s.id, groupReducer);
           if (!peek) return undefined;
-          return [s.id, summaryOf(peek, s.me)] as const;
+          return [s.id, summarise(peek, s.me)] as const;
         }),
       );
       if (!stale) setSummaries((lastSummaries = Object.fromEntries(entries.filter((e) => e !== undefined))));
     };
-    void read();
-    // A client stores what it receives before it tells anyone, so reading storage again is enough.
+    void read(true);
+    // A client stores what it receives before it tells anyone, so reading again is enough.
     const later = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void read(), 150);
+      timer = setTimeout(() => void read(false), 150);
     };
-    const unsubscribe = (spaces ?? [])
-      // Groups that only live here too: beside an open group (a wide window) the list stays on screen while that group changes.
-      .filter((s) => !s.denied)
-      .slice(0, LIVE_ROWS)
-      .map((s) => openSpace(s.id, groupReducer).subscribe(later));
-    const onVisible = () => document.visibilityState === "visible" && void read();
+    const onVisible = () => document.visibilityState === "visible" && void read(true);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stale = true;
