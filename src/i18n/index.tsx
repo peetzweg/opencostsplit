@@ -171,12 +171,34 @@ export function moneyFormat(currency: string, { sign = false }: { sign?: boolean
   return format;
 }
 
-/** An amount (in minor units: cents) as text, written that one way. */
+/** The minus an amount is written with: a real one (U+2212), as wide as the plus, not Intl's hyphen. */
+export const MINUS = "\u2212";
+
+/** An amount (in minor units: cents) as text, written that one way. A minus is a real one (`MINUS`). */
 export function money(minor: number, currency: string, sign = false): string {
   try {
-    return moneyFormat(currency, { sign }).format(minor / 10 ** currencyDigits(currency));
+    return moneyFormat(currency, { sign })
+      .formatToParts(minor / 10 ** currencyDigits(currency))
+      .map((p) => (p.type === "minusSign" ? MINUS : p.value))
+      .join("");
   } catch {
-    return formatMoney(minor, currency, { sign, locale: numberLocale() });
+    // A code Intl doesn't know as a currency: the only hyphen in it is the sign.
+    return formatMoney(minor, currency, { sign, locale: numberLocale() }).replace("-", MINUS);
+  }
+}
+
+/**
+ * The sign an amount is written with, when it leads (as it does in English, German and Spanish: "−€5.00",
+ * "−5,00 €"), for what draws the rest itself (the rolling digits, which would write Intl's hyphen). Empty
+ * for no sign; undefined when the sign isn't the first thing, and the digits are left to write it.
+ */
+export function leadingSign(minor: number, currency: string, sign = false): string | undefined {
+  try {
+    const [first] = moneyFormat(currency, { sign }).formatToParts(minor / 10 ** currencyDigits(currency));
+    if (minor === 0 || !(minor < 0 || sign)) return "";
+    return first?.type === "minusSign" ? MINUS : first?.type === "plusSign" ? first.value : undefined;
+  } catch {
+    return undefined;
   }
 }
 

@@ -2,7 +2,10 @@
 
 /* Black and white. The objects that stand for expenses are the colour, and nothing else is: not even a
    colour left for the browser or the system to choose (the selection, a caret, a form control's accent,
-   autofill, a tap). Those are set below, in the page's own two colours. */
+   autofill, a tap). Those are set below, in the page's own two colours.
+   One exception, the owner's (2026-11-28): a balance, yours at the top of a group and in the list of
+   groups, and each person's under Balances, is red when it's owed by them and green when it's owed to them
+   (`--owe` and `--owed`, money.css). Always with its minus or plus, so the colour never says it alone. */
 :root {
   color-scheme: light dark;
   /* The page colours are also in app.config.ts (theme-color, launch screens). Keep them the same. */
@@ -19,6 +22,10 @@
   /* Selected text: the label's colour, faint enough to read through. */
   --selection: rgba(10, 10, 10, 0.16);
   --bad: #d92d20;
+  /* A balance: you owe (red), you're owed (green). Calm, not signal colours: at least 4.7:1 on the page,
+     on --fill and on --fill-2 (WCAG AA for text of any size). */
+  --owe: #b42318;
+  --owed: #137146;
   --float: 0 10px 30px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
   --gutter: 24px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -55,6 +62,8 @@
     --material: rgba(0, 0, 0, 0.72);
     --selection: rgba(255, 255, 255, 0.28);
     --bad: #f04438;
+    --owe: #f47067;
+    --owed: #4cc382;
     --float: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   }
 }

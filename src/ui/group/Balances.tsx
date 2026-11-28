@@ -5,6 +5,7 @@ import { Avatar } from "../Avatar";
 import { displayName, goneNote, type Group } from "./group";
 import { ChevronIcon } from "../icons";
 import { boop } from "../../platform/play";
+import { balanceOf } from "../../view/balance";
 
 export function Balances({ group, id }: { group: Group; id: string }) {
   const { people, net, money, me, name, pair, member, canEdit, state, watching } = group;
@@ -30,7 +31,7 @@ export function Balances({ group, id }: { group: Group; id: string }) {
                 )}
                 {goneNote(m) && <div className="row-sub">{goneNote(m)}</div>}
               </div>
-              <div className="right">{amount === 0 ? <span className="muted">{t("balances.settled")}</span> : <span className="amount">{money(amount, true)}</span>}</div>
+              <div className="right">{amount === 0 ? <span className="muted">{t("balances.settled")}</span> : <span className="amount" data-balance={balanceOf(amount)}>{money(amount, true)}</span>}</div>
             </li>
           );
         })}

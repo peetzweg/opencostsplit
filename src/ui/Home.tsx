@@ -5,6 +5,7 @@ import { APP_NAME } from "../../app.config";
 import { money, rich, t } from "../i18n";
 import { currencyOf, groupReducer, isCurrency } from "../core/index.ts";
 import { headlineOf, summaryOf, type Summary } from "../view/summary";
+import { balanceOf } from "../view/balance";
 import { readLocal, writeLocal } from "../platform/local";
 import { back, go } from "../platform/router";
 import { CurrencySelect, FormRow } from "./controls";
@@ -180,7 +181,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
                     <div className="group-name">
                       <span className="fly-name">{s.title || t("group.untitled")}</span>
                     </div>
-                    <div className="group-line">{!line ? "\u00a0" : "amount" in line ? rich(line.key, { amount: money(line.amount, currency), b: (chunks) => <b className="amount">{chunks}</b> }) : t(line.key)}</div>
+                    <div className="group-line">{!line ? "\u00a0" : "amount" in line ? rich(line.key, { amount: money(line.amount, currency, true), b: (chunks) => <b className="amount" data-balance={balanceOf(line.amount)}>{chunks}</b> }) : t(line.key)}</div>
                   </a>
                 </li>
               );

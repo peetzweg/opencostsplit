@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
 const SHOTS = process.env.SHOTS ? join(import.meta.dirname, "../docs/screens") : undefined;
@@ -337,7 +337,7 @@ await backButton(alice);
 // 7. Everyone agrees on the balances -----------------------------------------------------------------
 const [ba, bb, bc] = [await balancesOf(alice), await balancesOf(bob), await balancesOf(carol)];
 check("the balances are the same on all three phones", ba === bb && bb === bc, [ba, bb, bc]);
-check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: +€41.67 | Bob: +€3.33 | Carol: -€45.00", ba);
+check("…and right: alice +41.67, bob +3.33, carol −45.00", ba === "Alice: +€41.67 | Bob: +€3.33 | Carol: −€45.00", ba);
 
 await shot(alice, "group");
 
@@ -384,7 +384,7 @@ check("…until it's dismissed", await gone(bob, /didn't go through/));
 // 10. Settle up ----------------------------------------------------------------------------------------
 // Dinner 90 (alice, for alice and carol), wine 10 (alice; alice 1 share, bob 2), coffee 6 (bob, three ways).
 const after = await balancesOf(alice);
-check("balances after the offline round: alice +49.67, bob −2.67, carol −47.00", after === "Alice: +€49.67 | Bob: -€2.67 | Carol: -€47.00" && after === (await balancesOf(carol)), after);
+check("balances after the offline round: alice +49.67, bob −2.67, carol −47.00", after === "Alice: +€49.67 | Bob: −€2.67 | Carol: −€47.00" && after === (await balancesOf(carol)), after);
 await tab(alice, "Balances");
 check("who owes whom, in the fewest payments", (await seen(alice.locator(".transfers li").nth(1).waitFor())) && (await alice.locator(".transfers li").count()) === 2 && (await seen(alice.locator(".transfers li", { hasText: /Carol pays you.*€47\.00/ }).waitFor())) && (await seen(alice.locator(".transfers li", { hasText: /Bob pays you.*€2\.67/ }).waitFor())));
 await shot(alice, "group-balances");
@@ -1106,6 +1106,183 @@ await desktop("WebKit");
   check("…and brought back to the front, nothing arrives either", await noEnter(phone));
 }
 
+// 17e. Your balance, signed and in colour: red with a minus when you owe, green with a plus when you're owed -----------
+// The one place colour means something (the owner, 2026-11-28). At the top of a group and in the list of groups (the
+// Home list on a phone, the list beside the group on a desktop), the same sign and the same colour; under Balances,
+// each person's. In English, German and Spanish, light and dark, at an iPhone SE's width and on a desktop, with the
+// most a payment can be, which the figure at the top shrinks to fit.
+{
+  const bea = await device("bea", "light", "en-US");
+  await bea.goto(BASE);
+  const groups: Record<string, string> = {};
+  // Five groups of two: Bea owes, is owed, owes the most the pad takes, is owed it, and is square.
+  const make = async (title: string, payments: ["bea" | "bob", string][], expense?: string) => {
+    await bea.getByRole("button", { name: "New group" }).click();
+    await bea.getByLabel("What's it for?").fill(title);
+    await bea.getByLabel("Currency").selectOption("EUR");
+    await bea.getByLabel("Your name").fill("Bea");
+    await bea.getByRole("button", { name: "Create group" }).click();
+    await bea.getByRole("button", { name: "Add people" }).click();
+    await bea.getByPlaceholder("Add someone by name…").fill("Bob");
+    await bea.getByRole("button", { name: "Add", exact: true }).click();
+    await tray(bea).getByRole("button", { name: "Later" }).click();
+    await bea.locator(".tray-layer").waitFor({ state: "detached" });
+    await backButton(bea);
+    groups[title] = new URL(bea.url()).pathname;
+    if (expense) {
+      await startExpense(bea, "Taxi", expense);
+      await save(bea);
+      await bea.locator(".tray-layer").waitFor({ state: "detached" });
+    }
+    for (const [from, amount] of payments) {
+      await bea.goto(`${BASE}${groups[title]}/pay`);
+      if (from === "bob") {
+        await tray(bea).getByRole("button", { name: "Who paid" }).click();
+        await tray(bea).locator(".person", { hasText: "Bob" }).click();
+        await tray(bea).getByRole("button", { name: "To whom" }).click();
+        await tray(bea).locator(".person", { hasText: "Bea" }).click();
+      } else {
+        await tray(bea).getByRole("button", { name: "To whom" }).click();
+        await tray(bea).locator(".person", { hasText: "Bob" }).click();
+      }
+      await keys(bea, amount);
+      await tray(bea).getByRole("button", { name: /^Record/ }).click();
+      await bea.locator(".tray-layer").waitFor({ state: "detached" });
+    }
+    await bea.goto(BASE);
+    await bea.locator(".groups li", { hasText: title }).waitFor();
+  };
+  await make("Owe", [["bob", "117.15"]]);
+  await make("Owed", [["bea", "42"]]);
+  await make("Owe most", [["bob", "9999999.99"]]);
+  await make("Owed most", [["bea", "9999999.99"]]);
+  // (With an expense in it, or the list says "Nothing yet".)
+  await make("Square", [["bob", "5"]], "10");
+
+  // What each says, per language: the label at the top, the figure, and the list's line.
+  const words = {
+    en: { owe: "You owe", owed: "You're owed", square: "All settled", amounts: ["−€117.15", "+€42.00", "−€9,999,999.99", "+€9,999,999.99"] },
+    de: { owe: "Du schuldest", owed: "Du bekommst", square: "Alles quitt", amounts: ["−117,15 €", "+42,00 €", "−9.999.999,99 €", "+9.999.999,99 €"] },
+    es: { owe: "Debes", owed: "Te deben", square: "Todo saldado", amounts: ["−117,15 €", "+42,00 €", "−9.999.999,99 €", "+9.999.999,99 €"] },
+  } as const;
+  const plainText = (text: string | null) => (text ?? "").replace(/[  ]/g, " ");
+  const PAINT = { light: { owe: "rgb(180, 35, 24)", owed: "rgb(19, 113, 70)", label: "rgb(10, 10, 10)" }, dark: { owe: "rgb(244, 112, 103)", owed: "rgb(76, 195, 130)", label: "rgb(255, 255, 255)" } } as const;
+  // WCAG's contrast between two rgb() colours (the second may be see-through: it's laid over the page's).
+  const contrast = (a: string, b: string, page: string) => {
+    const rgba = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const [pr, pg, pb] = rgba(page);
+    const [br, bg, bb, ba = 1] = rgba(b);
+    const over = [br! * ba + pr! * (1 - ba), bg! * ba + pg! * (1 - ba), bb! * ba + pb! * (1 - ba)];
+    const lum = ([r, g, b]: number[]) => [r!, g!, b!].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const [hi, lo] = [lum(rgba(a)), lum(over)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  // How an amount is drawn: its text, colour, what it sits on, and whether it fits its line.
+  const look = (el: Locator) =>
+    el.first().evaluate((el) => {
+      const behind = (node: Element | null): string => {
+        for (; node; node = node.parentElement) {
+          const c = getComputedStyle(node).backgroundColor;
+          if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
+        }
+        return getComputedStyle(document.documentElement).backgroundColor;
+      };
+      const r = el.getBoundingClientRect();
+      const line = (el.closest(".hero, .group-row") ?? el.parentElement!).getBoundingClientRect();
+      return { text: el.getAttribute("data-text") ?? el.textContent, color: getComputedStyle(el).color, bg: behind(el), page: getComputedStyle(document.documentElement).backgroundColor, fits: r.left >= line.left - 0.5 && r.right <= line.right + 0.5 && document.documentElement.scrollWidth <= innerWidth };
+    });
+  const both = async (page: Page, el: () => Locator) => {
+    const seen: Record<"light" | "dark", Awaited<ReturnType<typeof look>>> = {} as never;
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(80);
+      seen[scheme] = await look(el());
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    return seen;
+  };
+  const drawnWell = (l: Awaited<ReturnType<typeof look>>, text: string, paint: string) => plainText(l.text) === text && l.color === paint && contrast(l.color, l.bg, l.page) >= 4.5 && l.fits;
+
+  /** Each group in each language: the list's line, then the figure at the top, light and dark. `toList` and `open` are the way there on this screen size. */
+  const checkAll = async (page: Page, where: string, list: string, toList: () => Promise<void>, open: (title: string) => Promise<void>) => {
+    const row = (title: string) => page.locator(`${list} .group-row`).filter({ has: page.locator(".group-name", { hasText: new RegExp(`^${title}$`) }) });
+    for (const lang of ["en", "de", "es"] as const) {
+      await page.evaluate((l) => localStorage.setItem("split.language", l), lang);
+      await page.reload();
+      const w = words[lang];
+      const cases = [
+        ["Owe", w.owe, w.amounts[0], "owe"],
+        ["Owed", w.owed, w.amounts[1], "owed"],
+        ["Owe most", w.owe, w.amounts[2], "owe"],
+        ["Owed most", w.owed, w.amounts[3], "owed"],
+        ["Square", w.square, w.square, "label"],
+      ] as const;
+      for (const [title, label, text, way] of cases) {
+        await toList();
+        await row(title).locator(".group-line").filter({ hasText: /\S/ }).waitFor({ timeout: 10_000 });
+        const line = way === "label" ? undefined : await both(page, () => row(title).locator(".group-line b"));
+        const lineText = plainText(await row(title).locator(".group-line").innerText());
+        await open(title);
+        await page.waitForFunction((t) => document.querySelector(".hero-figure")?.getAttribute("data-text")?.replace(/[\u00a0\u202f]/g, " ") === t, text, { timeout: 5000 }).catch(() => undefined);
+        const top = await both(page, () => page.locator(way === "label" ? ".hero-figure" : ".hero-figure .money"));
+        const heading = await page.locator(".hero-label").first().innerText();
+        for (const scheme of ["light", "dark"] as const) {
+          const paint = PAINT[scheme][way];
+          const ok = drawnWell(top[scheme], text, paint) && (way === "label" ? lineText === w.square && !/[+\u2212-]/.test(lineText) : heading === label && drawnWell(line![scheme], text, paint) && lineText.startsWith(label));
+          check(`${where}, ${lang}, ${scheme}: "${title}" reads ${text}${way === "label" ? ", in the text's own colour, with no sign" : `, in ${way === "owe" ? "red" : "green"} under "${label}", at the top and in the list`}`, ok, { top: top[scheme], line: line?.[scheme], heading, lineText, contrast: contrast(top[scheme].color, top[scheme].bg, top[scheme].page) });
+        }
+      }
+      // Under Balances, each person's balance is the same thing: signed, and in the same colours. What's to settle isn't.
+      await toList();
+      await open("Owe");
+      await page.getByRole("tab").nth(1).click();
+      await page.locator(".balances li").first().waitFor();
+      const mine = await look(page.locator('.balances li[data-member="Bea"] .amount'));
+      const bob = await look(page.locator('.balances li[data-member="Bob"] .amount'));
+      const settle = await look(page.locator(".transfers .amount"));
+      check(`${where}, ${lang}: under Balances each person's balance has its sign and its colour, what's to settle has neither`, drawnWell(mine, w.amounts[0], PAINT.light.owe) && drawnWell(bob, w.amounts[0].replace("\u2212", "+"), PAINT.light.owed) && settle.color === PAINT.light.label, { mine, bob, settle });
+      await page.getByRole("tab").first().click();
+    }
+    await page.evaluate(() => localStorage.removeItem("split.language"));
+    await page.reload();
+  };
+
+  // A phone as narrow as an iPhone SE: the list is its own screen.
+  await bea.setViewportSize({ width: 375, height: 667 });
+  await checkAll(
+    bea,
+    "375 px",
+    "",
+    async () => {
+      // (The way back by what it is: its name is the language's.)
+      if (await bea.locator(".hero").isVisible()) await bea.locator("#root .nav-back").first().click();
+      await bea.locator(".groups").waitFor();
+    },
+    async (title) => {
+      await bea.locator(".groups .group-row").filter({ has: bea.locator(".group-name", { hasText: new RegExp(`^${title}$`) }) }).click();
+      await bea.locator(".hero").waitFor();
+    },
+  );
+  await bea.setViewportSize({ width: 390, height: 844 });
+
+  // A desktop: the list beside the group.
+  const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", storageState: await bea.context().storageState({ indexedDB: true }) });
+  contexts.push(wide);
+  await wide.addInitScript("window.__name = (f) => f");
+  const desk = await wide.newPage();
+  await desk.goto(BASE);
+  await checkAll(
+    desk,
+    "1440 px",
+    ".pane-list",
+    () => desk.locator(".pane-list").waitFor(),
+    async (title) => {
+      await desk.locator(".pane-list .group-row").filter({ has: desk.locator(".group-name", { hasText: new RegExp(`^${title}$`) }) }).click();
+      await desk.locator(".pane-main .large-title", { hasText: new RegExp(`^${title}$`) }).waitFor();
+    },
+  );
+}
+
 // 18. The PWA, where there is one (a built app; `vite dev` serves no service worker) -------------------------
 const sw = await fetch(`${BASE}/sw.js`).then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("javascript"), () => false);
 if (sw) {
@@ -1510,7 +1687,7 @@ const NAMED = "window.__name = (f) => f";
   await ben.getByRole("tab", { name: "Stand" }).click();
   const bensLine = await paidShare(ben, "Ben");
   await ben.getByRole("tab", { name: "Ausgaben" }).click();
-  check("on a German phone money reads the German way, in the figure and under the balances", /^22,50\s€$/.test((await ben.locator(".hero-figure").first().getAttribute("data-text")) ?? "") && /^0,00\s€ bezahlt · Anteil 22,50\s€$/.test(bensLine), [await ben.locator(".hero-figure").first().getAttribute("data-text"), bensLine]);
+  check("on a German phone money reads the German way, in the figure and under the balances", /^−22,50\s€$/.test((await ben.locator(".hero-figure").first().getAttribute("data-text")) ?? "") && /^0,00\s€ bezahlt · Anteil 22,50\s€$/.test(bensLine), [await ben.locator(".hero-figure").first().getAttribute("data-text"), bensLine]);
   // B. The tab is "Stand".
   check("the German tabs: Ausgaben, Stand, Verlauf", (await ben.getByRole("tab").allInnerTexts()).join() === "Ausgaben,Stand,Verlauf");
   // Dora, on a Spanish phone, the same way.

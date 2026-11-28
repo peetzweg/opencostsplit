@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { padKey, press } from "../ui/pad.ts";
-import { decimalMark, money, moneyStyle, resolveLocale, setLanguage } from "./index.tsx";
+import { decimalMark, leadingSign, money, moneyStyle, resolveLocale, setLanguage } from "./index.tsx";
 
 // What Intl puts between a number and its sign (a no-break space, or a narrow one), written as a plain space here.
 const plain = (text: string) => text.replace(/[  ]/g, " ");
@@ -27,7 +27,7 @@ test("money in English, German and Spanish: marks, grouping, the sign and its sp
   inLanguage("en", () => {
     assert.equal(plain(money(11715, "EUR")), "€117.15");
     assert.equal(plain(money(123456, "EUR")), "€1,234.56");
-    assert.equal(plain(money(-1250, "EUR")), "-€12.50");
+    assert.equal(plain(money(-1250, "EUR")), "−€12.50");
     assert.equal(plain(money(500, "EUR", true)), "+€5.00");
     assert.equal(plain(money(2550, "USD")), "$25.50");
     assert.equal(plain(money(1500, "JPY")), "¥1,500");
@@ -35,7 +35,7 @@ test("money in English, German and Spanish: marks, grouping, the sign and its sp
   inLanguage("de", () => {
     assert.equal(plain(money(11715, "EUR")), "117,15 €");
     assert.equal(plain(money(123456, "EUR")), "1.234,56 €");
-    assert.equal(plain(money(-1250, "EUR")), "-12,50 €");
+    assert.equal(plain(money(-1250, "EUR")), "−12,50 €");
     assert.equal(plain(money(500, "EUR", true)), "+5,00 €");
     assert.equal(plain(money(2550, "USD")), "25,50 $");
   });
@@ -44,8 +44,22 @@ test("money in English, German and Spanish: marks, grouping, the sign and its sp
     // Spanish groups from five digits on.
     assert.equal(plain(money(123456, "EUR")), "1234,56 €");
     assert.equal(plain(money(1234567, "EUR")), "12.345,67 €");
-    assert.equal(plain(money(-1250, "EUR")), "-12,50 €");
+    assert.equal(plain(money(-1250, "EUR")), "−12,50 €");
   });
+});
+
+test("a minus is a real one (U+2212), never Intl's hyphen; the rolling digits get it as the sign in front", () => {
+  for (const lang of ["en", "de", "es"] as const)
+    inLanguage(lang, () => {
+      assert.ok(!money(-11715, "EUR", true).includes("-"), lang);
+      assert.equal(leadingSign(-11715, "EUR", true), "\u2212");
+      assert.equal(leadingSign(-11715, "EUR"), "\u2212");
+      assert.equal(leadingSign(4200, "EUR", true), "+");
+      assert.equal(leadingSign(4200, "EUR"), "");
+      assert.equal(leadingSign(0, "EUR", true), "");
+    });
+  // A code Intl doesn't know as a currency gets a real minus too.
+  inLanguage("en", () => assert.ok(money(-1250, "XYZ1").startsWith("\u2212")));
 });
 
 test("the pad's decimal key and the typed amount's sign come from the same format", () => {

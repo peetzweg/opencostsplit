@@ -48,6 +48,19 @@
   }
 }
 
+/* A balance, the one amount with a colour: red with its minus when it's owed, green with its plus when
+   it's coming to you, the text's own colour at zero (tokens.css). Set on the amount, and specific enough to
+   win over the colour of the line it's in (`.group-line b`). */
+.amount[data-balance="owe"],
+.money[data-balance="owe"] {
+  color: var(--owe);
+}
+
+.amount[data-balance="owed"],
+.money[data-balance="owed"] {
+  color: var(--owed);
+}
+
 .figure {
   font-family: var(--display);
   font-size: 64px;

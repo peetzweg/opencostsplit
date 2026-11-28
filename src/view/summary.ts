@@ -13,13 +13,14 @@ export function summaryOf({ members, state }: { members: readonly Member[]; stat
 }
 
 /**
- * A group's one line in the list: a message, with the amount for the ones that have one. Undefined
- * while nothing has been read yet: the line keeps its height, empty.
+ * A group's one line in the list: a message, with the amount for the ones that have one. The amount is
+ * your balance, signed (below zero when you owe), written with its sign and in its colour like the figure
+ * at the top of the group. Undefined while nothing has been read yet: the line keeps its height, empty.
  */
 export function headlineOf(space: { denied?: string; viewToken?: string }, sum: Summary | undefined): { key: "home.row.signedOut" | "home.row.denied" | "home.row.view" | "home.row.settled" | "home.row.nothing" } | { key: "home.row.owed" | "home.row.owe"; amount: number } | undefined {
   if (space.denied) return { key: space.denied === "replaced" ? "home.row.signedOut" : "home.row.denied" };
   if (space.viewToken) return { key: "home.row.view" };
   if (!sum) return undefined;
   if (sum.mine === 0) return { key: sum.expenses ? "home.row.settled" : "home.row.nothing" };
-  return { key: sum.mine > 0 ? "home.row.owed" : "home.row.owe", amount: Math.abs(sum.mine) };
+  return { key: sum.mine > 0 ? "home.row.owed" : "home.row.owe", amount: sum.mine };
 }

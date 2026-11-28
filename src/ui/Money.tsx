@@ -1,26 +1,30 @@
 import NumberFlow from "@number-flow/react";
 import { useLayoutEffect, useRef } from "react";
 import { currencyDigits } from "../core/index.ts";
-import { decimalMark, money, moneyOptions, moneyStyle, numberLocale } from "../i18n";
+import { decimalMark, leadingSign, money, moneyOptions, moneyStyle, numberLocale } from "../i18n";
 import { useTier } from "../platform/tier";
+import { balanceOf } from "../view/balance";
 
 /**
  * An amount of money whose digits roll to the new value when it changes (on a phone that can draw
- * that smoothly; otherwise it just changes). `sign` writes a plus in
- * front of what's owed to you. The plain text is on `data-text`, for tests and for copying.
+ * that smoothly; otherwise it just changes). `sign` writes a plus in front of what's owed to you, and a
+ * minus is always a real one. `balance` marks it as someone's balance, the one place colour means
+ * something (`balanceOf`). The plain text is on `data-text`, for tests and for copying.
  */
-export function Money({ minor, currency, sign = false, className, testId }: { minor: number; currency: string; sign?: boolean; className?: string; testId?: string }) {
+export function Money({ minor, currency, sign = false, balance = false, className, testId }: { minor: number; currency: string; sign?: boolean; balance?: boolean; className?: string; testId?: string }) {
   const digits = currencyDigits(currency);
-  const format = moneyOptions(currency, sign);
   const locale = numberLocale();
   const text = money(minor, currency, sign);
+  // The rolling digits write Intl's hyphen for a minus: the sign goes in front of them as ours instead.
+  const lead = leadingSign(minor, currency, sign);
+  const format = lead === undefined ? moneyOptions(currency, sign) : { ...moneyOptions(currency, sign), signDisplay: "never" as const };
   const full = useTier() === "full";
   return (
-    <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text}>
+    <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text} data-balance={balance ? balanceOf(minor) : undefined}>
       {full ? (
         <>
           <span className="sr-only">{text}</span>
-          <NumberFlow value={minor / 10 ** digits} locales={locale} format={format} willChange aria-hidden="true" />
+          <NumberFlow value={(lead === undefined ? minor : Math.abs(minor)) / 10 ** digits} locales={locale} format={format} prefix={lead || undefined} willChange aria-hidden="true" />
         </>
       ) : (
         text

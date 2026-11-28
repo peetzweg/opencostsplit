@@ -396,7 +396,7 @@ For the PWA checks locally: `pnpm -F costsplit build && pnpm -F costsplit exec v
 | Folder | What's in it |
 | --- | --- |
 | `core/` | Ops, the fold, the server's rules (`REFUSED`), money, balances, CSV. No React, no DOM; the Worker and the CLI import it too |
-| `view/` | What the screens work out, as plain functions with Node tests: the rows of a group, the figure at the top, a refused change's lines, a group's line in the list |
+| `view/` | What the screens work out, as plain functions with Node tests: the rows of a group, the figure at the top, a refused change's lines, a group's line in the list, which way a balance goes (its colour) |
 | `ui/` | The screens and trays. `ui/group/` is a group's screen and its tabs, `ui/people/` the People screen; the small shared pieces (`Screen`, `controls`, `Avatar`, `Thing`, `Money`, `Morph`, `share`, `install`) are one file each |
 | `pictures/` | The picture matcher, its word tables, and taught pictures |
 | `identity/` | One name and animal in every group |

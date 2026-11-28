@@ -7,6 +7,7 @@ import type { Member } from "@peetzweg/spaces-kit/protocol";
 import { draftExpense, groupReducer, parseExpense, REFUSED, type Expense, type GroupState, type Payment } from "../core/index.ts";
 import { setLanguage, t } from "../i18n/index.tsx";
 import { expenseRows, expenseSections } from "./expenses.ts";
+import { balanceOf } from "./balance.ts";
 import { heroOf } from "./hero.ts";
 import { REASONS, rejectedWhat, rejectedWhy } from "./rejected.ts";
 import { headlineOf, summaryOf } from "./summary.ts";
@@ -58,25 +59,27 @@ const hero = (net: [string, number][], opts: { me?: string; watching?: boolean; 
 
 test("hero: owed money, from one person by name", () => {
   const h = hero([[ANNA, 500], [BOB, -500], [CARL, 0]]);
-  assert.deepEqual(h, { label: "hero.owed", amount: 500, word: undefined, allSettled: false, with: { key: "hero.from", count: 1, other: BOB } });
+  assert.deepEqual(h, { label: "hero.owed", amount: 500, signed: true, word: undefined, allSettled: false, with: { key: "hero.from", count: 1, other: BOB } });
 });
 
 test("hero: owing money, to two people by count", () => {
   const h = hero([[ANNA, -800], [BOB, 300], [CARL, 500]]);
   assert.equal(h.label, "hero.owe");
-  assert.equal(h.amount, 800);
+  // Your balance, below zero: written "−€8.00", in the colour for owing.
+  assert.equal(h.amount, -800);
+  assert.equal(h.signed, true);
   assert.equal(h.with?.key, "hero.to");
   assert.equal(h.with?.count, 2);
 });
 
 test("hero: settled yourself while the others aren't, a word and no line", () => {
   const h = hero([[ANNA, 0], [BOB, -300], [CARL, 300]]);
-  assert.deepEqual(h, { label: "hero.nothing", amount: undefined, word: "hero.youSettled", allSettled: false, with: undefined });
+  assert.deepEqual(h, { label: "hero.nothing", amount: undefined, signed: false, word: "hero.youSettled", allSettled: false, with: undefined });
 });
 
 test("hero: everyone square", () => {
   const h = hero([[ANNA, 0], [BOB, 0], [CARL, 0]]);
-  assert.deepEqual(h, { label: "hero.square", amount: undefined, word: "hero.allSettled", allSettled: true, with: undefined });
+  assert.deepEqual(h, { label: "hero.square", amount: undefined, signed: false, word: "hero.allSettled", allSettled: true, with: undefined });
 });
 
 test("hero: a group of one is never 'everyone square'", () => {
@@ -88,7 +91,8 @@ test("hero: a group of one is never 'everyone square'", () => {
 
 test("hero: someone watching sees what the group has spent, and no line", () => {
   const h = hero([[ANNA, 600], [BOB, -600]], { me: undefined, watching: true, expenses: [expense("a", "2026-11-01", 1, 900), expense("b", "2026-11-01", 2, 300)] });
-  assert.deepEqual(h, { label: "hero.spent", amount: 1200, word: undefined, allSettled: false, with: undefined });
+  // What the group spent isn't anyone's balance: no sign, no colour.
+  assert.deepEqual(h, { label: "hero.spent", amount: 1200, signed: false, word: undefined, allSettled: false, with: undefined });
 });
 
 test("hero: a watcher of a square group still sees the total, under 'spent'", () => {
@@ -167,7 +171,36 @@ test("headline: nothing read yet, settled, nothing yet, owed, owe", () => {
   assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 3 }), { key: "home.row.settled" });
   assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 0 }), { key: "home.row.nothing" });
   assert.deepEqual(headlineOf({}, { people: 2, mine: 250, expenses: 1 }), { key: "home.row.owed", amount: 250 });
-  assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1 }), { key: "home.row.owe", amount: 250 });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1 }), { key: "home.row.owe", amount: -250 });
+});
+
+test("balance: which way it goes, for its colour", () => {
+  assert.equal(balanceOf(-1), "owe");
+  assert.equal(balanceOf(11715), "owed");
+  assert.equal(balanceOf(0), "settled");
+});
+
+test("the figure at the top and the list's line write your balance with its sign, a real minus, in English, German and Spanish", async () => {
+  const { money } = await import("../i18n/index.tsx");
+  const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+  const cases = { en: ["−€117.15", "+€42.00"], de: ["−117,15 €", "+42,00 €"], es: ["−117,15 €", "+42,00 €"] } as const;
+  for (const [lang, [owe, owed]] of Object.entries(cases)) {
+    setLanguage(lang as "en" | "de" | "es");
+    try {
+      const top = (mine: number) => hero([[ANNA, mine], [BOB, -mine]], { people: 2 });
+      const line = (mine: number) => headlineOf({}, { people: 2, mine, expenses: 1 }) as { amount: number };
+      for (const [mine, want] of [[-11715, owe], [4200, owed]] as const) {
+        const h = top(mine);
+        assert.equal(plain(money(h.amount!, "EUR", h.signed)), want, `${lang} top`);
+        assert.equal(plain(money(line(mine).amount, "EUR", true)), want, `${lang} list`);
+      }
+      // Square: a word at the top, and no sign anywhere.
+      assert.equal(top(0).amount, undefined);
+      assert.equal(money(0, "EUR", true).includes("+") || money(0, "EUR", true).includes("\u2212"), false);
+    } finally {
+      setLanguage("auto");
+    }
+  }
 });
 
 test("refused: every sentence the rules can refuse with has a message, in English, German and Spanish", async () => {
