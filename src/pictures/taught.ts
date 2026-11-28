@@ -227,4 +227,3 @@ export function createTaught(backend: Backend) {
     add: (rules: readonly Rule[]) => change((s) => ({ ...s, rules: merge(s.rules, rules) })),
   };
 }
-export type Taught = ReturnType<typeof createTaught>;

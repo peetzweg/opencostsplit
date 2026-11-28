@@ -121,12 +121,6 @@ export interface GroupState {
   unread: number;
 }
 
-/** The app's part of `space.info`: the currency, and another client's own fields in `x`. */
-export interface GroupInfo {
-  currency: string;
-  x?: Extension;
-}
-
 export const DEFAULT_CURRENCY = "EUR";
 
 export const currencyOf = (info: unknown): string => {
