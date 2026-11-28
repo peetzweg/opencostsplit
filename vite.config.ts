@@ -83,6 +83,9 @@ export default defineConfig({
   define: {
     __COMMIT__: JSON.stringify(commit),
     __BUILT_AT__: JSON.stringify(new Date().toISOString()),
+    // Only for a debug build that tests updates on a phone (OCS_AWAY_MS=60000 pnpm build): a shorter
+    // cooldown before an update may take over (src/updates.ts). Never set for production.
+    __AWAY_MS__: process.env.OCS_AWAY_MS ? String(Number(process.env.OCS_AWAY_MS)) : "undefined",
   },
   // Reachable over Tailscale for phone testing, as in otomo.
   server: { allowedHosts: [".ts.net"] },

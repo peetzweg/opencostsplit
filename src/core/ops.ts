@@ -113,6 +113,12 @@ export interface GroupState {
   avatarAt: Record<string, number>;
   /** Oldest first. */
   activity: Activity[];
+  /**
+   * How many of the app's own confirmed ops this build couldn't read: a kind or version it doesn't know,
+   * or a body it can't parse. The server accepted them, so a newer version can. The kit's ops never count
+   * (`member.join` and `member.claim` least of all: they're informational, see the kit's `INFORMATIONAL_KINDS`).
+   */
+  unread: number;
 }
 
 /** The app's part of `space.info`: the currency, and another client's own fields in `x`. */
@@ -303,7 +309,7 @@ export function parseRemoval(body: unknown): { id: string } | string {
 const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
 
 export const groupReducer = {
-  initial: { expenses: [], payments: [], avatars: {}, avatarAt: {}, activity: [] } as GroupState,
+  initial: { expenses: [], payments: [], avatars: {}, avatarAt: {}, activity: [], unread: 0 } as GroupState,
   /** Folds one op. Kinds, versions and bodies this build doesn't understand leave the state as it is. */
   apply(state: GroupState, op: Op): GroupState {
     const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
@@ -339,11 +345,14 @@ export const groupReducer = {
           return state;
       }
     }
-    if ((op.v ?? 1) !== OP_VERSION) return state;
+    // Left out, but counted: an op of the app's own the server took and this build can't read is one a newer version can.
+    const unread = (): GroupState => (stamp.pending ? state : { ...state, unread: (state.unread ?? 0) + 1 });
+    if ((op.v ?? 1) !== OP_VERSION) return unread();
     switch (op.kind) {
       case "expense.add": {
         const e = parseExpense(body, op.id);
-        if (typeof e === "string" || state.expenses.some((x) => x.id === op.id)) return state;
+        if (typeof e === "string") return unread();
+        if (state.expenses.some((x) => x.id === op.id)) return state;
         return {
           ...state,
           expenses: [...state.expenses, { ...e, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
@@ -354,7 +363,8 @@ export const groupReducer = {
         const id = refId(body);
         const old = state.expenses.find((x) => x.id === id);
         const e = id ? parseExpense(body, id, "edit") : "no id";
-        if (!id || !old || typeof e === "string") return state;
+        if (typeof e === "string") return unread();
+        if (!id || !old) return state;
         // The edit replaces the expense, except for `x`: what other clients keep there survives an edit that doesn't mention it.
         const { icon: _icon, x: _x, ...kept } = old;
         const x = mergeExtension(old.x, e.x);
@@ -376,7 +386,8 @@ export const groupReducer = {
       }
       case "payment.add": {
         const p = parsePayment(body);
-        if (typeof p === "string" || state.payments.some((x) => x.id === op.id)) return state;
+        if (typeof p === "string") return unread();
+        if (state.payments.some((x) => x.id === op.id)) return state;
         return {
           ...state,
           payments: [...state.payments, { ...p, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
@@ -396,11 +407,12 @@ export const groupReducer = {
       case "avatar.set": {
         // One's own, and nobody else's: it goes by who wrote the op. Not a line in the activity list.
         const avatar = parseAvatar(body);
-        if (typeof avatar === "string" || !op.author) return state;
+        if (typeof avatar === "string") return unread();
+        if (!op.author) return state;
         return { ...state, avatars: { ...state.avatars, [op.author]: avatar.animal }, avatarAt: { ...state.avatarAt, [op.author]: op.at } };
       }
       default:
-        return state;
+        return unread();
     }
   },
 };

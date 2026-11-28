@@ -87,6 +87,7 @@ export const de: Messages = {
   "sync.denied": "Kein Zugriff",
   "sync.waiting": "{n, plural, one {# Änderung} other {# Änderungen}} noch nicht gesendet",
   "sync.view": "Nur ansehen",
+  "group.newer": "Ein paar Einträge brauchen eine neuere Version",
 
   "activity.empty": "Noch ist nichts passiert.",
   "activity.expense.add": "{who, select, you {Du hast} other {{by} hat}} <b>{description}</b> hinzugefügt · {amount}",

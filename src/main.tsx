@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import "./viewport";
 import "./tier";
 import "./keys";
-import "./pwa";
+import { arrive } from "./handover";
+import { swapAtBoot } from "./pwa";
 import "./icon";
 import "./identity/me";
 import "./styles.css";
@@ -12,8 +13,13 @@ import { App } from "./ui/App";
 // iOS only applies :active to what you touch once the page listens for touches at all.
 document.addEventListener("touchstart", () => {}, { passive: true });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// A new version that was already waiting takes over before anything is drawn: only the page colour shows.
+if (!(await swapAtBoot())) {
+  // Brought here by a handover to a new version: the app comes in like a fresh launch.
+  arrive();
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

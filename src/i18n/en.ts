@@ -97,6 +97,7 @@ export const en = {
   "sync.denied": "No access",
   "sync.waiting": "{n, plural, one {# change} other {# changes}} waiting to sync",
   "sync.view": "View only",
+  "group.newer": "A few entries need a newer version",
 
   // ---- what happened ----
   "activity.empty": "Nothing has happened yet.",

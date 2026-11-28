@@ -205,6 +205,25 @@ test("the fold skips what it doesn't understand, and marks what the server hasn'
   assert.deepEqual(state.activity.map((a) => a.type), ["expense.add", "member.add", "group.currency"]);
 });
 
+test("what the fold can't read of the app's own ops is counted; the kit's ops, duplicates and edits of gone expenses never are", () => {
+  const state = fold([
+    op("expense.add", { nonsense: true }),
+    op("expense.add", expense("x", 1000, ANNA, [ANNA, BOB]), ANNA, { v: 2 }),
+    op("something.new", {}),
+    op("expense.add", { ...expense("y", 1000, ANNA, [ANNA, BOB]), split: { mode: "percent" } }),
+    op("avatar.set", { animal: "fox", colour: "red" }),
+    { ...op("receipt.add", {}), seq: undefined },
+    op("member.join", { by: BOB }, DANA),
+    op("member.claim", { by: DANA }, BOB),
+    op("member.future", {}),
+    op("space.future", {}),
+    op("expense.edit", { ...expense("gone-0000", 1000, ANNA, [ANNA, BOB]), id: "gone-0000" }),
+    op("expense.remove", { id: "gone-0000" }),
+  ]);
+  assert.equal(state.unread, 5, "the bad body, v2, the unknown kind, the unknown split and the unknown field; not the pending op");
+  assert.equal(fold([addExpense(500, ANNA, [ANNA, BOB]), op("member.join", { by: ANNA }, BOB)]).unread, 0);
+});
+
 test("who came in, as the server wrote it, is a line in the history and nothing else", () => {
   const money = [addExpense(3000, ANNA, [ANNA, BOB])];
   const state = fold([

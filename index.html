@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
+    <!-- The page's colour before anything else has loaded: a launch, a reload and a handover to a new version
+         (src/handover.ts) never flash white in dark mode or black in light. The same colours as styles.css. -->
+    <style>
+      html { background: %THEME_LIGHT%; }
+      @media (prefers-color-scheme: dark) { html { background: %THEME_DARK%; } }
+    </style>
     <!-- The same colours as the page (app.config.ts): Safari tints its toolbars from them. -->
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="%THEME_LIGHT%" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="%THEME_DARK%" />

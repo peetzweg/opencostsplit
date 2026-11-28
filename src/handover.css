@@ -1,0 +1,111 @@
+/* ---------- Handing over to a new version (src/handover.ts) ---------- */
+
+/* The screen goes to the plain page colour, the launch screen's, before the new version loads. Over
+   everything, trays included, and it takes the touches meanwhile. */
+.handover {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity var(--handover-ms, 200ms) var(--ease-out);
+}
+
+.handover[data-on] {
+  opacity: 1;
+}
+
+/* Reloaded in the background: nothing shows until someone looks, then it comes in. */
+html[data-arrive-wait] #root {
+  opacity: 0;
+}
+
+/* The new version comes in the way a fresh launch does: the first-visit stagger (styles.css, "Arriving"),
+   rising on a phone too, the name included. On the list: the name, then the first six groups, one
+   after the other. In a group: the name, the figure, the tabs, then the first rows (their `--step` comes
+   from GroupScreen). A screen that's arriving on its own (gone to meanwhile) is left to that. */
+html[data-arrive="full"] .screen:not([data-loading], [data-enter]) {
+  .title-block {
+    --step: 0;
+  }
+
+  .hero,
+  .notice,
+  .groups-thumb,
+  .groups > li:nth-child(1) {
+    --step: 1;
+  }
+
+  .segments,
+  .groups > li:nth-child(2) {
+    --step: 2;
+  }
+
+  .panel,
+  .groups > li:nth-child(3) {
+    --step: 3;
+  }
+
+  .groups > li:nth-child(4) {
+    --step: 4;
+  }
+
+  .groups > li:nth-child(5) {
+    --step: 5;
+  }
+
+  .groups > li:nth-child(6) {
+    --step: 6;
+  }
+
+  .groups > li:nth-child(n + 7) {
+    --step: 7;
+  }
+
+  .new-group,
+  .scroll > :last-child:not(.title-block, .panel) {
+    --step: 8;
+  }
+
+  :is(.scroll > :not(.panel[data-rows], .groups-wrap), .panel[data-rows] .heading, .panel[data-rows] .expenses > li, .groups-thumb, .groups > li) {
+    animation: arrive-up 300ms calc(40ms + var(--step, 1) * 30ms) var(--ease-out) both;
+  }
+
+  /* The bar and the button at the bottom are the same on every screen: they fade in with the first part. */
+  > :is(.nav, .dock) {
+    animation: arrive-fade 300ms 40ms var(--ease-out) both;
+  }
+}
+
+/* The light tier: a phone that isn't keeping up gets one quick fade. */
+html[data-arrive="light"] #root {
+  animation: arrive-fade 160ms var(--ease-out) both;
+}
+
+/* Reduced motion: a plain fade, nothing moves. */
+html[data-arrive="none"] #root {
+  animation: arrive-fade 260ms linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-arrive] .screen * {
+    animation: none;
+  }
+
+  html[data-arrive] #root {
+    animation: arrive-fade 260ms linear both;
+  }
+}
+
+@keyframes arrive-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes arrive-fade {
+  from {
+    opacity: 0;
+  }
+}

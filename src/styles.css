@@ -989,6 +989,11 @@ code {
   color: var(--bad);
 }
 
+/* "A few entries need a newer version" (src/ui/Newer.tsx), under the sync line when that shows too. */
+.status:not([hidden]) + .newer {
+  margin-top: 2px;
+}
+
 /* The segmented control: the highlight slides between the choices. */
 .segments {
   position: relative;

@@ -87,6 +87,7 @@ export const es: Messages = {
   "sync.denied": "Sin acceso",
   "sync.waiting": "{n, plural, one {# cambio sin enviar} other {# cambios sin enviar}}",
   "sync.view": "Solo lectura",
+  "group.newer": "Algunas entradas necesitan una versión más nueva",
 
   "activity.empty": "Aún no ha pasado nada.",
   "activity.expense.add": "{who, select, you {Añadiste} other {{by} añadió}} <b>{description}</b> · {amount}",
