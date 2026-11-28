@@ -2,7 +2,7 @@
 // numbers to compare with the review's tables. See README.md here for what each part measures.
 //   pnpm perf                      everything (about 10 minutes)
 //   pnpm perf bench bundle         the logic in Node; where the script's bytes come from
-//   pnpm perf load data churn      in Chrome, against builds served on 127.0.0.1:5193 and :5194
+//   pnpm perf load data sizes churn  in Chrome, against builds served on 127.0.0.1:5193 and :5194
 //   pnpm perf static               dead CSS classes and unused exports
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 const app = join(import.meta.dirname, "../..");
 const here = import.meta.dirname;
 const out = join(tmpdir(), "costsplit-perf");
-const ALL = ["bench", "bundle", "load", "data", "churn", "static"] as const;
+const ALL = ["bench", "bundle", "load", "data", "sizes", "churn", "static"] as const;
 const asked = process.argv.slice(2);
 const parts: readonly string[] = asked.length ? asked : ALL;
 for (const p of parts) if (!(ALL as readonly string[]).includes(p)) throw new Error(`Unknown part "${p}": one of ${ALL.join(", ")}`);
@@ -45,12 +45,12 @@ if (parts.includes("bundle")) {
   const entry = readdirSync(join(dir, "client/assets")).find((f) => /^index-.*\.js$/.test(f))!;
   run("node", [join(here, "attrib.mjs"), join(dir, "client/assets", entry)]);
 }
-if (parts.some((p) => p === "load" || p === "data" || p === "churn")) run("pnpm", ["exec", "tsx", join(here, "seed.ts")]);
-if (parts.includes("load") || parts.includes("data")) {
+if (parts.some((p) => p === "load" || p === "data" || p === "sizes" || p === "churn")) run("pnpm", ["exec", "tsx", join(here, "seed.ts")]);
+if (parts.includes("load") || parts.includes("data") || parts.includes("sizes")) {
   const dir = join(out, "dist");
   build(dir);
   servers.push(await serve(join(dir, "client"), 5193));
-  for (const mode of ["load", "data"]) if (parts.includes(mode)) run("node", [join(here, "measure.mjs"), mode, "http://127.0.0.1:5193"]);
+  for (const mode of ["load", "data", "sizes"]) if (parts.includes(mode)) run("node", [join(here, "measure.mjs"), mode, "http://127.0.0.1:5193"]);
 }
 if (parts.includes("churn")) {
   // Unminified, so the renders are counted by component name.

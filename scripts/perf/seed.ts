@@ -1,4 +1,5 @@
-// Writes $TMPDIR/costsplit-perf/seed.json: spaces and ops in the kit's IndexedDB shape, for measure.mjs to put in the page.
+// Writes $TMPDIR/costsplit-perf/seed.json (the review's four groups) and seed-sizes.json (one group each of 200, 1,000,
+// 3,000 and 5,000 entries): spaces and ops in the kit's IndexedDB shape, for measure.mjs to put in the page.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,3 +47,8 @@ const groups = [make("Small trip", 20, { shared: true, people: 4 }), make("Share
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "seed.json"), JSON.stringify(groups));
 for (const g of groups) console.log(g.space.title, g.space.id, g.ops.length, "ops");
+// One shared group per size, for measure.mjs sizes and churn <size>: each opened in a page of its own.
+const SIZES = [200, 1000, 3000, 5000];
+const sized = SIZES.map((n) => make(`Size ${n}`, n, { shared: true, people: 8 }));
+writeFileSync(join(OUT, "seed-sizes.json"), JSON.stringify(sized));
+for (const g of sized) console.log(g.space.title, g.space.id, g.ops.length, "ops");

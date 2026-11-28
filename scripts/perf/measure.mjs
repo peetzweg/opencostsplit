@@ -1,5 +1,5 @@
 // Load, interaction and memory measurements in headless Chrome at an iPhone SE viewport.
-// Usage: node measure.mjs <load|data|churn> [baseUrl]. Needs serve.mjs running; seed.json from seed.mts.
+// Usage: node measure.mjs <load|data|churn|sizes> [baseUrl]. Needs serve.mjs running; seed.json and seed-sizes.json from seed.ts.
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { tmpdir } from "node:os";
@@ -68,11 +68,10 @@ if (mode === "load") {
   }
 }
 
-async function seeded(context) {
+async function seeded(context, groups = JSON.parse(readFileSync(join(tmpdir(), "costsplit-perf", "seed.json"), "utf8"))) {
   const page = await context.newPage();
   await page.goto(BASE + "/", { waitUntil: "load" });
   await page.waitForSelector(".empty h2");
-  const groups = JSON.parse(readFileSync(join(tmpdir(), "costsplit-perf", "seed.json"), "utf8"));
   await page.evaluate(async (groups) => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open("spaces-kit"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const tx = db.transaction(["spaces", "ops", "meta"], "readwrite");
@@ -159,27 +158,34 @@ if (mode === "data") {
   }
 }
 
+const sizedGroups = () => JSON.parse(readFileSync(join(tmpdir(), "costsplit-perf", "seed-sizes.json"), "utf8"));
+
+/** Counts every component function that ran, per commit, from React's DevTools hook (an unminified build keeps their names). */
+const COUNT_RENDERS = () => {
+  const counts = (window.__renders = { commits: 0, by: {} });
+  const name = (f) => (typeof f.type === "function" ? f.type.displayName || f.type.name : f.type?.render?.name || f.type?.type?.name) || undefined;
+  const walk = (f) => {
+    for (; f; f = f.sibling) {
+      const alt = f.alternate;
+      const fn = f.tag === 0 || f.tag === 1 || f.tag === 11 || f.tag === 14 || f.tag === 15;
+      if (fn && (alt === null || f.flags & 1)) { const n = name(f) ?? "?"; counts.by[n] = (counts.by[n] ?? 0) + 1; }
+      if (alt === null || f.child !== alt.child) walk(f.child);
+    }
+  };
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onCommitFiberRoot(_id, root) { counts.commits++; try { walk(root.current.child); } catch (e) { counts.error = String(e); } } };
+};
+/** What rendered since the last call: commits, component renders, rows (each row draws one RowThing), and the busiest components. */
+const takeRenders = (page) => page.evaluate(() => { const r = window.__renders; const total = Object.values(r.by).reduce((a, b) => a + b, 0); const out = { commits: r.commits, renders: total, rows: r.by.RowThing ?? 0, top: Object.entries(r.by).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k}×${v}`).join(" "), error: r.error }; window.__renders.commits = 0; window.__renders.by = {}; return out; });
+
 if (mode === "churn") {
   const context = await browser.newContext({ ...SE, serviceWorkers: "block" });
   await context.addInitScript(INIT);
-  await context.addInitScript(() => {
-    const counts = (window.__renders = { commits: 0, by: {} });
-    const name = (f) => (typeof f.type === "function" ? f.type.displayName || f.type.name : f.type?.render?.name || f.type?.type?.name) || undefined;
-    const walk = (f) => {
-      for (; f; f = f.sibling) {
-        const alt = f.alternate;
-        const fn = f.tag === 0 || f.tag === 1 || f.tag === 11 || f.tag === 14 || f.tag === 15;
-        if (fn && (alt === null || f.flags & 1)) { const n = name(f) ?? "?"; counts.by[n] = (counts.by[n] ?? 0) + 1; }
-        if (alt === null || f.child !== alt.child) walk(f.child);
-      }
-    };
-    window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onCommitFiberRoot(_id, root) { counts.commits++; try { walk(root.current.child); } catch (e) { counts.error = String(e); } } };
-  });
+  await context.addInitScript(COUNT_RENDERS);
   const { page, groups } = await seeded(context);
   await page.reload({ waitUntil: "load" });
   await page.waitForFunction(() => document.querySelectorAll(".group-line").length === 4);
   await page.waitForTimeout(1500);
-  const take = (label) => page.evaluate((label) => { const r = window.__renders; const top = Object.entries(r.by).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k}×${v}`).join(" "); const total = Object.values(r.by).reduce((a, b) => a + b, 0); const out = `${label}: ${r.commits} commits, ${total} component renders | ${top}${r.error ? " ERROR " + r.error : ""}`; window.__renders.commits = 0; window.__renders.by = {}; return out; }, label);
+  const take = async (label) => { const r = await takeRenders(page); return `${label}: ${r.commits} commits, ${r.renders} component renders | ${r.top}${r.error ? " ERROR " + r.error : ""}`; };
   console.log(await take("start: load + home with 4 groups"));
   await page.waitForTimeout(5000);
   console.log(await take("home, idle 5 s"));
@@ -205,5 +211,96 @@ if (mode === "churn") {
   await page.click(`li[data-group="${small}"] a`); await page.waitForSelector("ul.list.expenses li"); await page.waitForTimeout(1500);
   console.log(await take("open Small trip"));
   await context.close();
+
+  // The same at each size, one group per page: renders and rows per action, as a table.
+  const table = {};
+  for (const g of sizedGroups()) {
+    const context = await browser.newContext({ ...SE, serviceWorkers: "block" });
+    await context.addInitScript(INIT);
+    await context.addInitScript(COUNT_RENDERS);
+    const { page } = await seeded(context, [g]);
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector(".group-line");
+    await page.waitForTimeout(1500);
+    await takeRenders(page);
+    const row = (table[g.ops.length] = {});
+    const note = async (label) => { const r = await takeRenders(page); row[label] = `${r.renders} / ${r.rows}`; };
+    await page.click(`li[data-group="${g.space.id}"] a`); await page.waitForSelector("ul.list.expenses li"); await page.waitForTimeout(1500);
+    await note("open");
+    await page.waitForTimeout(3000);
+    await note("idle 3 s");
+    await page.click(`.segments [role=tab]:has-text("Activity")`); await page.waitForTimeout(800);
+    await note("→ Activity");
+    await page.click(`.segments [role=tab]:has-text("Expenses")`); await page.waitForTimeout(800);
+    await note("→ Expenses");
+    await page.click(".dock button.primary"); await page.waitForSelector(".keypad .key"); await page.waitForTimeout(900);
+    await note("Add tray");
+    await page.tap(`.keypad [data-key="4"]`); await page.waitForTimeout(300);
+    await note("key");
+    await page.tap("input.what"); await page.waitForTimeout(400); await takeRenders(page);
+    await page.keyboard.type("P"); await page.waitForTimeout(300);
+    await note("letter");
+    await page.click("#overlays button.primary.big"); await page.waitForTimeout(2500);
+    await note("save");
+    await context.close();
+  }
+  console.log("\nComponent renders / rows rendered, per action, by entries in the group:");
+  console.table(table);
+}
+
+if (mode === "sizes") {
+  // Each size in a page of its own at ×4: every tap's time to the next frame, a fling down the list, heap and DOM.
+  const table = {};
+  for (const g of sizedGroups()) {
+    const context = await browser.newContext({ ...SE, serviceWorkers: "block" });
+    await context.addInitScript(INIT);
+    const { page } = await seeded(context, [g]);
+    const cdp = await throttled(context, page, { cpu: 4 });
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector(".group-line");
+    await page.waitForTimeout(2500);
+    const row = (table[g.ops.length] = {});
+    const timed = async (label, act, ready) => { const s = Date.now(); await act(); await ready(); await frame(page); row[label] = Date.now() - s; };
+    const t0 = await now(page);
+    await timed("open", () => page.click(`li[data-group="${g.space.id}"] a`), () => page.waitForSelector("ul.list.expenses li"));
+    await page.waitForTimeout(1500);
+    row["long tasks after open"] = (await longSince(page, t0)).max;
+    Object.assign(row, await page.evaluate(() => ({ rows: document.querySelectorAll("ul.list.expenses > li").length, dom: document.querySelectorAll("*").length })));
+    row.heapMB = await heap(cdp);
+    for (const tab of ["Activity", "Balances", "Expenses"]) {
+      await timed(`→ ${tab}`, () => page.click(`.segments [role=tab]:has-text("${tab}")`), async () => {});
+      await page.waitForTimeout(600);
+    }
+    // A fling down the list: frames over 50 ms, the worst, and whether rows are on screen when it stops.
+    await page.evaluate(() => { window.__frames = []; let last = performance.now(); const tick = (t) => { window.__frames.push(t - last); last = t; if (window.__frames.length < 2000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    await cdp.send("Input.synthesizeScrollGesture", { x: 180, y: 520, yDistance: -6000, speed: 6000, gestureSourceType: "touch", repeatCount: 1 });
+    await page.waitForTimeout(400);
+    const fling = await page.evaluate(() => { const f = window.__frames.splice(0); window.__frames.length = 0; const el = document.elementFromPoint(187, 400); return { slow: f.filter((d) => d > 50).length, worst: Math.round(Math.max(...f)), blank: !el?.closest("li"), scrolled: Math.round(document.querySelector(".scroll").scrollTop) }; });
+    Object.assign(row, { "fling: frames > 50 ms": fling.slow, "fling: worst frame": fling.worst, "fling: blank after": fling.blank, "fling: scrolled to": fling.scrolled });
+    // A row tapped far down: its tray.
+    await timed("tap a row", () => page.locator("ul.list.expenses .row-link").nth(3).click(), () => page.waitForSelector("#overlays .tray"));
+    await page.waitForTimeout(700);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(800);
+    await page.evaluate(() => (document.querySelector(".scroll").scrollTop = 0));
+    await page.waitForTimeout(300);
+    await timed("Add tray", () => page.click(".dock button.primary"), () => page.waitForSelector(".keypad .key"));
+    await page.waitForTimeout(700);
+    await page.evaluate(() => (window.__m.events = []));
+    for (const k of ["4", "2", "5"]) { await page.tap(`.keypad [data-key="${k}"]`); await page.waitForTimeout(250); }
+    row["worst key"] = Math.max(0, ...(await page.evaluate(() => window.__m.events.splice(0))).map(([, d]) => d));
+    await page.tap("input.what");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => (window.__m.events = []));
+    for (const ch of "Pizza") { await page.keyboard.type(ch); await page.waitForTimeout(120); }
+    row["worst letter"] = Math.max(0, ...(await page.evaluate(() => window.__m.events.splice(0))).map(([, d]) => d));
+    const before = await page.evaluate(() => document.querySelector("ul.list.expenses .row-title")?.textContent);
+    await timed("save to row", () => page.click("#overlays button.primary.big"), () => page.waitForFunction((b) => document.querySelector("ul.list.expenses .row-title")?.textContent !== b, before, { timeout: 60000 }));
+    await page.waitForTimeout(1500);
+    await timed("back to list", () => page.click(".nav-back"), () => page.waitForSelector(`li[data-group="${g.space.id}"]`));
+    await context.close();
+  }
+  console.log("\nAt ×4, by entries in the group (ms, to the next frame):");
+  console.table(table);
 }
 await browser.close();

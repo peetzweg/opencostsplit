@@ -13,9 +13,10 @@ pnpm -F costsplit perf bench bundle    # just the parts named
 | `bundle` | Where the entry script's bytes come from, by package and by file (a build with sourcemaps) | `attrib.mjs` |
 | `load` | First and repeat visits, empty app, no throttle and Fast/Slow 4G at ×4 and ×6 CPU: paint, long tasks, bytes, the precache | `measure.mjs load` |
 | `data` | Four seeded groups (20, 1,000 shared, 1,000 never shared, 3,000 ops): opening, tabs, the Add tray, worst key and letter, save, heap | `measure.mjs data` |
-| `churn` | Component renders per action in the 1,000-op group, counted from React's commit hook in an unminified build | `measure.mjs churn` |
+| `sizes` | One group each of 200, 1,000, 3,000 and 5,000 entries, each in a page of its own at ×4: opening it, the tabs, a fling down the list (slow frames, the worst, rows on screen when it stops), tapping a row, the Add tray, worst key and letter, save, back; rows in the page, DOM nodes and heap | `measure.mjs sizes` |
+| `churn` | Component renders per action in the 1,000-op group, counted from React's commit hook in an unminified build; then renders and rows rendered per action at each of the four sizes | `measure.mjs churn` |
 | `static` | CSS classes and data attributes nothing mentions; exports used nowhere, only in their own file, or only by tests | `static.mjs` |
 
-- `load`, `data` and `churn` build into `$TMPDIR/costsplit-perf/` and serve it with `serve.mjs` on 127.0.0.1:5193 and :5194 (brotli and the app's cache headers, standing in for Cloudflare; `/api/*` answers 404, so shared groups sit at "offline"). The groups come from `seed.ts`, written straight into the kit's IndexedDB shape.
+- `load`, `data`, `sizes` and `churn` build into `$TMPDIR/costsplit-perf/` and serve it with `serve.mjs` on 127.0.0.1:5193 and :5194 (brotli and the app's cache headers, standing in for Cloudflare; `/api/*` answers 404, so shared groups sit at "offline"). The groups come from `seed.ts` (`seed.json`: the review's four; `seed-sizes.json`: the four sizes), written straight into the kit's IndexedDB shape.
 - Headless Chrome at 375 × 667, 2× (an iPhone SE). ×4 is Chrome's CPU throttle: pessimistic for an iPhone SE, fair for a cheap Android. Nothing here runs on a phone.
 - On a busy machine (an Xcode build, say) the Chrome numbers wander. Run twice and take the quieter run.
