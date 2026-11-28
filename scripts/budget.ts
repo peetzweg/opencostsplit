@@ -2,14 +2,16 @@
 // offline, against the budgets. Fails if either is over. CI runs it after every build.
 //   pnpm exec vite build && pnpm budget            DIST=… for another build
 // The budgets (review 2026-11-28, "Against an iPhone SE budget"): the script before first paint is today's
-// size with a little room, to be lowered once the trays load lazily; the precache is the 2 MB that
-// vite.config.ts already keeps the objects under.
+// size with a little room, to be lowered once the trays load lazily.
+// The precache holds everything the app shows, offline included, every picture at list size in all its
+// variants: the owner chose a bigger budget over keeping fewer (2026-11-28), with room for the pictures
+// still to come and their redraws.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
 const SCRIPT_BUDGET_KB = 235;
-const PRECACHE_BUDGET_KIB = 2000;
+const PRECACHE_BUDGET_KIB = 3000;
 
 const dist = process.env.DIST ?? join(import.meta.dirname, "../dist/client");
 if (!existsSync(join(dist, "index.html"))) {
