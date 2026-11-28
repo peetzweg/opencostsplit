@@ -566,3 +566,46 @@ test("an avatar is one's own: it's folded for whoever wrote the op, and only its
   assert.match(String(rule("avatar.set", { animal: "fox" }, context(member(BOB, "viewer")))), /can look/);
   assert.deepEqual(fold([op("avatar.set", { animal: "fox", for: BOB }, ANNA)]).avatars, {});
 });
+
+test("folding many ops at once (applyAll) gives the same state as one at a time, whatever the log holds", () => {
+  // A mixed log, the same every run: additions, edits (some of expenses that don't exist), removals, duplicates,
+  // payments, avatars, the kit's member and settings ops, unknown kinds, a newer version, bodies that don't parse,
+  // and the last stretch still pending.
+  let seed = 7;
+  const next = (k: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % k);
+  const people = [ANNA, BOB, CARL, DANA];
+  const ids: string[] = [];
+  const payments: string[] = [];
+  const log: Op[] = [];
+  for (let i = 0; i < 600; i++) {
+    const who = people[next(4)]!;
+    const pending = i > 520 ? { seq: undefined } : {};
+    const pick = next(14);
+    if (pick < 5) {
+      const o = addExpense(100 + next(5000), who, people.slice(0, 2 + next(3)), { description: `thing ${i}` });
+      log.push({ ...o, ...pending });
+      ids.push(o.id);
+    } else if (pick === 5 && ids.length) log.push(op("expense.add", (log.find((o) => o.id === ids[0])!.body), who, { id: ids[0]!, ...pending }));
+    else if (pick === 6 && ids.length) {
+      const id = next(5) ? ids[next(ids.length)]! : "op-nothere";
+      log.push(op("expense.edit", { id, ...expense(id, 200 + next(900), who, people, { description: `edited ${i}`, ...(next(2) ? { x: { "acme.n": i } } : {}) }) }, who, pending));
+    } else if (pick === 7 && ids.length) log.push(op("expense.remove", { id: ids.splice(next(ids.length), 1)[0] }, who, pending));
+    else if (pick === 8) {
+      const o = op("payment.add", { from: who, to: who === ANNA ? BOB : ANNA, amount: 100 + next(400), date: "2026-11-27" }, who, pending);
+      log.push(o);
+      payments.push(o.id);
+    } else if (pick === 9 && payments.length) log.push(op("payment.remove", { id: payments.splice(next(payments.length), 1)[0] }, who, pending));
+    else if (pick === 10) log.push(op("avatar.set", { animal: ["fox", "owl", "cat"][next(3)] }, who, pending));
+    else if (pick === 11) log.push(op(["member.add", "member.name", "member.remove", "space.title", "space.info", "member.join"][next(6)]!, { name: `N${i}`, memberId: who, title: `T${i}`, info: { currency: "CHF" }, by: ANNA }, who, pending));
+    else if (pick === 12) log.push(op(next(2) ? "expense.someday" : "expense.add", next(2) ? { nonsense: true } : expense("x", 100, who, people), who, { ...pending, ...(next(3) ? {} : { v: 2 }) }));
+    else log.push(op("payment.add", { from: who, to: who, amount: 5, date: "2026-11-27" }, who, pending));
+  }
+  const oneByOne = log.reduce(groupReducer.apply, groupReducer.initial);
+  assert.ok(oneByOne.expenses.length > 50 && oneByOne.unread > 0 && oneByOne.activity.length > 300, "the log exercises the fold");
+  assert.deepEqual(groupReducer.applyAll(groupReducer.initial, log), oneByOne);
+  // In pieces, as the client folds them (the log on opening, then a batch from the server, then the pending ops).
+  const pieces = [log.slice(0, 200), log.slice(200, 201), log.slice(201, 521), log.slice(521)].reduce(groupReducer.applyAll, groupReducer.initial);
+  assert.deepEqual(pieces, oneByOne);
+  // Nothing that changes anything: the same state back.
+  assert.equal(groupReducer.applyAll(oneByOne, [op("expense.someday", {}, ANNA, { seq: undefined })]), oneByOne);
+});

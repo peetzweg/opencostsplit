@@ -302,112 +302,196 @@ export function parseRemoval(body: unknown): { id: string } | string {
 
 const refId = (body: unknown) => (isRecord(body) && isId(body.id) ? body.id : undefined);
 
+/**
+ * Expenses or payments while ops are folded into them: copied the first time an op changes them, then
+ * changed in place, with an index by id made the first time one is looked up after that. A removal
+ * leaves a gap that's closed at the end. The order is the arrays': an edit stays where it was, an
+ * addition goes at the end.
+ */
+class Entries<T extends { id: string }> {
+  private list?: (T | undefined)[];
+  private index?: Map<string, number>;
+  private gaps = false;
+  constructor(private readonly from: T[]) {}
+  get(id: string | undefined): T | undefined {
+    if (id === undefined) return undefined;
+    if (!this.list) return this.from.find((x) => x.id === id);
+    this.index ??= new Map(this.list.flatMap((x, i) => (x ? [[x.id, i] as const] : [])));
+    const i = this.index.get(id);
+    return i === undefined ? undefined : this.list[i];
+  }
+  add(entry: T) {
+    const list = (this.list ??= [...this.from]);
+    this.index?.set(entry.id, list.length);
+    list.push(entry);
+  }
+  /** Replaces or removes (`undefined`) an entry that's there. */
+  set(id: string, entry: T | undefined) {
+    const list = (this.list ??= [...this.from]);
+    const i = this.index ? this.index.get(id)! : list.findIndex((x) => x?.id === id);
+    list[i] = entry;
+    if (!entry) {
+      this.gaps = true;
+      this.index?.delete(id);
+    }
+  }
+  /** The entries now, or undefined if nothing changed. */
+  done = (): T[] | undefined => (this.list && this.gaps ? this.list.filter((x): x is T => x !== undefined) : (this.list as T[] | undefined));
+}
+
+/**
+ * A group's state while ops are folded into it: each part is copied the first time an op changes it,
+ * so a batch of ops costs one copy instead of one per op.
+ */
+class Fold {
+  readonly expenses: Entries<Expense>;
+  readonly payments: Entries<Payment>;
+  private activity?: Activity[];
+  private avatars?: Record<string, string>;
+  private avatarAt?: Record<string, number>;
+  private unread?: number;
+  constructor(private readonly from: GroupState) {
+    this.expenses = new Entries(from.expenses);
+    this.payments = new Entries(from.payments);
+  }
+  log(entry: Activity) {
+    (this.activity ??= [...this.from.activity]).push(entry);
+  }
+  setAvatar(author: string, animal: string, at: number) {
+    (this.avatars ??= { ...this.from.avatars })[author] = animal;
+    (this.avatarAt ??= { ...this.from.avatarAt })[author] = at;
+  }
+  countUnread() {
+    this.unread = (this.unread ?? this.from.unread ?? 0) + 1;
+  }
+  /** The state the ops made: the one it started from, if none of them changed anything. */
+  done(): GroupState {
+    const [expenses, payments] = [this.expenses.done(), this.payments.done()];
+    if (!expenses && !payments && !this.activity && !this.avatars && this.unread === undefined) return this.from;
+    return {
+      ...this.from,
+      ...(expenses ? { expenses } : {}),
+      ...(payments ? { payments } : {}),
+      ...(this.activity ? { activity: this.activity } : {}),
+      ...(this.avatars ? { avatars: this.avatars, avatarAt: this.avatarAt! } : {}),
+      ...(this.unread !== undefined ? { unread: this.unread } : {}),
+    };
+  }
+}
+
+/** Folds one op into `fold`. Kinds, versions and bodies this build doesn't understand change nothing, or only count. */
+function fold(f: Fold, op: Op) {
+  const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
+  const body = op.body;
+  // The kit's own ops only feed the activity list; the member list itself comes from the kit.
+  if (op.kind.startsWith("member.") || op.kind.startsWith("space.")) {
+    const b = (isRecord(body) ? body : {}) as { name?: unknown; memberId?: unknown; title?: unknown; info?: unknown; by?: unknown; was?: unknown };
+    switch (op.kind) {
+      case "member.add":
+        if (typeof b.name === "string") f.log({ ...stamp, type: "member.add", memberId: op.id, name: b.name });
+        return;
+      case "member.remove":
+        if (typeof b.memberId === "string") f.log({ ...stamp, type: "member.remove", memberId: b.memberId });
+        return;
+      case "member.name":
+        if (typeof b.name === "string") f.log({ ...stamp, type: "member.name", memberId: typeof b.memberId === "string" ? b.memberId : op.author, name: b.name });
+        return;
+      // The space's own records of who came in. Bodies from a server other than ours are read as far as they make sense.
+      case "member.join":
+      case "member.claim": {
+        if (!op.author) return;
+        const inviter = typeof b.by === "string" ? b.by : undefined;
+        const was = b.was;
+        f.log(
+          op.kind === "member.claim"
+            ? { ...stamp, type: "member.claim", memberId: op.author, ...(inviter ? { inviter } : {}) }
+            : { ...stamp, type: "member.join", memberId: op.author, ...(inviter ? { inviter } : {}), ...(was === "placeholder" || was === "left" || was === "removed" ? { was } : {}) },
+        );
+        return;
+      }
+      case "space.title":
+        if (typeof b.title === "string") f.log({ ...stamp, type: "group.title", title: b.title });
+        return;
+      case "space.info":
+        f.log({ ...stamp, type: "group.currency", currency: currencyOf(b.info) });
+        return;
+      default:
+        return;
+    }
+  }
+  // Left out, but counted: an op of the app's own the server took and this build can't read is one a newer version can.
+  const unread = () => void (stamp.pending || f.countUnread());
+  if ((op.v ?? 1) !== OP_VERSION) return unread();
+  switch (op.kind) {
+    case "expense.add": {
+      const e = parseExpense(body, op.id);
+      if (typeof e === "string") return unread();
+      if (f.expenses.get(op.id)) return;
+      f.expenses.add({ ...e, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending });
+      return f.log({ ...stamp, type: "expense.add", expenseId: op.id, description: e.description, amount: e.amount });
+    }
+    case "expense.edit": {
+      const id = refId(body);
+      const old = f.expenses.get(id);
+      const e = id ? parseExpense(body, id, "edit") : "no id";
+      if (typeof e === "string") return unread();
+      if (!id || !old) return;
+      // The edit replaces the expense, except for `x`: what other clients keep there survives an edit that doesn't mention it.
+      const { icon: _icon, x: _x, ...kept } = old;
+      const x = mergeExtension(old.x, e.x);
+      f.expenses.set(id, { ...kept, ...e, x, editedBy: op.author, editedAt: op.at, pending: stamp.pending });
+      return f.log({ ...stamp, type: "expense.edit", expenseId: id, description: e.description, amount: e.amount });
+    }
+    case "expense.remove": {
+      const id = refId(body);
+      const old = f.expenses.get(id);
+      if (!id || !old) return;
+      f.expenses.set(id, undefined);
+      return f.log({ ...stamp, type: "expense.remove", expenseId: id, description: old.description, amount: old.amount });
+    }
+    case "payment.add": {
+      const p = parsePayment(body);
+      if (typeof p === "string") return unread();
+      if (f.payments.get(op.id)) return;
+      f.payments.add({ ...p, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending });
+      return f.log({ ...stamp, type: "payment.add", from: p.from, to: p.to, amount: p.amount });
+    }
+    case "payment.remove": {
+      const id = refId(body);
+      const old = f.payments.get(id);
+      if (!id || !old) return;
+      f.payments.set(id, undefined);
+      return f.log({ ...stamp, type: "payment.remove", from: old.from, to: old.to, amount: old.amount });
+    }
+    case "avatar.set": {
+      // One's own, and nobody else's: it goes by who wrote the op. Not a line in the activity list.
+      const avatar = parseAvatar(body);
+      if (typeof avatar === "string") return unread();
+      if (!op.author) return;
+      return f.setAvatar(op.author, avatar.animal, op.at);
+    }
+    default:
+      return unread();
+  }
+}
+
 export const groupReducer = {
   initial: { expenses: [], payments: [], avatars: {}, avatarAt: {}, activity: [], unread: 0 } as GroupState,
   /** Folds one op. Kinds, versions and bodies this build doesn't understand leave the state as it is. */
   apply(state: GroupState, op: Op): GroupState {
-    const stamp = { id: op.id, at: op.at, by: op.author, pending: op.seq === undefined };
-    const log = (entry: Activity): GroupState["activity"] => [...state.activity, entry];
-    const body = op.body;
-    // The kit's own ops only feed the activity list; the member list itself comes from the kit.
-    if (op.kind.startsWith("member.") || op.kind.startsWith("space.")) {
-      const b = (isRecord(body) ? body : {}) as { name?: unknown; memberId?: unknown; title?: unknown; info?: unknown; by?: unknown; was?: unknown };
-      switch (op.kind) {
-        case "member.add":
-          return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.add", memberId: op.id, name: b.name }) } : state;
-        case "member.remove":
-          return typeof b.memberId === "string" ? { ...state, activity: log({ ...stamp, type: "member.remove", memberId: b.memberId }) } : state;
-        case "member.name":
-          return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.name", memberId: typeof b.memberId === "string" ? b.memberId : op.author, name: b.name }) } : state;
-        // The space's own records of who came in. Bodies from a server other than ours are read as far as they make sense.
-        case "member.join":
-        case "member.claim": {
-          if (!op.author) return state;
-          const inviter = typeof b.by === "string" ? b.by : undefined;
-          const was = b.was;
-          const entry: Activity =
-            op.kind === "member.claim"
-              ? { ...stamp, type: "member.claim", memberId: op.author, ...(inviter ? { inviter } : {}) }
-              : { ...stamp, type: "member.join", memberId: op.author, ...(inviter ? { inviter } : {}), ...(was === "placeholder" || was === "left" || was === "removed" ? { was } : {}) };
-          return { ...state, activity: log(entry) };
-        }
-        case "space.title":
-          return typeof b.title === "string" ? { ...state, activity: log({ ...stamp, type: "group.title", title: b.title }) } : state;
-        case "space.info":
-          return { ...state, activity: log({ ...stamp, type: "group.currency", currency: currencyOf(b.info) }) };
-        default:
-          return state;
-      }
-    }
-    // Left out, but counted: an op of the app's own the server took and this build can't read is one a newer version can.
-    const unread = (): GroupState => (stamp.pending ? state : { ...state, unread: (state.unread ?? 0) + 1 });
-    if ((op.v ?? 1) !== OP_VERSION) return unread();
-    switch (op.kind) {
-      case "expense.add": {
-        const e = parseExpense(body, op.id);
-        if (typeof e === "string") return unread();
-        if (state.expenses.some((x) => x.id === op.id)) return state;
-        return {
-          ...state,
-          expenses: [...state.expenses, { ...e, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
-          activity: log({ ...stamp, type: "expense.add", expenseId: op.id, description: e.description, amount: e.amount }),
-        };
-      }
-      case "expense.edit": {
-        const id = refId(body);
-        const old = state.expenses.find((x) => x.id === id);
-        const e = id ? parseExpense(body, id, "edit") : "no id";
-        if (typeof e === "string") return unread();
-        if (!id || !old) return state;
-        // The edit replaces the expense, except for `x`: what other clients keep there survives an edit that doesn't mention it.
-        const { icon: _icon, x: _x, ...kept } = old;
-        const x = mergeExtension(old.x, e.x);
-        return {
-          ...state,
-          expenses: state.expenses.map((other) => (other.id === id ? { ...kept, ...e, x, editedBy: op.author, editedAt: op.at, pending: stamp.pending } : other)),
-          activity: log({ ...stamp, type: "expense.edit", expenseId: id, description: e.description, amount: e.amount }),
-        };
-      }
-      case "expense.remove": {
-        const id = refId(body);
-        const old = state.expenses.find((x) => x.id === id);
-        if (!id || !old) return state;
-        return {
-          ...state,
-          expenses: state.expenses.filter((x) => x.id !== id),
-          activity: log({ ...stamp, type: "expense.remove", expenseId: id, description: old.description, amount: old.amount }),
-        };
-      }
-      case "payment.add": {
-        const p = parsePayment(body);
-        if (typeof p === "string") return unread();
-        if (state.payments.some((x) => x.id === op.id)) return state;
-        return {
-          ...state,
-          payments: [...state.payments, { ...p, id: op.id, createdBy: op.author, createdAt: op.at, pending: stamp.pending }],
-          activity: log({ ...stamp, type: "payment.add", from: p.from, to: p.to, amount: p.amount }),
-        };
-      }
-      case "payment.remove": {
-        const id = refId(body);
-        const old = state.payments.find((x) => x.id === id);
-        if (!id || !old) return state;
-        return {
-          ...state,
-          payments: state.payments.filter((x) => x.id !== id),
-          activity: log({ ...stamp, type: "payment.remove", from: old.from, to: old.to, amount: old.amount }),
-        };
-      }
-      case "avatar.set": {
-        // One's own, and nobody else's: it goes by who wrote the op. Not a line in the activity list.
-        const avatar = parseAvatar(body);
-        if (typeof avatar === "string") return unread();
-        if (!op.author) return state;
-        return { ...state, avatars: { ...state.avatars, [op.author]: avatar.animal }, avatarAt: { ...state.avatarAt, [op.author]: op.at } };
-      }
-      default:
-        return unread();
-    }
+    const f = new Fold(state);
+    fold(f, op);
+    return f.done();
+  },
+  /**
+   * Folds many ops, with the same result as one at a time, copying each part of the state once: one op
+   * at a time copies the expenses and the activity for each, which at 5,000 ops took a quarter of a
+   * second on a fast computer and four times that on a cheap phone (review 2026-11-28, finding 11).
+   */
+  applyAll(state: GroupState, ops: readonly Op[]): GroupState {
+    const f = new Fold(state);
+    for (const op of ops) fold(f, op);
+    return f.done();
   },
 };
 
