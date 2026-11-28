@@ -1244,16 +1244,21 @@ await desktop("WebKit");
       await save(bea);
       await bea.locator(".tray-layer").waitFor({ state: "detached" });
     }
+    // A person in the step that's showing: the one before stays in the page for a moment while it leaves, with the same people in it.
+    const pick = async (name: string) => {
+      await bea.waitForFunction((name) => [...document.querySelectorAll(".tray-layer:not([data-leaving]) .tray .person")].filter((p) => p.textContent?.includes(name)).length === 1, name);
+      await tray(bea).locator(".person", { hasText: name }).click();
+    };
     for (const [from, amount] of payments) {
       await bea.goto(`${BASE}${groups[title]}/pay`);
       if (from === "bob") {
         await tray(bea).getByRole("button", { name: "Who paid" }).click();
-        await tray(bea).locator(".person", { hasText: "Bob" }).click();
+        await pick("Bob");
         await tray(bea).getByRole("button", { name: "To whom" }).click();
-        await tray(bea).locator(".person", { hasText: "Bea" }).click();
+        await pick("Bea");
       } else {
         await tray(bea).getByRole("button", { name: "To whom" }).click();
-        await tray(bea).locator(".person", { hasText: "Bob" }).click();
+        await pick("Bob");
       }
       await keys(bea, amount);
       await tray(bea).getByRole("button", { name: /^Record/ }).click();
