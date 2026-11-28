@@ -226,7 +226,12 @@ try {
     const comingIn = blank >= 0 ? stats.slice(blank + 1).filter((s, i, rest) => s.content > 0.005 && s.content < (rest.at(-1)?.content ?? 1) * 0.9).length : 0;
     console.log(`  ${cast.frames.length} frames; the other scheme's colour: ${(baseline * 100).toFixed(1)} % before, ${(worst * 100).toFixed(1)} % at most; plain page colour at frame ${blank}`);
     check(`${name}: no frame flashes the other scheme's colour`, worst <= baseline + 0.02, { baseline, worst });
+    // From the first plain frame to the first of the new version: the new version loading, nothing to wait for.
+    const firstIn = blank >= 0 ? stats.findIndex((s, i) => i > blank && s.content > 0.005) : -1;
+    const dark = firstIn > blank ? cast.frames[firstIn]!.at - cast.frames[blank]!.at : Infinity;
+    console.log(`  plain page colour for ${Math.round(dark * 1000)} ms`);
     check(`${name}: the screen goes to the plain page colour in between`, blank > 0);
+    check(`${name}: …only for a moment (under 1.5 s)`, dark < 1.5, { seconds: dark });
     check(`${name}: …fading there, not cut`, fadingOut);
     check(`${name}: …and the new version comes in over several frames`, comingIn >= 2, { comingIn });
     // A computer: a hidden tab's timers still run, so it's swapped while nobody looks, and comes in when shown.

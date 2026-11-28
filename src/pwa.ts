@@ -184,7 +184,18 @@ const updateServiceWorker = registerSW({
     setInterval(check, CHECK_EVERY_MS);
   },
 });
-if (hadController) navigator.serviceWorker.addEventListener("controllerchange", takenOver);
+// A change of controller is a new version taking over, unless the page had none before: the first visit,
+// when the service worker takes the page it was installed from (`clientsClaim`). Not only when the page
+// had one at load: an installed app's first page often lives for days, and its first update must still
+// be followed at once (the plugin's own `onNeedReload` stays silent there; workbox calls it no update).
+if ("serviceWorker" in navigator) {
+  let controller = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const had = controller;
+    controller = navigator.serviceWorker.controller;
+    if (had || leaving) takenOver();
+  });
+}
 
 /**
  * At launch, before anything is drawn: a version that was downloaded last time and is still waiting

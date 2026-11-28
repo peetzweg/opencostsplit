@@ -43,7 +43,11 @@ export function cover(): Promise<void> {
  * Reload into the new version. `arrive`: the new page comes in like a fresh launch (it was on screen,
  * or will be when shown again). `fresh`: open on the same group's first tab rather than where it was.
  */
+let reloading = false;
 export function reloadInto({ arrive, fresh }: { arrive: boolean; fresh: boolean }) {
+  // (The new version's taking over can be heard twice: the plugin's event and the page's own.)
+  if (reloading) return;
+  reloading = true;
   try {
     if (arrive) sessionStorage.setItem(KEY, tier());
   } catch {
