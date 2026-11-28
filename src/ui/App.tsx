@@ -5,7 +5,7 @@ import { useLocale } from "../i18n";
 import { lastShownGroup, paneKey, tabBehind, useRoute, type Route } from "../router";
 import { useWide } from "../wide";
 import { ExpenseTray } from "./ExpenseTray";
-import { GroupScreen } from "./GroupScreen";
+import { GroupScreen } from "./group/GroupScreen";
 import { Home } from "./Home";
 import { Arrive, Join } from "./Join";
 import { PayTray } from "./PayTray";

@@ -1,6 +1,6 @@
 import { deleteSpace, forgetSpace, leaveSpace } from "@peetzweg/spaces-kit/client";
 import { t } from "../../i18n";
-import type { Group } from "../group";
+import type { Group } from "../group/group";
 
 /** The way out of a group, which depends on what the group is to you. */
 export function leave(group: Group, id: string): { label: string; question: string; yes: string; action: () => Promise<void> } {

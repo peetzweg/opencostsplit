@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useSpace } from "@peetzweg/spaces-kit/react";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { balances, currencyOf, groupInitials, groupReducer } from "../core/index.ts";
-import { money, t, useLocale } from "../i18n";
-import { animalFor, isAnimal, useAnimals } from "../identity/animals";
+import { balances, currencyOf, groupInitials, groupReducer } from "../../core/index.ts";
+import { money, t, useLocale } from "../../i18n";
+import { animalFor, isAnimal, useAnimals } from "../../identity/animals";
 
 /** One group, with what every screen asks of it: the currency, names, who I am and what I may do. */
 export function useGroup(id: string) {
@@ -75,4 +75,4 @@ export const statusNote = (m: Pick<Member, "status"> | undefined) => (m?.status 
 /** The same without "not joined yet": whether someone has joined is the People screen's business, and nobody else's. */
 export const goneNote = (m: Pick<Member, "status"> | undefined) => (m?.status === "placeholder" ? undefined : statusNote(m));
 
-export { dayLabel, timeAgo } from "../i18n";
+export { dayLabel, timeAgo } from "../../i18n";

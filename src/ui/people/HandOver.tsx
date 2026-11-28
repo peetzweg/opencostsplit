@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Member } from "@peetzweg/spaces-kit/protocol";
 import { t } from "../../i18n";
-import type { Group } from "../group";
+import type { Group } from "../group/group";
 
 export function HandOver({ group, member, onDone }: { group: Group; member: Member; onDone: () => void }) {
   const [confirm, setConfirm] = useState(false);

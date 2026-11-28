@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import type { Group } from "./group";
+import type { Group } from "./group/group";
 
 /**
  * Where this device stands with the server. Said only when it matters: changes that are waiting to be

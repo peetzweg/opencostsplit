@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import { useAnimals } from "../../identity/animals";
 import { setMyAnimal, setMyName } from "../../identity/me";
 import { AnimalPicker } from "../Avatar";
-import type { Group } from "../group";
+import type { Group } from "../group/group";
 import { HandOver } from "./HandOver";
 
 export function MemberDetails({ group, member, onClose, onInvite, working, error }: { group: Group; member: Member; onClose: () => void; onInvite: (m: Member) => void; working: boolean; error?: string }) {

@@ -10,7 +10,7 @@ import { Confirm } from "../controls";
 import { Screen, useSettled } from "../Screen";
 import { DeviceLink, LinkCard } from "../share";
 import { Status } from "../Status";
-import { displayName, statusNote, useGroup } from "../group";
+import { displayName, statusNote, useGroup } from "../group/group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "../icons";
 import { SettleSheet } from "../Settle";
 import { Tray, Trays } from "../tray";

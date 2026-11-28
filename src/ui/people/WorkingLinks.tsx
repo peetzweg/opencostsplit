@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@peetzweg/spaces-kit/client";
 import type { Invite } from "@peetzweg/spaces-kit/protocol";
 import { t } from "../../i18n";
-import type { Group } from "../group";
+import type { Group } from "../group/group";
 
 /**
  * The links that still let someone in or watch: everyone's for an admin, your own otherwise (the server

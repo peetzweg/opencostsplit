@@ -10,7 +10,7 @@ import { finePointer } from "../wide";
 import { Avatar } from "./Avatar";
 import { Thing } from "./Thing";
 import { DateStep } from "./dates";
-import { dayLabel, displayName, useGroup, type Group } from "./group";
+import { dayLabel, displayName, useGroup, type Group } from "./group/group";
 import { haptic } from "./haptics";
 import { ArrowIcon } from "./icons";
 import { Keypad, press, type Key } from "./keypad";

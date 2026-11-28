@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { t } from "../../i18n";
 import { CurrencySelect, FormRow } from "../controls";
-import type { Group } from "../group";
+import type { Group } from "../group/group";
 
 export function GroupSettings({ group }: { group: Group }) {
   const { space, client, currency, state } = group;

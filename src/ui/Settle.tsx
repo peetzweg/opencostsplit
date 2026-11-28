@@ -6,7 +6,7 @@ import { back, tabBehind } from "../router";
 import { tier } from "../tier";
 import { Avatar } from "./Avatar";
 import { Thing } from "./Thing";
-import { useGroup, type Group } from "./group";
+import { useGroup, type Group } from "./group/group";
 import { haptic } from "./haptics";
 import { Keypad, press, type Key } from "./keypad";
 import { PAYMENT_OBJECT } from "../pictures/objects";
