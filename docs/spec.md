@@ -202,6 +202,17 @@ Every entry carries `pending`: true while its op has no `seq`.
 
 The kit's own ops (`member.add`, `member.remove`, `member.name`, `space.title`, `space.info`) change nothing in `expenses` or `payments`. The reference reducer turns them into activity lines only.
 
+**Protocol addition (2026-11-28): joins and claims.** The server writes two more kit ops into the log itself, when someone comes in through a link (`docs/protocol.md`, "Joins and claims in the log"). The author is the member it's about; `by` is whoever made the link; `at` is when it was used.
+
+| Kind | Body | Meaning | Reference line (EN) |
+| --- | --- | --- | --- |
+| `member.join` | `{ by }` | joined as a new member | "Anna joined, invited by Olivia" |
+| `member.join` | `{ by, was: "placeholder" }` | took over the member added by name, and with it what was split with them | "Anna claimed their spot, invited by Olivia" |
+| `member.join` | `{ by, was: "left" \| "removed" }` | came back | "Anna is back, invited by Olivia" |
+| `member.claim` | `{ by }` | a member who had joined is on another device; the old one is signed out | "Bob is on a new device now, with Eve’s link" |
+
+They change nothing in `expenses`, `payments` or `avatars`, and are **informational**: a client that doesn't know them skips them and its balances are still right. A client that tells its user some entries need a newer version (section 13) MUST NOT count them, and counts only kinds outside `space.` and `member.`. Groups from before 2026-11-28 have no such ops for the joins they had; a client may show those from the member list's `joinedAt`, as the reference feed does, and MUST NOT invent ops for them.
+
 **Non-normative:** the activity feed (`Activity`, `activityFeed`), the CSV export (`core/csv.ts`), amount parsing and formatting (`parseAmount`, `formatMoney` in `core/money.ts`), and avatar initials (`core/names.ts`) are conveniences of the reference clients. Other clients may do these differently.
 
 ## 7. Balances
@@ -310,7 +321,7 @@ The token is in the fragment and never reaches a server through the URL. Group s
 
 ## 13. Versions
 
-- A reducer skips ops whose `v` it does not know, and keeps them, so the fold picks them up after an update.
+- A reducer skips ops whose `v` it does not know, and keeps them, so the fold picks them up after an update. Skipping an informational kit op (`member.join`, `member.claim`, section 6) loses nothing, and is never a reason to tell the user to update.
 - The server refuses kinds and versions it does not know. Servers are updated before the clients that write a new version.
 - A published body shape does not change. A new optional field MAY be added to a version only if old clients ignoring it still compute the same balances. Anything that changes balances needs a new `v`.
 
@@ -381,5 +392,5 @@ Anna: 5000 × 2 / 3 = 3333, remainder 1. Ben: 5000 × 1 / 3 = 1666, remainder 2.
 | 10 | Should a payment or an expense be allowed to name someone who left? Today yes | 5 |
 | 11 | Entry ownership: may any editor delete anyone's expense? Today yes, and friends are equals, but a public spec should say it on purpose | 5 |
 | 12 | `description` is counted in code points before trimming; a client counting graphemes or bytes will disagree at the edge | 3.1 |
-| 13 | Joining is not an op (`docs/dogfood-costsplit.md`, open item 3), so "who joined when" cannot be folded from the log | 6 |
+| 13 | ~~Joining is not an op, so "who joined when" cannot be folded from the log~~ **Decided:** the server writes `member.join` and `member.claim` (informational) since 2026-11-28; joins before that are only in the member list | 6 |
 | 14 | Features that would each need a new version or kind: several currencies in one group, categories, receipts, recurring expenses, itemised bills, percentages as a mode of their own | 13 |
