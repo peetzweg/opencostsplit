@@ -5,6 +5,7 @@ import { APP_NAME } from "../../app.config";
 import { money, rich, t } from "../i18n";
 import { currencyOf, groupReducer, isCurrency } from "../core/index.ts";
 import { headlineOf, summaryOf, type Summary } from "../view/summary";
+import { readLocal, writeLocal } from "../platform/local";
 import { back, go } from "../router";
 import { CurrencySelect, FormRow } from "./controls";
 import { installLabel, InstallHint, InstallSteps } from "./install";
@@ -216,13 +217,13 @@ function NewGroup({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState("");
   const [name, setName] = useState(lastName.get);
   const [currency, setCurrency] = useState(() => {
-    const last = localStorage.getItem("split.currency");
+    const last = readLocal("split.currency");
     return isCurrency(last) ? last : localCurrency();
   });
   async function create(e: FormEvent) {
     e.preventDefault();
     if (!title.trim() || !name.trim()) return;
-    localStorage.setItem("split.currency", currency);
+    writeLocal("split.currency", currency);
     // On this device only. Nothing reaches the server until the group is shared.
     const space = await createLocalSpace(title.trim().slice(0, 120), { info: { currency }, name: name.trim() });
     // The name you gave is your name in the groups you already have, too.

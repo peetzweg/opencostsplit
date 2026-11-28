@@ -8,10 +8,13 @@ import { createStore, useStore } from "./store";
  * this keeps them right when it changes, in this tab and in any other one.
  */
 
-/** What's kept, or the default: nothing kept, storage that can't be read, or an icon that's gone since. */
-export function stored(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): IconId {
+/**
+ * What's kept, or the default: nothing kept, storage that can't be read, or an icon that's gone since.
+ * (Blocked site data makes even reaching for `localStorage` throw, so that's inside the `try` too.)
+ */
+export function stored(storage?: Pick<Storage, "getItem">): IconId {
   try {
-    const id = storage?.getItem(ICON_KEY);
+    const id = (storage ?? globalThis.localStorage)?.getItem(ICON_KEY);
     return isIcon(id) ? id : DEFAULT_ICON;
   } catch {
     return DEFAULT_ICON;

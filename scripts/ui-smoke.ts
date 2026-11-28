@@ -1142,6 +1142,27 @@ if (sw) {
   console.log("– no service worker at this address (vite dev): the PWA checks are skipped. Run against a build or the deployed app.");
 }
 
+// 18a. A browser that won't give the app its storage ---------------------------------------------------------------
+{
+  // Site data blocked: even reaching for localStorage throws, as Chrome and Firefox do then. The app's
+  // settings are simply not there; the groups (IndexedDB) still are.
+  const page = await device("blocked");
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { configurable: true, get: () => { throw new DOMException("The operation is insecure.", "SecurityError"); } });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(BASE);
+  check("with localStorage blocked the app still starts", await visible(page, /see who owes whom/), errors);
+  await page.getByRole("button", { name: "New group" }).first().click();
+  await page.getByLabel("What's it for?").fill("No storage");
+  await page.getByLabel("Your name").fill("Pat");
+  await page.getByRole("button", { name: "Create group" }).click();
+  check("…and makes a group, with nothing thrown on the way", (await visible(page, "Nothing yet")) && errors.length === 0, errors);
+  await page.context().close();
+  contexts.splice(contexts.indexOf(page.context()), 1);
+}
+
 // 18b. Motion only where the phone can draw it -------------------------------------------------------------------
 check("a phone drawing 60 frames a second gets all the motion", (await alice.evaluate(() => document.documentElement.dataset.motion)) === "full", await alice.evaluate(() => document.documentElement.dataset.fps));
 {
