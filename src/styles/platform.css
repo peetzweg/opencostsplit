@@ -1,0 +1,263 @@
+/* ---------- Platform baseline (from otomo and qr-code-pocket) ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* The app is one screen-sized box; everything is placed inside it rather than against the viewport. */
+#root,
+#overlays {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* In Safari, the visible area as its toolbars and the keyboard come and go. */
+  height: 100dvh;
+}
+
+/* Installed: the screen's height, measured in src/viewport.ts; 100dvh until that has run. */
+.standalone #root,
+.standalone:not(.keyboard-up) #overlays {
+  height: var(--app-height, 100dvh);
+}
+
+#root {
+  background: var(--bg);
+}
+
+/* Trays and toasts. Only what's in it takes touches. With the keyboard up it is exactly the part of
+   the screen that can still be seen (further down, with the trays). */
+#overlays {
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* The keyboard arrives in steps as far as a page can tell: the visible area shrinks at once, then iOS
+   pans the page, then lets go again. Followed step by step, a tray jumps up, down and up. It glides to
+   wherever the visible area ends up instead, over about the time the keyboard takes. Only between the
+   measured heights while the keyboard is up: back to the full height (in dvh) Safari never finishes the
+   transition, and the tray is left hanging. (Both seen frame by frame in the simulator.) */
+html[data-motion="full"].keyboard-up #overlays,
+html[data-motion="light"].keyboard-up #overlays {
+  transition:
+    top 280ms var(--ease-sheet),
+    height 280ms var(--ease-sheet);
+}
+
+/* iOS 26, installed (WebKit bug 301108): a page no taller than the viewport loses the strip under the status bar. */
+@media (display-mode: standalone) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* Safari tints its toolbars from this: it has to be the page's own colour. */
+  background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Never a colour the browser or the system picks. Left to them, a caret, selected text and its handles,
+   and a form control's accent take whatever tint the device, the browser or the installed app has (iOS
+   draws a selection's handles in the caret's colour, and in the system's tint where none is set: blue
+   handles over plain text, seen in the simulator). All of it inherits from here; nothing below sets a
+   colour of its own for these. */
+:root {
+  caret-color: var(--label);
+  accent-color: var(--label);
+}
+
+::selection {
+  background: var(--selection);
+  color: inherit;
+}
+
+/* On a phone, a long press doesn't select plain text, as in an app: iOS draws that selection and its
+   handles in the system's tint whatever the page says (`::selection` and `caret-color` count only in a
+   field: blue handles over a paragraph, seen in the iOS 27 simulator, installed, after both were set).
+   Fields stay selectable, in our colours. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* Chrome fills a field it has filled in with its own blue, and Safari with its yellow: the field stays
+   the page's. (A background can't be set on an autofilled field; one that never arrives can.) */
+input:autofill,
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--label);
+  transition: background-color 0s 100000s;
+}
+
+body {
+  font: 17px/1.3 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--label);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+blockquote,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  font: inherit;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-touch-callout: none;
+}
+
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 16px or more, or iOS zooms the page on focus. Never maximum-scale: people need to zoom. */
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--label);
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input::placeholder {
+  color: var(--label-3);
+}
+
+/* A ring shows where the keyboard is, for someone using one (src/keys.ts says when). A finger or a
+   mouse already knows where it is: a tap never draws one. Safari counts a tapped menu as "focus
+   visible", and ringed the row behind the menu it had just opened. */
+:focus-visible {
+  outline: none;
+}
+
+[data-keys] :focus-visible {
+  outline: 2px solid var(--label);
+  outline-offset: 2px;
+}
+
+/* A ring is the shape of what it's around, a little way off it. Whatever has no shape of its own (a
+   line of text that's a link, a row, an icon) is round at the corners: never a hard rectangle. */
+:where(button, a, summary, [tabindex]) {
+  border-radius: 12px;
+}
+
+[data-keys] .text-button:focus-visible {
+  outline-offset: 0;
+}
+
+/* A text field shows it has focus with its caret. A menu or a date has no caret: the row or chip it sits in gets the ring. */
+[data-keys] input:focus-visible,
+[data-keys] select:focus-visible {
+  outline: none;
+}
+
+[data-keys] .switch-row input:focus-visible {
+  outline: 2px solid var(--label);
+  outline-offset: 2px;
+  border-radius: 19px;
+}
+
+/* The ring around a row of a form is the row as it's seen: the full width of the grey cell it's in,
+   and round where the cell is round. */
+.form-row {
+  position: relative;
+}
+
+[data-keys] .form-row:has(select:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0 -12px;
+  border: 2px solid var(--label);
+  border-radius: 14px;
+  pointer-events: none;
+}
+
+[data-keys] .tray .list .form-row:has(select:focus-visible)::after {
+  inset: 0 -16px;
+  border-radius: 6px;
+}
+
+[data-keys] .tray .list > li:first-child .form-row:has(select:focus-visible)::after {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+
+[data-keys] .tray .list > li:last-child .form-row:has(select:focus-visible)::after {
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+
+code {
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--fill);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.icon {
+  flex: none;
+  vertical-align: -0.22em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

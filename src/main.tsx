@@ -7,7 +7,7 @@ import { arrive } from "./handover";
 import { swapAtBoot } from "./pwa";
 import "./icon";
 import "./identity/me";
-import "./styles.css";
+import "./styles/index.css";
 import { App } from "./ui/App";
 
 // iOS only applies :active to what you touch once the page listens for touches at all.

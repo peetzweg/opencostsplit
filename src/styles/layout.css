@@ -1,0 +1,50 @@
+/* ---------- Layout helpers ---------- */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stack.tight,
+.tray-body > .stack.tight {
+  gap: 8px;
+}
+
+.center {
+  text-align: center;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.right {
+  text-align: right;
+  flex: none;
+}
+
+.muted {
+  color: var(--label-2);
+  font-weight: 400;
+}
+
+.footnote {
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--label-2);
+}
+
+.error-text {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--bad);
+}

@@ -1,0 +1,97 @@
+/* ---------- Buttons ---------- */
+
+/* Pressing is felt at once: things give under the finger, and spring back when let go. */
+.button,
+.chip,
+.icon-button,
+.tray-icon,
+.key,
+.objects button {
+  transition:
+    transform 320ms var(--spring),
+    background-color 300ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.button:active:not(:disabled),
+.chip:active {
+  transform: scale(0.96);
+  transition-duration: 0s;
+}
+
+.icon-button:active,
+.tray-icon:active,
+.objects button:active {
+  transform: scale(0.86);
+  transition-duration: 0s;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 26px;
+  border-radius: 26px;
+  font-weight: 700;
+  background: var(--fill);
+}
+
+/* Black on white, white on black. */
+.button.primary {
+  background: var(--label);
+  color: var(--bg);
+}
+
+.button.danger {
+  background: var(--bad);
+  color: #fff;
+}
+
+/* Nothing to go on with yet. Still a button: pressed, it points at what's missing. */
+.button[data-dim] {
+  opacity: 0.35;
+}
+
+.button.big {
+  min-height: 58px;
+  width: 100%;
+  border-radius: 29px;
+  font-size: 18px;
+}
+
+.text-button {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--label-3);
+  transition: opacity 140ms var(--ease-out);
+}
+
+.text-button:active {
+  opacity: 0.4;
+}
+
+.text-button.quiet {
+  color: var(--label-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-button.danger {
+  color: var(--bad);
+}
+
+.icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

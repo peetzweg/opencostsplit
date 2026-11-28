@@ -1,0 +1,81 @@
+/* ---------- Accessibility ---------- */
+
+/* Less motion: nothing slides, scales or springs. What's left are fades, which say the same thing
+   gently. (src/router.ts skips the page transitions, trays fade instead of sliding, and the boops and
+   flights in src/ui/play.ts don't run.) */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .segment-thumb,
+  .groups-thumb,
+  .avatar {
+    transition: none;
+  }
+
+  /* Changing group is a plain cross-fade: nothing rises. */
+  .pane-main .screen[data-enter] .scroll {
+    animation-name: fade;
+  }
+
+  .button:active:not(:disabled),
+  .chip:active,
+  .icon-button:active,
+  .tray-icon:active,
+  .key:active,
+  .objects button:active {
+    transform: none;
+  }
+
+  .caret[data-on] {
+    animation: none;
+  }
+
+  [data-settled] .expenses > li:not([data-landing]),
+  .list[data-settled] > li,
+  .groups[data-settled] > li,
+  [data-settled] > .day > .heading {
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .toast {
+    @starting-style {
+      transform: translateX(-50%);
+    }
+  }
+
+  .toast[data-leaving] {
+    transform: translateX(-50%);
+  }
+}
+
+/* Less transparency: the bar becomes a plain surface. */
+@media (prefers-reduced-transparency: reduce) {
+  .nav[data-scrolled] {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .dock {
+    background: var(--bg);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: var(--label-2);
+    --label-2: var(--label);
+  }
+
+  .nav[data-scrolled] {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

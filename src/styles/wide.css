@@ -1,0 +1,94 @@
+/* ---------- A wide window, a mouse, a keyboard ---------- */
+
+/*
+ * The decisions behind this section are in docs/desktop.md. In short: the list of groups stays on the
+ * left with the group beside it; a tray is a dialog near the top of the window instead of a sheet at
+ * the bottom; things answer to a mouse over them only where there is a mouse; and whatever was reached
+ * with the keyboard shows where it is.
+ */
+.panes {
+  --list: clamp(300px, 26vw, 360px);
+  display: grid;
+  grid-template-columns: var(--list) minmax(0, 1fr);
+  height: 100%;
+}
+
+/* A dialog belongs to what it's about: it sits over the group, in line with its column, not over the seam. */
+html:has(.panes) .tray-layer {
+  padding-left: calc(clamp(300px, 26vw, 360px) + 24px);
+}
+
+.pane-list,
+.pane-main {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pane-list {
+  border-right: 0.5px solid var(--separator);
+}
+
+.pane-main .screen {
+  max-width: 640px;
+}
+
+/* The list is right there: no way back to it is needed. */
+.pane-main .nav-back[data-to-list] {
+  display: none;
+}
+
+/* In its column the list is a list, not a title page: names a size down, and the one that's open marked. */
+.pane-list .large-title {
+  font-size: 34px;
+}
+
+.pane-list .groups > li + li {
+  border-top: 0;
+}
+
+.pane-list .group-row {
+  margin: 0 -14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.pane-list .group-name {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.pane-list .group-line {
+  margin-top: 3px;
+}
+
+/* Which group is open: one mark behind the rows, which slides to the row that's chosen. The tabs'
+   highlight in another place: the same curve, the same time (`.segment-thumb`). Home.tsx puts it where
+   the row is; its height follows only when two rows differ (a name on two lines). */
+.groups-wrap {
+  position: relative;
+}
+
+.groups {
+  position: relative;
+}
+
+.groups-thumb {
+  position: absolute;
+  top: 0;
+  left: -14px;
+  right: -14px;
+  height: 0;
+  border-radius: 16px;
+  background: var(--fill);
+  opacity: 0;
+  transition:
+    transform 260ms var(--ease-out),
+    height 260ms var(--ease-out);
+}
+
+/* The mark is the row's background: under the mouse it doesn't get a second one on top. */
+.pane-list .groups .group-row[aria-current]:hover {
+  background: transparent;
+}

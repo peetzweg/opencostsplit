@@ -1,0 +1,237 @@
+/* ---------- Lists ---------- */
+
+/* On the page a list is rows and hairlines, nothing around them. In a tray it's a grey cell. */
+.list > li {
+  position: relative;
+}
+
+.list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.row-link,
+.row-static {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.row-link {
+  transition: opacity 300ms var(--ease-out);
+}
+
+.row-link:active:not(:disabled) {
+  opacity: 0.45;
+  transition-duration: 0s;
+}
+
+.row-link > .icon:last-child {
+  color: var(--label-3);
+}
+
+.row-link.danger {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.row-title {
+  font-weight: 600;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.row-sub {
+  margin-top: 1px;
+  font-size: 15px;
+  color: var(--label-2);
+}
+
+.row-value {
+  flex: none;
+  color: var(--label-2);
+}
+
+.amount {
+  font-family: var(--display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.heading {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--label-2);
+}
+
+.tray .list {
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--fill);
+}
+
+.tray .row-link,
+.tray .row-static {
+  min-height: 54px;
+}
+
+.avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill-2);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 17px;
+  transition:
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    opacity 200ms var(--ease-out),
+    scale 300ms var(--spring);
+}
+
+/* Added by name, not joined yet: the circle is there, waiting for its person. Only on the People screen. */
+.avatar[data-hollow] {
+  background: none;
+  color: var(--label-2);
+  box-shadow: inset 0 0 0 0.5px transparent;
+  outline: 1.5px dashed var(--label-3);
+  outline-offset: -1.5px;
+}
+
+/* The experiment (src/identity/animals.ts): an animal in place of the letters, on its own soft colour. */
+.avatar[data-animal] {
+  background: var(--animal);
+}
+
+.avatar[data-animal] img {
+  display: block;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .avatar[data-animal] {
+    background: color-mix(in srgb, var(--animal) 84%, #000);
+  }
+}
+
+/* Picked from a list of people (who paid, who got it), an animal keeps its colour and gets a ring; in or
+   out of a split it's bright or faint, as the letters are. */
+.person[aria-pressed="true"] .avatar[data-animal],
+.hero-crowd .avatar[data-animal] {
+  background: var(--animal);
+}
+
+.people:not([data-mode]) .person[aria-pressed="true"] .avatar[data-animal] {
+  box-shadow:
+    0 0 0 2px var(--tray),
+    0 0 0 4px var(--label);
+}
+
+.animals {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px 4px;
+  justify-items: center;
+}
+
+.animals button {
+  display: flex;
+  border-radius: 50%;
+  transition: transform 320ms var(--spring);
+}
+
+.animals button:active {
+  transform: scale(0.9);
+  transition-duration: 0s;
+}
+
+.animals button[aria-checked="true"] .avatar {
+  box-shadow:
+    0 0 0 2.5px var(--bg),
+    0 0 0 5px var(--label);
+}
+
+.tray .animals button[aria-checked="true"] .avatar {
+  box-shadow:
+    0 0 0 2.5px var(--tray),
+    0 0 0 5px var(--label);
+}
+
+/* The objects: the only colour in the app. They sit straight on the page. */
+.thing {
+  flex: none;
+  display: block;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Our own are drawn with their shadow; the Fluent ones left are given one. */
+.thing[data-fluent] {
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.14));
+}
+
+.row-thing {
+  flex: none;
+}
+
+.add-mark {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill);
+}
+
+.waiting {
+  display: inline-flex;
+  vertical-align: -2px;
+}
+
+.activity-line {
+  font-size: 15px;
+}
+
+.activity-line b {
+  font-weight: 700;
+}
+
+/* New rows rise into place instead of popping in. Only once a list has settled: a screen arriving
+   doesn't animate everything in it. A row whose object is flying in holds still for it. */
+[data-settled] .expenses > li:not([data-landing]),
+.list[data-settled] > li,
+.groups[data-settled] > li,
+[data-settled] > .day > .heading {
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

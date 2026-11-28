@@ -1,0 +1,207 @@
+/* ---------- Group ---------- */
+
+.hero {
+  margin-top: -8px;
+  container-type: inline-size;
+}
+
+.hero-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+.hero-figure {
+  font-family: var(--display);
+  /* As big as it goes, and never wider than its line: an amount says how many characters it has
+     (GroupScreen.tsx), and one of them is about half an em wide in this face. */
+  font-size: min(76px, calc(100cqw / (var(--chars, 1) * 0.56)));
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-settled {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 48px;
+  line-height: 1.5;
+  letter-spacing: -0.035em;
+}
+
+/* A figure or a word: the same height either way, so nothing below moves when one becomes the other. */
+.hero-figure {
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+}
+
+/* Under the figure, the one thing it leaves open: who it goes to, or comes from. One line, as quiet as the label. */
+.hero-with {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Settling up, under the lines it goes through. The full width, and grey: the screen's black button is "Add expense". */
+.settle-up {
+  width: 100%;
+}
+
+.hero-crowd {
+  margin-top: 14px;
+}
+
+.drawn-check {
+  color: var(--label);
+}
+
+.drawn-check path {
+  stroke-dasharray: 1;
+}
+
+.hero-crowd {
+  display: flex;
+}
+
+.hero-crowd > span + span {
+  margin-left: -8px;
+}
+
+.hero-crowd .avatar {
+  background: var(--label);
+  color: var(--bg);
+  box-shadow: 0 0 0 2.5px var(--bg);
+}
+
+/* Said only when there's something to say: quiet, under the figure. */
+.status {
+  margin-top: -20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+.title-block .status {
+  margin-top: 6px;
+}
+
+.status[data-status="denied"] {
+  color: var(--bad);
+}
+
+/* "A few entries need a newer version" (src/ui/Newer.tsx), under the sync line when that shows too. */
+.status:not([hidden]) + .newer {
+  margin-top: 2px;
+}
+
+/* The segmented control: the highlight slides between the choices. */
+.segments {
+  position: relative;
+  display: flex;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.segment-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: 12px;
+  background: var(--thumb);
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.1),
+    0 1px 1px rgba(0, 0, 0, 0.04);
+  transition: transform 260ms var(--ease-out);
+}
+
+.segment {
+  position: relative;
+  flex: 1;
+  min-height: 40px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label-2);
+  transition: color 200ms var(--ease-out);
+}
+
+.segment[aria-selected="true"],
+.segment[aria-checked="true"] {
+  font-weight: 700;
+  color: var(--label);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Changing tabs: the new list fades in. Not when the screen itself is arriving. The same for what
+   turns up at the top with a group's first expense, and for the figure when it becomes words. */
+.panel[data-fade],
+.hero[data-fade],
+.segments[data-fade],
+.hero[data-fade] .hero-figure > * {
+  transition: opacity 200ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* Something went wrong and needs saying. */
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px 18px 6px;
+  border-radius: 18px;
+  background: var(--fill);
+  font-size: 15px;
+}
+
+.notice b {
+  font-weight: 700;
+}
+
+.notice .text-button {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 15px;
+}
+
+/* An object, one title, one sentence, one button. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 10vh 12px 0;
+}
+
+.empty .thing {
+  margin-bottom: 10px;
+}
+
+.empty h2 {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.empty p {
+  color: var(--label-2);
+  max-width: 300px;
+  margin-bottom: 14px;
+}

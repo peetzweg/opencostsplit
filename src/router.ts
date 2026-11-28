@@ -44,7 +44,7 @@ const pageOf = (r: Route) => (r.name === "group" || r.name === "expense" || r.na
 /**
  * Between the list of groups and a group, the group's name isn't drawn twice: it travels from its row
  * to the top of the group's screen, and back. One element carries the transition name at a time: the
- * row's name is given it here, the screen's title has it while `data-fly` is set (styles.css).
+ * row's name is given it here, the screen's title has it while `data-fly` is set (styles/transitions.css).
  */
 const NAME = "group-name";
 const rowName = (id: string) => document.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"] .fly-name`);
@@ -141,7 +141,7 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
       : to && motion === "push" && pageOf(previous) === "home"
         ? { id: to, kind: "stagger", at: performance.now() }
         : undefined;
-  // Beside the list the change is the pane's own (App.tsx, styles.css): the group that leaves fades while
+  // Beside the list the change is the pane's own (App.tsx, styles/arriving.css): the group that leaves fades while
   // the next arrives under it. Not a view transition: that one freezes the whole window for a picture of
   // it, a second one cuts the first short with a jump, and the list's highlight should slide meanwhile.
   if (motion === "none" || motion === "pane" || !canTransition()) return commit();

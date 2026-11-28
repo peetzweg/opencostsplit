@@ -1,0 +1,69 @@
+/* ---------- Moments ---------- */
+
+/* Movement that's there for the joy of it only runs for people who haven't asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  /* The last debt is paid: the check writes itself, and everyone hops in, one after the other. */
+  .hero[data-moment] .drawn-check path {
+    animation: draw 520ms 280ms var(--ease-out) both;
+  }
+
+  .hero[data-moment] .hero-settled {
+    animation: arrive 500ms var(--spring) both;
+  }
+
+  .hero[data-moment] .hero-crowd > span {
+    animation: hop 700ms var(--spring) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Settled in the tray: the mugs come together, the words arrive, and everyone hops in. Once. */
+  html[data-motion="full"] .settled-thing {
+    animation: clink 900ms var(--spring) both;
+  }
+
+  html[data-motion="full"] .settled-words {
+    animation: arrive 500ms 160ms var(--spring) both;
+  }
+
+  html[data-motion="full"] .settled .hero-crowd > span {
+    animation: hop 700ms var(--spring) both;
+  }
+}
+
+@keyframes clink {
+  0% {
+    transform: translateY(26px) scale(0.5) rotate(-18deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(-6px) scale(1.08) rotate(9deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) scale(0.98) rotate(-4deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(10px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes hop {
+  from {
+    transform: translateY(22px) scale(0.4);
+    opacity: 0;
+  }
+}

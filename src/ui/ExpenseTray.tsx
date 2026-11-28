@@ -270,7 +270,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
             <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), popIfNew(e.target.value))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
-          {/* One line, always (styles.css, "chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
+          {/* One line, always (styles/money.css, "chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
           <div className="chips chips-line" hidden={squeezed}>
             <button type="button" className="chip" aria-label={t("chip.paid", { who: who(payer), name: name(payer) })} onClick={() => setStep("payer")}>
               {rich("chip.paid", { who: who(payer), name: <span className="chip-name">{group.short(payer)}</span> })}

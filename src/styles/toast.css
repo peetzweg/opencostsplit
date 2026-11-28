@@ -1,0 +1,36 @@
+/* ---------- Toast ---------- */
+
+/* A pill at the top, the page's colours turned round. A transition, not keyframes: a new toast
+   replacing an old one retargets instead of restarting. (From bookblitz.) */
+.toast {
+  position: absolute;
+  z-index: 50;
+  top: calc(var(--safe-top) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 11px 20px;
+  border-radius: 22px;
+  background: var(--label);
+  color: var(--bg);
+  box-shadow: var(--float);
+  font-size: 15px;
+  font-weight: 700;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  transition:
+    opacity 300ms var(--ease-out),
+    transform 300ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* Leaving is quicker than arriving. */
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition-duration: 200ms;
+}

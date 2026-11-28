@@ -1,0 +1,110 @@
+/* ---------- A tray with less room than it wants ---------- */
+
+/* A keyboard, a small phone, a browser's bars: the tray may get less height than its content asks for.
+   Then what isn't being typed into gives way, a step at a time, until it fits (the steps are counted in
+   src/ui/tray.tsx, which measures; each class includes the ones before it):
+
+   1. the object shrinks, and the tray's own spacing tightens a little;
+   2. the object goes;
+   3. the figure becomes a line;
+   4. the title and the spacing tighten;
+   5. the keys of the pad, the button and the rows of a form get lower (never under 44 px, a finger's width).
+
+   The field with the caret and the button are never among them. The layout changes at once; what is
+   seen is each thing gliding from where it was to where it is now (also tray.tsx), drawn by the
+   compositor. With motion held back, it just changes. */
+.tight-1 .tray-head {
+  padding-top: 16px;
+}
+
+.tight-1 .tray-body {
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.tight-1 .tray-body > .stack {
+  gap: 12px;
+}
+
+.entry-thing {
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+.tight-1 .entry-thing {
+  width: 44px;
+  height: 44px;
+}
+
+/* Gone from the layout at once; to the eye it shrinks away where it stood. */
+.tight-2 .entry-thing {
+  height: 0;
+  align-items: flex-start;
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+}
+
+.tight-2 .entry-thing > span {
+  flex: none;
+  height: 44px;
+}
+
+.tight-3 .figure {
+  font-size: 32px;
+}
+
+.tight-4 .tray-head {
+  padding: 10px 14px 0 20px;
+}
+
+.tight-4 .tray-head h2 {
+  font-size: 18px;
+}
+
+.tight-4 .tray-body {
+  gap: 8px;
+  padding: 6px 16px 12px;
+}
+
+.tight-4 .tray-body > .stack {
+  gap: 8px;
+}
+
+.tight-5 .key {
+  height: 44px;
+  font-size: 25px;
+}
+
+.tight-5 .button.big {
+  min-height: 50px;
+}
+
+.tight-5 .title-input {
+  font-size: 28px;
+  min-height: 48px;
+}
+
+.tight-5 .row-link,
+.tight-5 .row-static,
+.tight-5 .form-row input,
+.tight-5 .form-row select,
+.tight-5 .add-person input {
+  min-height: 44px;
+}
+
+/* Letters that stay when a label changes slide to their new place; the rest come and go. */
+.morph {
+  display: inline-flex;
+  white-space: pre;
+}
+
+.morph > span {
+  display: inline-block;
+}
+
+/* A label that shares nothing with the one before just changes, with a short fade. */
+.morph[data-swapped] {
+  animation: fade 160ms var(--ease-out);
+}

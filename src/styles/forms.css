@@ -1,0 +1,77 @@
+/* ---------- Forms ---------- */
+
+/* A line of a form: the label on the left, what's chosen on the right. */
+.form-row {
+  gap: 16px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.form-label {
+  flex: none;
+  font-weight: 600;
+}
+
+.form-row input,
+.form-row select {
+  flex: 1;
+  min-height: 54px;
+  text-align: right;
+  text-align-last: right;
+}
+
+.form-row .form-value {
+  flex: 1;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--label-2);
+}
+
+.form-row select {
+  color: var(--label-2);
+  padding-right: 18px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--label-3) 50%), linear-gradient(135deg, var(--label-3) 50%, transparent 50%);
+  background-position:
+    calc(100% - 5px) 50%,
+    100% 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* A text field on its own. */
+.field-input,
+.search {
+  min-height: 54px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: var(--fill);
+}
+
+.search {
+  min-height: 46px;
+}
+
+/* The name of a new thing, typed large. */
+.title-input {
+  font-family: var(--display);
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-align: center;
+  min-height: 60px;
+}
+
+.add-person {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.add-person input {
+  min-height: 60px;
+}
+
+.add-person .text-button {
+  padding: 0;
+}

@@ -1,6 +1,6 @@
 # Open Cost Split on a computer
 
-Written 2026-11-26, round 5. The app was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is the last section of `src/styles.css`, `src/wide.ts`, `src/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseTray.tsx`.
+Written 2026-11-26, round 5. The app was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is `src/styles/wide.css`, `src/wide.ts`, `src/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseTray.tsx`.
 
 ## What the references say
 
@@ -25,7 +25,7 @@ Written 2026-11-26, round 5. The app was a phone layout. This is what it does in
    - The mark behind the open group's row is one element that slides to the chosen row, on the tabs' curve and in the tabs' time (260 ms, `--ease-out`). It only slides for a choice; when the list changes under it, it's put in place at once.
    - The group that was there stays in the pane for its fade (110 ms), over the one arriving (fades in and rises 4 px in 180 ms, 40 ms in). The bar and the button at the bottom are the same on every group, so they hold still.
    - The first time a group is shown since the app was opened, its parts arrive in a stagger: name, figure, tabs, the first rows, 30 ms apart. A group already shown gets the short fade only. Opened or reloaded on a group, nothing moves.
-   - It's CSS on the real screens, not a view transition, so five quick clicks never queue or jump: `Pane` in `App.tsx`, `Entrance` in `router.ts`, "Arriving" in `styles.css`.
+   - It's CSS on the real screens, not a view transition, so five quick clicks never queue or jump: `Pane` in `App.tsx`, `Entrance` in `router.ts`, `src/styles/arriving.css`.
 4. **The number pad stays, and the keyboard types into it.** The owner's words: "typing digits straight into the pad". Digits, the number pad's digits, either decimal mark, Backspace and Delete go to the amount, wherever the pad is (an expense, each person's amount, settling up, another payment); the key on screen gives as its key goes down, so it's plain where the typing went. The pad's keys never take the focus, so Enter after a click on one is still the tray's button (handbook `pwa/keyboard.md`). A letter starts the description. Enter is the tray's one button (Next, then Add). Escape closes. So `42.5` Enter `Dinner` Enter adds an expense. An amount can be pasted.
    - The pad no longer disappears while the description is being typed: that was to make room for a software keyboard, and there isn't one.
    - Keys are 48 px tall instead of 54, and 42 in a window under 800 px high, so the dialog's button is always in the window.

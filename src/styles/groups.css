@@ -1,0 +1,45 @@
+/* ---------- The list of groups ---------- */
+
+/* A group is its name, set large, and one line about where you stand. */
+.groups > li + li {
+  border-top: 0.5px solid var(--separator);
+}
+
+.group-row {
+  display: block;
+  padding: 18px 0;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.group-row:active {
+  opacity: 0.45;
+  transition-duration: 0s;
+}
+
+.group-name {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.group-line {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--label-2);
+}
+
+.group-line b {
+  color: var(--label);
+}
+
+/* A new group: there when it's wanted, and not what the screen is about. */
+.new-group {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border-radius: 22px;
+  font-size: 15px;
+}

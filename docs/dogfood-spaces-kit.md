@@ -208,7 +208,7 @@ Three things the owner hit on a real iPhone, two of them only in the app install
 
 ### A tray that gives way
 
-`fit` in `src/ui/tray.tsx` reads the room (the tray's computed `max-height`) and tries the steps in the page itself, nothing drawn in between, until the content fits: `tight-1` … `tight-5` in `styles.css`. The object shrinks, then goes; the figure becomes a line; the title and spacing tighten; the pad's keys, the button and form rows get lower (never under 44 px). If that still isn't enough, a list inside the tray gets shorter and scrolls on its own, so the button stays in view. It runs for every tray, with or without a keyboard: the amount step on an iPhone SE in Safari needs four steps for its pad.
+`fit` in `src/ui/tray.tsx` reads the room (the tray's computed `max-height`) and tries the steps in the page itself, nothing drawn in between, until the content fits: `tight-1` … `tight-5` in `src/styles/tight.css`. The object shrinks, then goes; the figure becomes a line; the title and spacing tighten; the pad's keys, the button and form rows get lower (never under 44 px). If that still isn't enough, a list inside the tray gets shorter and scrolls on its own, so the button stays in view. It runs for every tray, with or without a keyboard: the amount step on an iPhone SE in Safari needs four steps for its pad.
 
 The layout changes at once. What's seen is each piece gliding from where it was to where it is (a transform, 270 ms, the same curve as the tray's height), started from wherever it is if it's already moving. In the light and none tiers it just changes.
 

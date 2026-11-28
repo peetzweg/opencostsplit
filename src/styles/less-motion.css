@@ -1,0 +1,50 @@
+/* ---------- Less motion ---------- */
+
+/* A phone that isn't keeping up (src/tier.ts) gets what the compositor can draw on its own: the
+   tray's slide and short fades. The tray snaps to its new height instead of growing. */
+html[data-motion="light"] .tray-size,
+html[data-motion="none"] .tray-size {
+  transition: none;
+}
+
+html[data-motion="light"] .key,
+html[data-motion="light"] .button,
+html[data-motion="light"] .chip,
+html[data-motion="light"] .icon-button,
+html[data-motion="light"] .tray-icon,
+html[data-motion="light"] .objects button,
+html[data-motion="light"] .avatar {
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-out);
+}
+
+html[data-motion="light"] .entry-thing > span[data-pop],
+html[data-motion="light"] .hero[data-moment] .hero-crowd > span,
+html[data-motion="light"] .hero[data-moment] .hero-settled {
+  animation: fade 200ms var(--ease-out) both;
+}
+
+/* Asked for less motion: the tray fades in place. */
+html[data-motion="none"] .tray {
+  transition: opacity 180ms var(--ease-out);
+
+  @starting-style {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+html[data-motion="none"] .tray-layer[data-leaving] .tray {
+  transform: none;
+  opacity: 0;
+}
+
+html[data-motion="none"] .entry-thing > span[data-pop] {
+  animation: none;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

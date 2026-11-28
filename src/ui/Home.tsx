@@ -82,7 +82,7 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
 
 /**
  * Beside an open group, the list marks which one it is, and the mark slides from row to row the way the
- * highlight of the tabs does (the same curve and time: styles.css, `.groups-thumb`). It slides only when
+ * highlight of the tabs does (the same curve and time: styles/wide.css, `.groups-thumb`). It slides only when
  * another group is chosen. When it's the list that changed under it (a group added or gone, a new order,
  * a name that now takes two lines), it's put where its row is at once, as it is the first time it's drawn.
  */

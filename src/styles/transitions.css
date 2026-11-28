@@ -1,0 +1,122 @@
+/* ---------- Page transitions ---------- */
+
+/*
+ * Going into a screen it slides in from the right, over the one before, which gives way a little;
+ * going back is the same in reverse. A screen that replaces another (joining, leaving a group)
+ * fades and rises instead. Which one it is comes from src/router.ts, as `data-nav` on <html>.
+ * Trays and toasts are their own layer: they keep still, live, above the moving pages. Between the
+ * list and a group, the group's name is its own layer too, and travels from one place to the other.
+ */
+#overlays {
+  view-transition-name: overlays;
+}
+
+::view-transition-group(overlays) {
+  animation: none;
+  z-index: 4;
+}
+
+::view-transition-old(overlays) {
+  display: none;
+}
+
+::view-transition-new(overlays) {
+  animation: none;
+}
+
+html[data-fly] [data-fly-to] {
+  view-transition-name: group-name;
+}
+
+::view-transition-group(group-name) {
+  z-index: 3;
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-sheet);
+}
+
+/* The same words at both ends: show them once, growing, instead of two copies cross-fading. */
+::view-transition-old(group-name) {
+  display: none;
+}
+
+::view-transition-new(group-name) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+::view-transition-image-pair(root) {
+  isolation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+html[data-nav="push"]::view-transition-old(root) {
+  animation: page-under 280ms var(--ease-sheet) both;
+}
+
+html[data-nav="push"]::view-transition-new(root) {
+  animation: page-over 280ms var(--ease-sheet) both;
+}
+
+/* Not the same keyframes played backwards: that would turn the curve around too, and start slowly. */
+html[data-nav="pop"]::view-transition-old(root) {
+  z-index: 1;
+  animation: page-away 280ms var(--ease-sheet) both;
+}
+
+html[data-nav="pop"]::view-transition-new(root) {
+  animation: page-back 280ms var(--ease-sheet) both;
+}
+
+html[data-nav="fade"]::view-transition-old(root) {
+  animation: page-out 180ms var(--ease-out) both;
+}
+
+html[data-nav="fade"]::view-transition-new(root) {
+  animation: page-in 300ms var(--ease-out) both;
+}
+
+@keyframes page-over {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes page-under {
+  to {
+    transform: translateX(-30%);
+    opacity: 0.6;
+  }
+}
+
+@keyframes page-away {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes page-back {
+  from {
+    transform: translateX(-30%);
+    opacity: 0.6;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

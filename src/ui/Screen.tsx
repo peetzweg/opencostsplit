@@ -9,7 +9,7 @@ import { BackIcon } from "./icons";
  * the bar, for a screen whose content has a headline of its own. `flies` marks the title as the one
  * that travels here from the list of groups (see the router). `loading` holds the
  * screen back for a moment when it's navigated to, so it arrives with its content. `enter` says how
- * it arrives when it was gone to from inside the app (the router's `Entrance`; styles.css, "Arriving").
+ * it arrives when it was gone to from inside the app (the router's `Entrance`; styles/arriving.css).
  */
 export function Screen({ title, inline, flies, subtitle, onBack, backTo, action, dock, children, busy, loading, enter }: { enter?: string; title?: ReactNode; inline?: boolean; flies?: boolean; subtitle?: ReactNode; onBack?: () => void; backTo?: string; action?: ReactNode; dock?: ReactNode; children?: ReactNode; busy?: boolean; loading?: boolean }) {
   // Back to the list of groups: beside the list (a wide window), there's nowhere to go back to.

@@ -1,0 +1,203 @@
+/* ---------- Money ---------- */
+
+/* What an expense tray is about: its object, and the figure, as big as the tray allows. */
+.entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.entry-thing {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The picture is as big as the place it has. */
+.entry-thing > span,
+.entry-thing .thing {
+  width: 100%;
+  height: 100%;
+}
+
+.entry-thing > span {
+  padding: 2px;
+}
+
+/* The object pops in when the words point to a different one. */
+.entry-thing > span {
+  display: block;
+}
+
+.entry-thing > span[data-pop] {
+  animation: pop 500ms var(--spring) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.7) rotate(-10deg);
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+.figure {
+  font-family: var(--display);
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figure-button {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.typed {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.typed-sign {
+  color: var(--label-3);
+  white-space: pre;
+}
+
+.typed number-flow-react {
+  transition: color 200ms var(--ease-out);
+}
+
+.typed[data-empty] number-flow-react {
+  color: var(--label-3);
+}
+
+/* Where the next digit goes, drawn like a text field's caret. There is only ever one on
+   screen: while a real field has the keyboard (the description, a search, the date), that field's own
+   caret is the one, and this one is out of sight. */
+.caret {
+  align-self: center;
+  width: 3px;
+  height: 0.72em;
+  margin-left: 0.06em;
+  border-radius: 2px;
+  background: var(--label);
+  visibility: hidden;
+}
+
+.caret[data-on] {
+  visibility: visible;
+  animation: caret 1.1s steps(1) infinite;
+}
+
+.tray:has(input:focus, select:focus, textarea:focus) .caret {
+  visibility: hidden;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* With the caret in it, the field is empty: a caret in the middle of "What for?" reads as a mistake. */
+.what:focus::placeholder,
+.title-input:focus::placeholder {
+  color: transparent;
+}
+
+.what {
+  min-height: 44px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* What's been decided about the expense, each one a tap from being changed. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.chips[hidden] {
+  display: none;
+}
+
+/* Who paid, how it's split, when: one line, always, on the narrowest phone and in every language. No
+   wrapping and no scrolling. The words are short to begin with (a first name, "Today" or "23 Nov"); a
+   name that still doesn't fit gives way, with an ellipsis, and only the name. */
+.chips-line {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.chips-line > * {
+  flex: none;
+}
+
+.chips-line > .chip {
+  padding: 0 14px;
+}
+
+.chips-line > .chip:has(.chip-name) {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* The space between a name and the words around it is part of the line. */
+  white-space: pre;
+}
+
+.chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A phone as narrow as an iPhone SE: the line takes some of the tray's margin, and the chips a size
+   smaller and a little tighter, so a name as long as "Maximiliano" still fits beside "Gleich geteilt"
+   and "23. Nov." (measured at 375 px in English, German and Spanish). */
+@media (max-width: 400px) {
+  .chips-line {
+    gap: 5px;
+    margin-inline: -14px;
+  }
+
+  .chips-line > .chip {
+    padding: 0 11px;
+    font-size: 14px;
+  }
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 19px;
+  background: var(--fill);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chips-word {
+  font-size: 15px;
+  color: var(--label-2);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--label);
+  color: var(--bg);
+}

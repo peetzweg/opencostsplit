@@ -20,7 +20,7 @@ html[data-arrive-wait] #root {
   opacity: 0;
 }
 
-/* The new version comes in the way a fresh launch does: the first-visit stagger (styles.css, "Arriving"),
+/* The new version comes in the way a fresh launch does: the first-visit stagger (styles/arriving.css),
    rising on a phone too, the name included. On the list: the name, then the first six groups, one
    after the other. In a group: the name, the figure, the tabs, then the first rows (their `--step` comes
    from GroupScreen). A screen that's arriving on its own (gone to meanwhile) is left to that. */

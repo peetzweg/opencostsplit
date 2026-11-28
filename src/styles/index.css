@@ -1,0 +1,28 @@
+/* The app's one stylesheet, in sections. The cascade depends on their order: later sections override
+   earlier ones (the tray's tight steps the tray, a wide window the phone layout, less motion all motion),
+   so add a section where it belongs in this list, not at the end. */
+@import "./type.css";
+@import "./tokens.css";
+@import "./platform.css";
+@import "./screen.css";
+@import "./buttons.css";
+@import "./layout.css";
+@import "./lists.css";
+@import "./groups.css";
+@import "./group.css";
+@import "./forms.css";
+@import "./trays.css";
+@import "./tight.css";
+@import "./money.css";
+@import "./settle.css";
+@import "./day.css";
+@import "./toast.css";
+@import "./links.css";
+@import "./join.css";
+@import "./install.css";
+@import "./transitions.css";
+@import "./moments.css";
+@import "./wide.css";
+@import "./arriving.css";
+@import "./less-motion.css";
+@import "./accessibility.css";

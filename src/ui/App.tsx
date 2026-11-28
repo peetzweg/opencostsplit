@@ -39,7 +39,7 @@ function Page({ route }: { route: Route }) {
 
 /**
  * The pane beside the list. When it changes to another group, the one that was there stays for a moment,
- * fading, over the one that arrives (styles.css, `.pane-slot`): no hard cut. Only ever one on its way
+ * fading, over the one that arrives (styles/arriving.css, `.pane-slot`): no hard cut. Only ever one on its way
  * out: clicked through in a hurry, the one before last is simply dropped, so nothing queues up and two
  * groups are never left standing on top of each other. It's the real screen that fades, not a picture
  * of it, and it can't be reached while it goes (`inert`).

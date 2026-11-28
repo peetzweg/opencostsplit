@@ -1,0 +1,113 @@
+/* ---------- Screen ---------- */
+
+.screen {
+  position: relative;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* The bar: clear at the top of the page, a blurred material with a hairline once something is under it. (From bookblitz.) */
+.nav {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  height: calc(var(--safe-top) + 48px);
+  padding: var(--safe-top) calc(var(--safe-right) + 12px) 0 calc(var(--safe-left) + 12px);
+  border-bottom: 0.5px solid transparent;
+  transition:
+    background-color 200ms,
+    border-color 200ms;
+}
+
+.nav[data-scrolled] {
+  background: var(--material);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom-color: var(--separator);
+}
+
+.nav-title {
+  position: absolute;
+  left: 64px;
+  right: 64px;
+  bottom: 0;
+  height: 48px;
+  line-height: 48px;
+  text-align: center;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 200ms;
+  pointer-events: none;
+}
+
+.nav[data-scrolled] .nav-title,
+.nav[data-inline] .nav-title {
+  opacity: 1;
+}
+
+.nav-actions {
+  margin-left: auto;
+  display: flex;
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(var(--safe-top) + 56px) calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + 32px) calc(var(--safe-left) + var(--gutter));
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Room for the floating button. */
+.scroll[data-dock] {
+  padding-bottom: calc(var(--safe-bottom) + 120px);
+}
+
+/* Sections keep their height and the screen scrolls. Without this a list (overflow: hidden, so its
+   automatic minimum height is zero) is squashed instead, once the screen's content outgrows it. */
+.scroll > * {
+  flex-shrink: 0;
+}
+
+/* The page's name: the biggest words on it. */
+.large-title {
+  font-family: var(--display);
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+/* A name that travels between the list and its own screen keeps to the size of its words. */
+.fly-name {
+  display: inline-block;
+}
+
+/* The one button a screen is for. It floats; the list fades out under it. */
+.dock {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 32px calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + var(--gutter));
+  background: linear-gradient(to top, var(--bg) 55%, transparent);
+  pointer-events: none;
+}
+
+.dock > * {
+  pointer-events: auto;
+  box-shadow: var(--float);
+}

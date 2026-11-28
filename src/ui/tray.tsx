@@ -24,7 +24,7 @@ const VELOCITY_WINDOW_MS = 80;
 let pressed: Element | null = null;
 addEventListener("pointerdown", (e) => (pressed = e.target instanceof Element ? e.target.closest("button, a") : null), true);
 
-/** How far a tray's content gives way when there isn't room for it: the steps are in styles.css ("A tray with less room than it wants"). */
+/** How far a tray's content gives way when there isn't room for it: the steps are in styles/tight.css. */
 const STEPS = 5;
 /** A list in a tray never gets shorter than this: a row and most of the next. */
 const MIN_LIST = 96;
@@ -61,7 +61,7 @@ function held(by: number) {
  * first step and goes back from later ones (`onBack`). Drag it down by its top, tap outside or press
  * Escape to dismiss. Wrap whatever decides to show it in `<Trays>` so it also gets to leave.
  *
- * Coming up, going away, following the finger and changing height are all CSS (styles.css): the
+ * Coming up, going away, following the finger and changing height are all CSS (styles/trays.css): the
  * browser's compositor draws them, so they stay smooth when scripts are held to 30 frames a second.
  */
 export function Tray({ title, step = "", onClose, onBack, children }: { title: string; step?: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {

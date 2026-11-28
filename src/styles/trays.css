@@ -1,0 +1,174 @@
+/* ---------- Trays ---------- */
+
+/* A tray floats: a card clear of the screen's edges, as tall as the one thing in it. */
+.tray-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 calc(var(--safe-right) + 8px) max(8px, var(--safe-bottom)) calc(var(--safe-left) + 8px);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+/* With the keyboard up (src/viewport.ts) the layer is exactly what can be seen above it, there's no
+   home indicator to clear, and the tray gives way to fit (below). */
+.keyboard-up #overlays {
+  top: var(--overlay-top, 0px);
+  height: var(--overlay-height, 100dvh);
+}
+
+/* iOS pans the page under the keyboard to bring the field into view. The app behind the tray stays
+   where it was: panned, its heading lands under the clock. */
+.keyboard-up:has(.tray-layer) #root {
+  top: var(--overlay-top, 0px);
+}
+
+.keyboard-up .tray-layer {
+  padding-bottom: 8px;
+}
+
+/* (Installed, the visible part starts at the very top of the screen: the tray keeps clear of the clock.) */
+.keyboard-up .tray-size {
+  max-height: calc(var(--overlay-height, 100dvh) - var(--safe-top) - 16px);
+}
+
+/* On its way out, a tray no longer stands between the finger and the page. */
+.tray-layer[data-leaving] {
+  pointer-events: none;
+}
+
+/* Everything behind a tray is dimmed, not just the part the layer covers: with the keyboard up the layer
+   is the visible area as the page knows it, and iOS shows a little more than that (a strip between the
+   tray and the bar over the keyboard, where the page showed through undimmed). So the backdrop is laid
+   against the screen itself, and well past its edges. */
+.tray-scrim {
+  position: fixed;
+  inset: -100vh -100vw;
+  /* An image, not a colour: Safari on iOS 26 tints its status bar from the background colour of what's
+     fixed at the top edge, and keeps the grey after the tray has gone. A gradient it leaves alone. */
+  background: linear-gradient(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.32));
+  transition: opacity 420ms var(--ease-sheet);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.tray-layer[data-leaving] .tray-scrim {
+  opacity: 0;
+}
+
+.tray {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  background: var(--tray);
+  border-radius: 34px;
+  box-shadow: var(--float);
+  overflow: hidden;
+  will-change: transform;
+  /* Up from below the screen on the iOS sheet curve, and back the same way. A transition, so it
+     starts from wherever the tray is: let go of mid-drag, it carries on from under the finger. */
+  transition: transform 420ms var(--ease-sheet);
+
+  @starting-style {
+    transform: translateY(calc(100% + 48px));
+  }
+}
+
+.tray-layer[data-leaving] .tray {
+  transform: translateY(calc(100% + 48px));
+  transition-duration: 320ms;
+}
+
+/* As tall as what's in it (measured in src/ui/tray.tsx), and it grows and shrinks between steps.
+   Taller than the room there is, what's in it gives way (below); only when that isn't enough does it scroll. */
+.tray-size {
+  transition: height 270ms cubic-bezier(0.25, 1, 0.5, 1);
+  max-height: calc(100dvh - var(--safe-top) - max(8px, var(--safe-bottom)) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tray-inner {
+  position: relative;
+}
+
+/* The top of the tray is its handle: drag it down to dismiss. */
+.tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 20px 6px 24px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tray-head h2 {
+  min-width: 0;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tray-icon {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill);
+}
+
+.tray-icon > span {
+  display: inline-flex;
+}
+
+/* A 44 px target around a 34 px button. */
+.tray-icon::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.tray-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px 20px 20px;
+  transform-origin: 50% 0;
+}
+
+.tray-body > .stack {
+  gap: 18px;
+}
+
+/* A long list inside a tray scrolls on its own, so the button under it stays in reach. */
+.tray-scroll {
+  max-height: min(38vh, 320px, var(--tray-scroll-max, 100vh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tray-text {
+  padding: 0 4px;
+  color: var(--label-2);
+}
+
+.tray-text a {
+  color: var(--label);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

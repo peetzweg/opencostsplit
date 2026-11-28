@@ -1,0 +1,27 @@
+/* ---------- Links and QR ---------- */
+
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.link-card .footnote {
+  text-align: center;
+}
+
+.qr {
+  width: 208px;
+  height: 208px;
+  align-self: center;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.link-url {
+  min-height: 32px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--label-2);
+  text-overflow: ellipsis;
+}
