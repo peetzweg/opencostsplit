@@ -3,6 +3,7 @@ import { activityFeed, type FeedEntry } from "../../core/index.ts";
 import { rich, t, useLocale } from "../../i18n";
 import { timeAgo, type Group } from "./group";
 import { Waiting } from "./Expenses";
+import { useWindow } from "../windowed";
 
 export function ActivityList({ group }: { group: Group }) {
   const { state, members, me, currency } = group;
@@ -11,14 +12,17 @@ export function ActivityList({ group }: { group: Group }) {
   // How a line names people and amounts: the same until the people, you, the currency or the language change.
   // (The group's own helpers are made afresh with every change to the group, a status change included.)
   const say = useMemo(() => ({ name: group.name, who: group.who, pair: group.pair, money: group.money }), [members, me, currency, locale]);
+  // Only the lines on screen, and about a screen above and below, are in the page (ui/windowed.ts).
+  const items = useMemo(() => feed.map((a) => ({ key: a.id })), [feed]);
+  const { ref, start, end } = useWindow<HTMLUListElement>(items, { name: "activity", locale });
   if (!feed.length) return <p className="footnote">{t("activity.empty")}</p>;
   const shared = Boolean(group.space?.shared);
   // "5 minutes ago" is worked out when the list is drawn, as it always was; a row is drawn again for it at most once a minute.
   const minute = Math.floor(Date.now() / 60_000);
   return (
-    <ul className="list activity">
-      {feed.map((a) => (
-        <ActivityRow key={a.id} entry={a} say={say} shared={shared} minute={minute} />
+    <ul className="list activity" ref={ref}>
+      {feed.slice(start, end).map((a, k) => (
+        <ActivityRow key={a.id} entry={a} say={say} shared={shared} minute={minute} at={start + k + 1} of={feed.length} />
       ))}
     </ul>
   );
@@ -27,9 +31,9 @@ export function ActivityList({ group }: { group: Group }) {
 type Say = Pick<Group, "name" | "who" | "pair" | "money">;
 
 /** One line of the activity list, drawn again only when it, the way names are said, or the minute change. */
-const ActivityRow = memo(function ActivityRow({ entry: a, say, shared }: { entry: FeedEntry; say: Say; shared: boolean; minute: number }) {
+const ActivityRow = memo(function ActivityRow({ entry: a, say, shared, at, of }: { entry: FeedEntry; say: Say; shared: boolean; minute: number; at: number; of: number }) {
   return (
-    <li className="row-static">
+    <li className="row-static" data-w={a.id} aria-posinset={at} aria-setsize={of}>
       <div className="grow">
         <div className="activity-line">{line(a, say)}</div>
         <div className="row-sub">

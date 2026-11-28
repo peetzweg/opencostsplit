@@ -34,7 +34,8 @@
 }
 
 /* The first visit: the name, the figure, the tabs, then the list's first rows, 30 ms apart (the last
-   starts 240 ms after the first). Only at full motion: a phone that isn't keeping up, and anyone who
+   starts 240 ms after the first). The rows are those first drawn (`data-arrive`): one that scrolls into
+   the window meanwhile is simply there. Only at full motion: a phone that isn't keeping up, and anyone who
    asked for less, gets the short fade above, or nothing. */
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="full"] .pane-main .screen[data-enter="stagger"] .scroll {
@@ -57,13 +58,13 @@
     --step: 3;
   }
 
-  html[data-motion="full"] .pane-main .screen[data-enter="stagger"] :is(.title-block, .hero, .segments, .panel:not([data-rows]), .panel[data-rows] .heading, .panel[data-rows] .expenses > li) {
+  html[data-motion="full"] .pane-main .screen[data-enter="stagger"] :is(.title-block, .hero, .segments, .panel:not([data-rows]), .panel[data-rows] .heading[data-arrive], .panel[data-rows] .expenses > li[data-arrive]) {
     animation: part-up 300ms calc(40ms + var(--step) * 30ms) var(--ease-out) both;
   }
 
   /* On a phone the screen is sliding in from the right, and its name is already travelling to its place:
      the rest follows it in, each part a little behind the one above. */
-  html[data-motion="full"]:not(:has(.panes)) .screen[data-enter="stagger"] :is(.hero, .segments, .panel:not([data-rows]), .panel[data-rows] .heading, .panel[data-rows] .expenses > li) {
+  html[data-motion="full"]:not(:has(.panes)) .screen[data-enter="stagger"] :is(.hero, .segments, .panel:not([data-rows]), .panel[data-rows] .heading[data-arrive], .panel[data-rows] .expenses > li[data-arrive]) {
     animation: part-along 340ms calc(var(--step) * 30ms) var(--ease-out) both;
   }
 }

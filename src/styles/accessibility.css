@@ -34,10 +34,10 @@
     animation: none;
   }
 
-  [data-settled] .expenses > li:not([data-landing]),
+  [data-settled] .expenses > li[data-new]:not([data-landing]),
   .list[data-settled] > li,
   .groups[data-settled] > li,
-  [data-settled] > .day > .heading {
+  [data-settled] > .day > .heading[data-new] {
     @starting-style {
       transform: none;
     }

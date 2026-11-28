@@ -221,11 +221,13 @@
 }
 
 /* New rows rise into place instead of popping in. Only once a list has settled: a screen arriving
-   doesn't animate everything in it. A row whose object is flying in holds still for it. */
-[data-settled] .expenses > li:not([data-landing]),
+   doesn't animate everything in it. A row whose object is flying in holds still for it. In a group's
+   list only rows that are new to it (or moved to another day): `data-new`. A row that comes into the
+   window as the list is scrolled (ui/windowed.ts) was always there. */
+[data-settled] .expenses > li[data-new]:not([data-landing]),
 .list[data-settled] > li,
 .groups[data-settled] > li,
-[data-settled] > .day > .heading {
+[data-settled] > .day > .heading[data-new] {
   transition:
     opacity 240ms var(--ease-out),
     transform 240ms var(--ease-out);

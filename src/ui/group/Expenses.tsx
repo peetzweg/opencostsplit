@@ -10,6 +10,7 @@ import { PAYMENT_OBJECT } from "../../pictures/objects";
 import { usePictureOf } from "../../pictures/pictures";
 import { awaited, land } from "../../platform/play";
 import { expenseRows, expenseSections, type Row } from "../../view/expenses";
+import { useWindow } from "../windowed";
 
 /** How many of the list's rows arrive one by one: about what a screen shows under the figure. The rest come with the last. */
 const ROW_STEPS = 6;
@@ -36,6 +37,12 @@ export function Expenses({ group, id, stepFrom }: { group: Group; id: string; st
   const rows = useMemo(() => expenseRows(state), [state.expenses, state.payments]);
   const sections = useMemo(() => expenseSections(rows), [rows]);
   const order = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows]);
+  // The list as the window sees it: each day's heading, then its rows.
+  const items = useMemo(() => sections.flatMap(({ day, rows: today }) => [{ key: `day:${day}`, head: true }, ...today.map((r) => ({ key: keyOf(r) }))]), [sections]);
+  const { ref, start, end, isNew } = useWindow<HTMLDivElement>(items, { name: "expenses", locale });
+  // Arriving, the rows in the first window come in one by one; rows that come into it later were simply there.
+  const arriving = useRef<Set<string> | undefined>(undefined);
+  arriving.current ??= new Set(items.slice(start, end).map((it) => it.key));
   if (!rows.length)
     return (
       <section className="empty">
@@ -54,26 +61,37 @@ export function Expenses({ group, id, stepFrom }: { group: Group; id: string; st
       </section>
     );
   // Arriving: each row's place in the line, a day's heading with its first row.
-  const step = (r: Row | undefined) => (stepFrom === undefined || !r ? undefined : stepFrom + Math.min(order.get(r) ?? 0, ROW_STEPS - 1));
+  const step = (r: Row | undefined) => (stepFrom === undefined || !r || !arriving.current!.has(keyOf(r)) ? undefined : stepFrom + Math.min(order.get(r) ?? 0, ROW_STEPS - 1));
+  // Only what's in the window: each day that has something in it, with its heading if that's in it too.
+  let at = 0;
+  const shown = sections.flatMap(({ day, rows: today }) => {
+    const head = at;
+    at += today.length + 1;
+    if (at <= start || head >= end) return [];
+    return [{ day, today, head: head >= start, from: Math.max(0, start - head - 1), to: Math.min(today.length, end - head - 1) }];
+  });
   return (
-    <div className="stack" data-settled={settled}>
-      {sections.map(({ day, rows: today }) => (
+    <div className="stack" data-settled={settled} ref={ref}>
+      {shown.map(({ day, today, head, from, to }) => (
         <section key={day} className="day">
-          <h3 className="heading" style={stepStyle(step(today[0]))}>
-            {dayLabel(day)}
-          </h3>
+          {head && (
+            <h3 className="heading" data-w={`day:${day}`} data-new={isNew(`day:${day}`) ? "" : undefined} data-arrive={step(today[0]) === undefined ? undefined : ""} style={stepStyle(step(today[0]))}>
+              {dayLabel(day)}
+            </h3>
+          )}
           <ul className="list expenses">
-            {today.map((r) => {
+            {today.slice(from, to).map((r, k) => {
+              const place = { of: today.length, at: from + k + 1, fresh: isNew(keyOf(r)) };
               if ("payment" in r) {
                 const p = r.payment;
                 const title = t("row.payment", { pair: pair(p.from, p.to), from: name(p.from), to: name(p.to) });
-                return <PaymentRow key={p.id} group={id} id={p.id} title={title} waiting={p.pending && shared} amount={money(p.amount)} canEdit={canEdit} landing={awaited(p.id)} step={step(r)} locale={locale} />;
+                return <PaymentRow key={p.id} group={id} id={p.id} title={title} waiting={p.pending && shared} amount={money(p.amount)} canEdit={canEdit} landing={awaited(p.id)} step={step(r)} locale={locale} {...place} />;
               }
               const e = r.expense;
               const effect = effectOn(e, me);
               const { concept, variant } = pictureOf(e);
               const sub = t("row.paid", { who: who(e.payer), name: name(e.payer), amount: money(e.amount) });
-              return <ExpenseRow key={e.id} group={id} id={e.id} concept={concept} variant={variant} title={e.description} sub={sub} waiting={e.pending && shared} amount={effect !== 0 ? money(effect, true) : undefined} landing={awaited(e.id)} step={step(r)} locale={locale} />;
+              return <ExpenseRow key={e.id} group={id} id={e.id} concept={concept} variant={variant} title={e.description} sub={sub} waiting={e.pending && shared} amount={effect !== 0 ? money(effect, true) : undefined} landing={awaited(e.id)} step={step(r)} locale={locale} {...place} />;
             })}
           </ul>
         </section>
@@ -82,6 +100,8 @@ export function Expenses({ group, id, stepFrom }: { group: Group; id: string; st
   );
 }
 
+const keyOf = (r: Row) => ("payment" in r ? r.payment.id : r.expense.id);
+
 const stepStyle = (step: number | undefined) => (step === undefined ? undefined : ({ "--step": step } as CSSProperties));
 
 /**
@@ -89,11 +109,15 @@ const stepStyle = (step: number | undefined) => (step === undefined ? undefined 
  * when the group's status changes, a tray opens over it, or another row is added. (`locale`: its own
  * words, "Settling" and "Not sent yet", are in the language of the moment.)
  */
-type RowProps = { group: string; id: string; title: string; waiting: boolean; landing: boolean; step?: number; locale: string };
+type RowProps = { group: string; id: string; title: string; waiting: boolean; landing: boolean; step?: number; locale: string; of: number; at: number; fresh: boolean };
 
-const ExpenseRow = memo(function ExpenseRow({ group, id, concept, variant, title, sub, waiting, amount, landing, step }: RowProps & { concept: string; variant: number; sub: string; amount?: string }) {
+/** What every row's item carries: its key for the window, whether it's new (it rises into place), its place among the day's rows (only some are in the page), and its step when arriving. */
+const rowAttributes = ({ id, landing, step, of, at, fresh }: RowProps) => ({ "data-w": id, "data-new": fresh ? "" : undefined, "data-landing": landing ? "" : undefined, "data-arrive": step === undefined ? undefined : "", "aria-setsize": of, "aria-posinset": at, style: stepStyle(step) });
+
+const ExpenseRow = memo(function ExpenseRow(props: RowProps & { concept: string; variant: number; sub: string; amount?: string }) {
+  const { group, id, concept, variant, title, sub, waiting, amount } = props;
   return (
-    <li data-landing={landing ? "" : undefined} style={stepStyle(step)}>
+    <li {...rowAttributes(props)}>
       <button className="row-link" onClick={() => go(`/g/${group}/e/${id}`)}>
         <RowThing id={id} concept={concept} variant={variant} />
         <div className="grow">
@@ -108,9 +132,10 @@ const ExpenseRow = memo(function ExpenseRow({ group, id, concept, variant, title
   );
 });
 
-const PaymentRow = memo(function PaymentRow({ group, id, title, waiting, amount, canEdit, landing, step }: RowProps & { amount: string; canEdit: boolean }) {
+const PaymentRow = memo(function PaymentRow(props: RowProps & { amount: string; canEdit: boolean }) {
+  const { group, id, title, waiting, amount, canEdit } = props;
   return (
-    <li data-landing={landing ? "" : undefined} style={stepStyle(step)}>
+    <li {...rowAttributes(props)}>
       <button className="row-link" onClick={() => canEdit && go(`/g/${group}/pay?edit=${id}`)}>
         <RowThing id={id} concept={PAYMENT_OBJECT} variant={1} />
         <div className="grow">
