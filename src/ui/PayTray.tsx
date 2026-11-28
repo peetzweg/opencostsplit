@@ -13,7 +13,8 @@ import { Keypad, press, type Key } from "./keypad";
 import { PAYMENT_OBJECT } from "../pictures/objects";
 import { shake } from "./play";
 import { Tray } from "./tray";
-import { Money, Morph, Typed } from "./type";
+import { Money, Typed } from "./Money";
+import { Morph } from "./Morph";
 
 /** Record that someone handed someone money, outside the app: a settle-up. Or take such a record back. A tray over the group. */
 export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?: string; to?: string; amount?: number; paymentId?: string }) {

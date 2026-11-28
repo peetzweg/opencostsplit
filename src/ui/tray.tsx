@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { useTier } from "../tier";
 import { finePointer, isDialog } from "../wide";
 import { BackIcon, CloseIcon } from "./icons";
-import { Morph } from "./type";
+import { Morph } from "./Morph";
 
 export { AnimatePresence as Trays } from "motion/react";
 

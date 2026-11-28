@@ -14,7 +14,7 @@ import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icon
 import { PAYMENT_OBJECT, type Picture } from "../pictures/objects";
 import { usePictureOf } from "../pictures/pictures";
 import { awaited, boop, land } from "./play";
-import { Money } from "./type";
+import { Money } from "./Money";
 
 const tabs = () =>
   [

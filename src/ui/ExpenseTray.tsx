@@ -2,7 +2,7 @@ import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, type Expense, type ExpenseDraft } from "../core/index.ts";
+import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, trim, type Expense, type ExpenseDraft } from "../core/index.ts";
 import { language, rich, shortDay, t } from "../i18n";
 import { back } from "../router";
 import { useKeyboardUp } from "../viewport";
@@ -19,7 +19,8 @@ import { taught, useLearned, useTaught } from "../pictures/pictures";
 import { keyFor } from "../pictures/taught";
 import { boop, launch, shake } from "./play";
 import { Tray } from "./tray";
-import { Money, Morph, Typed } from "./type";
+import { Money, Typed } from "./Money";
+import { Morph } from "./Morph";
 
 type Step = "amount" | "payer" | "split" | "date" | "object" | "delete";
 
@@ -422,8 +423,5 @@ function PicturePicker({ description, current, query, onQuery, onPick }: { descr
     </>
   );
 }
-
-/** "12.00" as someone would have typed it: "12". ("12.50" stays.) */
-export const trim = (plain: string) => plain.replace(/\.0+$/, "");
 
 const label = (m: Member, me: string | undefined) => (m.id === me ? t("person.you", { name: displayName(m) }) : displayName(m));

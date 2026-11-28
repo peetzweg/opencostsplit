@@ -66,6 +66,9 @@ export function plainAmount(minor: number, currency: string): string {
   return digits ? `${sign}${text.slice(0, -digits)}.${text.slice(-digits)}` : sign + text;
 }
 
+/** "12.00" as someone would have typed it: "12". ("12.50" stays.) */
+export const trim = (plain: string) => plain.replace(/\.0+$/, "");
+
 /**
  * What someone typed, as minor units: "12", "12.5", "12,50", "1.234,56", "1,234.56", "1 234,5".
  * No floats on the way. Undefined if it isn't an amount, is negative, has more decimals than the

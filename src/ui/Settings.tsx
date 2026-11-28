@@ -12,7 +12,7 @@ import { FormRow } from "./controls";
 import { installLabel, InstallSteps } from "./install";
 import { DeviceLink } from "./share";
 import { Thing } from "./Thing";
-import { PasteLink } from "./Home";
+import { PasteLink } from "./PasteLink";
 import { haptic } from "./haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
