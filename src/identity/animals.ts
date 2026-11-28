@@ -1,4 +1,5 @@
 import { createStore, useStore } from "../store";
+import { readLocal, writeLocal } from "../platform/local";
 
 /**
  * An experiment, behind a switch: an animal for each person in place of their initials. Twenty of
@@ -47,20 +48,8 @@ export function animalFor(memberId: string): Animal {
 
 const STYLE = "split.avatars";
 const LAST = "split.animal";
-const read = (key: string) => {
-  try {
-    return localStorage.getItem(key) ?? undefined;
-  } catch {
-    return undefined;
-  }
-};
-const write = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Private mode: until the page is closed.
-  }
-};
+const read = (key: string) => readLocal(key) ?? undefined;
+const write = (key: string, value: string) => writeLocal(key, value);
 
 const asked = new URLSearchParams(location.search).get("avatars");
 if (asked === "animals" || asked === "initials") write(STYLE, asked);

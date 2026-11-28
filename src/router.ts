@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { inviteFromLocation, transferFromLocation } from "@peetzweg/spaces-kit/client";
 import { isWide } from "./wide";
+import { readLocal, writeLocal } from "./platform/local";
 
 export type Tab = "expenses" | "balances" | "activity";
 
@@ -53,13 +54,7 @@ const rowName = (id: string) => document.querySelector<HTMLElement>(`[data-group
  * address (and Settings, a tray over it) has no group in it, so the pane keeps showing the last one.
  */
 const LAST = "split.last";
-let lastGroup: string | undefined = (() => {
-  try {
-    return localStorage.getItem(LAST) ?? undefined;
-  } catch {
-    return undefined;
-  }
-})();
+let lastGroup: string | undefined = readLocal(LAST) ?? undefined;
 /** The group that was last on screen: what the pane beside the list shows when the address names none. */
 export const lastShownGroup = () => lastGroup;
 /** What the pane beside the list shows for a route. */
@@ -71,11 +66,8 @@ function remember(r: Route) {
   if (r.name === "group") lastTab = { id: r.id, tab: r.tab };
   if (!("id" in r) || r.id === lastGroup) return;
   lastGroup = r.id;
-  try {
-    localStorage.setItem(LAST, r.id);
-  } catch {
-    // Private mode: remembered until the page is closed.
-  }
+  // (Where storage is blocked, remembered until the page is closed.)
+  writeLocal(LAST, r.id);
 }
 
 /**

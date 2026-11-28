@@ -1,6 +1,7 @@
 import { lastName, onSpacesChanged, openSpace, peekSpace, store } from "@peetzweg/spaces-kit/client";
 import { cleanName } from "@peetzweg/spaces-kit/protocol";
 import { groupReducer } from "../core/index.ts";
+import { readLocal, writeLocal } from "../platform/local";
 import { animalsOn, isAnimal, lastAnimal, rememberAnimal, type Animal } from "./animals";
 import { changesFor } from "./identity";
 
@@ -18,20 +19,8 @@ import { changesFor } from "./identity";
  */
 const NAME_AT = "split.name.at";
 const ANIMAL_AT = "split.animal.at";
-const read = (key: string) => {
-  try {
-    return Number(localStorage.getItem(key)) || 0;
-  } catch {
-    return 0;
-  }
-};
-const write = (key: string, at: number) => {
-  try {
-    localStorage.setItem(key, String(at));
-  } catch {
-    // Private mode: until the page is closed.
-  }
-};
+const read = (key: string) => Number(readLocal(key)) || 0;
+const write = (key: string, at: number) => writeLocal(key, String(at));
 
 /** Every group this device is a member of, as it stands on this device, unsent changes included. */
 async function mine() {

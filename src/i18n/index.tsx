@@ -1,6 +1,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { Fragment, type ReactNode } from "react";
 import { currencyDigits, formatMoney } from "../core/money.ts";
+import { readLocal, writeLocal } from "../platform/local";
 import { createStore, useStore } from "../store";
 import { de } from "./de";
 import { en, type MessageKey, type Messages } from "./en";
@@ -72,12 +73,8 @@ export function resolveLocale(choice: LanguageChoice, device = deviceLocale(), p
 }
 
 const stored = (): LanguageChoice => {
-  try {
-    const value = localStorage.getItem(STORED);
-    return value && value in LANGUAGES ? (value as Lang) : "auto";
-  } catch {
-    return "auto";
-  }
+  const value = readLocal(STORED);
+  return value && value in LANGUAGES ? (value as Lang) : "auto";
 };
 
 const state = createStore(resolveLocale(stored()));
@@ -85,12 +82,8 @@ const apply = () => typeof document !== "undefined" && (document.documentElement
 apply();
 
 export function setLanguage(choice: LanguageChoice) {
-  try {
-    if (choice === "auto") localStorage.removeItem(STORED);
-    else localStorage.setItem(STORED, choice);
-  } catch {
-    // Private mode: the choice lasts until the page is closed.
-  }
+  // (Where storage is blocked, the choice lasts until the page is closed.)
+  writeLocal(STORED, choice === "auto" ? null : choice);
   compiled.clear();
   marks.clear();
   formats.clear();
