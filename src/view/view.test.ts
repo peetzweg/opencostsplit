@@ -4,11 +4,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Member } from "@peetzweg/spaces-kit/protocol";
-import { draftExpense, groupReducer, type Expense, type GroupState, type Payment } from "../core/index.ts";
+import { draftExpense, groupReducer, parseExpense, REFUSED, type Expense, type GroupState, type Payment } from "../core/index.ts";
 import { setLanguage, t } from "../i18n/index.tsx";
 import { expenseRows, expenseSections } from "./expenses.ts";
 import { heroOf } from "./hero.ts";
-import { rejectedWhat, rejectedWhy } from "./rejected.ts";
+import { REASONS, rejectedWhat, rejectedWhy } from "./rejected.ts";
 import { headlineOf, summaryOf } from "./summary.ts";
 
 const [ANNA, BOB, CARL] = ["anna-000", "bob-0000", "carl-000"] as const;
@@ -168,4 +168,20 @@ test("headline: nothing read yet, settled, nothing yet, owed, owe", () => {
   assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 0 }), { key: "home.row.nothing" });
   assert.deepEqual(headlineOf({}, { people: 2, mine: 250, expenses: 1 }), { key: "home.row.owed", amount: 250 });
   assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1 }), { key: "home.row.owe", amount: 250 });
+});
+
+test("refused: every sentence the rules can refuse with has a message, in English, German and Spanish", async () => {
+  const { de } = await import("../i18n/de.ts");
+  const { en } = await import("../i18n/en.ts");
+  const { es } = await import("../i18n/es.ts");
+  for (const [name, sentence] of Object.entries(REFUSED)) {
+    const key = REASONS[sentence];
+    assert.ok(key, `${name} has no message`);
+    for (const [lang, dict] of Object.entries({ en, de, es })) assert.ok((dict as Record<string, string | undefined>)[key]?.trim(), `${key} in ${lang}`);
+  }
+});
+
+test("refused: the split sentence is the one parseExpense really says", () => {
+  const body = draftExpense({ description: "Taxi", amount: 900, payer: ANNA, date: "2026-11-01", split: { mode: "equal", among: [ANNA, BOB] } }, "e1") as unknown as Record<string, unknown>;
+  assert.equal(parseExpense({ ...body, split: { mode: "by-moonlight" } }, "e1", "add"), REFUSED.split);
 });

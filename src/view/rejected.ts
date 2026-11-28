@@ -1,24 +1,25 @@
 import type { RejectedOp } from "@peetzweg/spaces-kit/client";
+import { REFUSED } from "../core/index.ts";
 import type { MessageKey } from "../i18n/en.ts";
 
 /** A message and what goes into it. */
 export type Line = { key: MessageKey; values?: Record<string, string | number | undefined> };
 
 /** What the server says when it refuses a change (src/core/rules.ts), in the reader's language. Anything else is shown as it came. */
-const REASONS: Record<string, MessageKey> = {
-  "this expense was deleted in the meantime": "reason.deleted",
-  "someone else changed this expense in the meantime": "reason.changed",
-  "the currency can't change once there are expenses": "reason.currencyFixed",
-  "the currency is a three-letter code, like EUR": "reason.currency",
-  "there's no such expense": "reason.noExpense",
-  "there's no such payment": "reason.noPayment",
-  "you can look, but not change anything here": "reason.viewer",
-  "unknown op version; update the app": "reason.update",
-  "unknown op kind; update the app": "reason.update",
-  "unknown kind of split; update the app": "reason.update",
-  "whoever paid isn't in this group": "reason.notMember",
-  "someone in the split isn't in this group": "reason.notMember",
-  "a payment is between two people in this group": "reason.notMember",
+export const REASONS: Record<string, MessageKey> = {
+  [REFUSED.deleted]: "reason.deleted",
+  [REFUSED.changed]: "reason.changed",
+  [REFUSED.currencyFixed]: "reason.currencyFixed",
+  [REFUSED.currency]: "reason.currency",
+  [REFUSED.noExpense]: "reason.noExpense",
+  [REFUSED.noPayment]: "reason.noPayment",
+  [REFUSED.viewer]: "reason.viewer",
+  [REFUSED.version]: "reason.update",
+  [REFUSED.kind]: "reason.update",
+  [REFUSED.split]: "reason.update",
+  [REFUSED.payer]: "reason.notMember",
+  [REFUSED.among]: "reason.notMember",
+  [REFUSED.between]: "reason.notMember",
 };
 
 /** What the refused change was, said the way the person who made it would recognise it. */

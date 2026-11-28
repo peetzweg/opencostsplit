@@ -16,13 +16,35 @@ export interface RuleContext {
 }
 
 /**
+ * The refusals a person can meet in normal use, by name. The sentences are what goes over the wire (the
+ * protocol has no codes yet), so they don't change; the app shows each in the reader's language by
+ * looking it up from these (src/view/rejected.ts), and a test checks that every one has a message in all
+ * three languages. `split` is said by `parseExpense` (ops.ts), which can't import this file.
+ */
+export const REFUSED = {
+  version: "unknown op version; update the app",
+  kind: "unknown op kind; update the app",
+  split: "unknown kind of split; update the app",
+  viewer: "you can look, but not change anything here",
+  noExpense: "there's no such expense",
+  noPayment: "there's no such payment",
+  deleted: "this expense was deleted in the meantime",
+  changed: "someone else changed this expense in the meantime",
+  payer: "whoever paid isn't in this group",
+  among: "someone in the split isn't in this group",
+  between: "a payment is between two people in this group",
+  currency: "the currency is a three-letter code, like EUR",
+  currencyFixed: "the currency can't change once there are expenses",
+} as const;
+
+/**
  * The server-side check for every app op (the Durable Object's `canApply`): true, or a sentence for
  * whoever wrote it. The web app and the CLI run the same arithmetic before sending, so a refusal here
  * means a stale device (the expense was deleted meanwhile), a viewer, or a client that isn't ours.
  */
 export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ctx: RuleContext): true | string {
-  if ((op.v ?? 1) !== OP_VERSION) return "unknown op version; update the app";
-  if (RANK[ctx.author.role] < RANK.editor) return "you can look, but not change anything here";
+  if ((op.v ?? 1) !== OP_VERSION) return REFUSED.version;
+  if (RANK[ctx.author.role] < RANK.editor) return REFUSED.viewer;
   const refersTo = (type: "expense" | "payment") => {
     const id = (op.body as { id?: unknown } | null)?.id;
     const entry = typeof id === "string" ? ctx.entry(id) : undefined;
@@ -34,41 +56,41 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
       let id = op.id;
       if (op.kind === "expense.edit") {
         const existing = refersTo("expense");
-        if (!existing) return "there's no such expense";
-        if (existing.removed) return "this expense was deleted in the meantime";
+        if (!existing) return REFUSED.noExpense;
+        if (existing.removed) return REFUSED.deleted;
         // Made without having seen a newer change by someone else (offline for days, say): refused,
         // so the newer one isn't silently undone. Without `seen` (an older client) the last edit wins.
-        if (op.seen !== undefined && existing.changedSeq !== undefined && existing.changedSeq > op.seen && existing.changedBy !== ctx.author.id) return "someone else changed this expense in the meantime";
+        if (op.seen !== undefined && existing.changedSeq !== undefined && existing.changedSeq > op.seen && existing.changedBy !== ctx.author.id) return REFUSED.changed;
         id = (op.body as { id: string }).id;
       }
       const expense = parseExpense(op.body, id, op.kind === "expense.edit" ? "edit" : "add");
       if (typeof expense === "string") return expense;
-      if (!ctx.member(expense.payer)) return "whoever paid isn't in this group";
-      if (!Object.keys(expense.owed).every((m) => ctx.member(m))) return "someone in the split isn't in this group";
+      if (!ctx.member(expense.payer)) return REFUSED.payer;
+      if (!Object.keys(expense.owed).every((m) => ctx.member(m))) return REFUSED.among;
       return true;
     }
     case "expense.remove": {
       const removal = parseRemoval(op.body);
       if (typeof removal === "string") return removal;
-      return refersTo("expense") ? true : "there's no such expense";
+      return refersTo("expense") ? true : REFUSED.noExpense;
     }
     case "payment.add": {
       const payment = parsePayment(op.body);
       if (typeof payment === "string") return payment;
-      if (!ctx.member(payment.from) || !ctx.member(payment.to)) return "a payment is between two people in this group";
+      if (!ctx.member(payment.from) || !ctx.member(payment.to)) return REFUSED.between;
       return true;
     }
     case "payment.remove": {
       const removal = parseRemoval(op.body);
       if (typeof removal === "string") return removal;
-      return refersTo("payment") ? true : "there's no such payment";
+      return refersTo("payment") ? true : REFUSED.noPayment;
     }
     case "avatar.set": {
       const avatar = parseAvatar(op.body);
       return typeof avatar === "string" ? avatar : true;
     }
     default:
-      return "unknown op kind; update the app";
+      return REFUSED.kind;
   }
 }
 
@@ -83,10 +105,10 @@ export function canChangeSettings(body: unknown, ctx: { info: unknown; hasEntrie
   const extra = Object.keys(info).find((k) => k !== "currency" && k !== "x");
   if (extra !== undefined) return `the group's settings have no field "${extra.slice(0, 40)}"; other data goes in "x"`;
   const { currency, x } = info as { currency?: unknown; x?: unknown };
-  if (!isCurrency(currency)) return "the currency is a three-letter code, like EUR";
+  if (!isCurrency(currency)) return REFUSED.currency;
   const ext = parseExtension(x);
   if (typeof ext === "string") return ext;
-  if (ctx.hasEntries && currency !== currencyOf(ctx.info)) return "the currency can't change once there are expenses";
+  if (ctx.hasEntries && currency !== currencyOf(ctx.info)) return REFUSED.currencyFixed;
   return true;
 }
 
