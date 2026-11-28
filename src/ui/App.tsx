@@ -9,7 +9,7 @@ import { GroupScreen } from "./GroupScreen";
 import { Home } from "./Home";
 import { Arrive, Join } from "./Join";
 import { PayTray } from "./PayTray";
-import { PeopleScreen } from "./People";
+import { PeopleScreen } from "./people/PeopleScreen";
 import { SettleTray } from "./Settle";
 import { Trays } from "./tray";
 import { Toaster } from "./toast";
