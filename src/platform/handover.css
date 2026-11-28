@@ -20,6 +20,12 @@ html[data-arrive-wait] #root {
   opacity: 0;
 }
 
+/* A screen still reading its data is drawn before it has it (on iOS, a frame or two): during an arrival
+   it waits unseen, so nothing is shown and then taken away when its parts start to arrive. */
+html[data-arrive="full"] .screen[data-loading] {
+  opacity: 0;
+}
+
 /* The new version comes in the way a fresh launch does: the first-visit stagger (styles/arriving.css),
    rising on a phone too, the name included. On the list: the name, then the first six groups, one
    after the other. In a group: the name, the figure, the tabs, then the first rows (their `--step` comes

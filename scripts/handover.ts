@@ -232,6 +232,7 @@ try {
     console.log(`  plain page colour for ${Math.round(dark * 1000)} ms`);
     check(`${name}: the screen goes to the plain page colour in between`, blank > 0);
     check(`${name}: …only for a moment (under 1.5 s)`, dark < 1.5, { seconds: dark });
+    check(`${name}: …and once the new version shows, it never goes back to blank (nothing drawn, then taken away)`, firstIn > 0 && !stats.slice(firstIn + 1).some((s) => s.content < 0.005));
     check(`${name}: …fading there, not cut`, fadingOut);
     check(`${name}: …and the new version comes in over several frames`, comingIn >= 2, { comingIn });
     // A computer: a hidden tab's timers still run, so it's swapped while nobody looks, and comes in when shown.
