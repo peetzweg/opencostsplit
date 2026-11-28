@@ -10,6 +10,7 @@ import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from 
 import { setAnimals, useAnimals } from "../identity/animals";
 import { FormRow } from "./controls";
 import { installLabel, InstallSteps } from "./install";
+import { Later } from "./later";
 import { DeviceLink } from "./share";
 import { Thing } from "./Thing";
 import { PasteLink } from "./PasteLink";
@@ -106,7 +107,11 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
       )}
       {step === "device" && <DeviceLink />}
       {step === "paste" && <PasteLink onDone={onClose} />}
-      {step === "install" && <InstallSteps />}
+      {step === "install" && (
+        <Later>
+          <InstallSteps />
+        </Later>
+      )}
       {step === "icon" && <IconPicker />}
       {step === "pictures" && <YourPictures />}
       {step === "about" && (

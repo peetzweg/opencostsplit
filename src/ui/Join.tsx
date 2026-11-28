@@ -10,7 +10,7 @@ import { AnimalPicker, Avatar } from "./Avatar";
 import { Screen } from "./Screen";
 import { Thing } from "./Thing";
 import { setMyAnimal, setMyName } from "../identity/me";
-import { Tray, Trays } from "./tray";
+import { Tray, Trays } from "./trays";
 import { haptic } from "../platform/haptics";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */

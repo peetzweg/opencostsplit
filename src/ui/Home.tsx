@@ -16,8 +16,10 @@ import { haptic } from "../platform/haptics";
 import { GearIcon, PlusIcon } from "./icons";
 import { setMyName } from "../identity/me";
 import { PasteLink } from "./PasteLink";
-import { SettingsTray } from "./Settings";
-import { Tray, Trays } from "./tray";
+import { Later, later } from "./later";
+import { Tray, Trays } from "./trays";
+
+const SettingsTray = later(() => import("./Settings").then((m) => m.SettingsTray));
 
 /** The currency people around here most likely use, from the browser's region. */
 function localCurrency(): string {
@@ -219,10 +221,16 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
         )}
         {tray === "install" && (
           <Tray key="install" title={installLabel()} onClose={close}>
-            <InstallSteps />
+            <Later>
+              <InstallSteps />
+            </Later>
           </Tray>
         )}
-        {settings && <SettingsTray key="settings" onClose={() => back("/")} />}
+        {settings && (
+          <Later key="settings">
+            <SettingsTray onClose={() => back("/")} />
+          </Later>
+        )}
       </Trays>
     </Screen>
   );

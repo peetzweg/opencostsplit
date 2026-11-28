@@ -1,18 +1,21 @@
-import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { useLocale } from "../i18n";
 import { lastShownGroup, paneKey, tabBehind, useRoute, type Route } from "../platform/router";
 import { useWide } from "../platform/wide";
-import { ExpenseTray } from "./ExpenseTray";
 import { GroupScreen } from "./group/GroupScreen";
 import { Home } from "./Home";
 import { Arrive, Join } from "./Join";
-import { PayTray } from "./PayTray";
-import { PeopleScreen } from "./people/PeopleScreen";
-import { SettleTray } from "./Settle";
-import { Trays } from "./tray";
+import { Later, later } from "./later";
+import { Screen } from "./Screen";
+import { Trays } from "./trays";
 import { Toaster } from "./toast";
+
+// After the first paint (ui/later.tsx): what isn't on the first screen.
+const ExpenseTray = later(() => import("./ExpenseTray").then((m) => m.ExpenseTray));
+const PayTray = later(() => import("./PayTray").then((m) => m.PayTray));
+const SettleTray = later(() => import("./Settle").then((m) => m.SettleTray));
+const PeopleScreen = later(() => import("./people/PeopleScreen").then((m) => m.PeopleScreen));
 
 /** One screen at a time, picked by the address. */
 function Page({ route }: { route: Route }) {
@@ -31,7 +34,12 @@ function Page({ route }: { route: Route }) {
     case "settle":
       return <GroupScreen key={route.id} id={route.id} tab={route.name === "pay" && route.paymentId ? "expenses" : tabBehind(route.id)} />;
     case "people":
-      return <PeopleScreen key={route.id} id={route.id} />;
+      // (Still on its way: the screen waits, as one reading its data does, and the change of screen waits for it.)
+      return (
+        <Later key={route.id} fallback={<Screen backTo={`/g/${route.id}`} loading />}>
+          <PeopleScreen id={route.id} />
+        </Later>
+      );
     default:
       return <Home settings={route.name === "settings"} />;
   }
@@ -91,8 +99,7 @@ export function App() {
   // The list's own address names no group: the pane keeps the one that was there, or shows the first.
   const shown = "id" in route ? route.id : (spaces?.find((s) => s.id === lastShownGroup()) ?? spaces?.[0])?.id;
   return (
-    // Under "reduce motion" things fade instead of moving.
-    <MotionConfig reducedMotion="user">
+    <>
       {paned ? (
         <div className="panes">
           <aside className="pane-list">
@@ -104,11 +111,23 @@ export function App() {
         <Page route={route} />
       )}
       <Trays>
-        {route.name === "expense" && <ExpenseTray key={key} id={route.id} expenseId={route.expenseId} />}
-        {route.name === "settle" && <SettleTray key={key} id={route.id} from={route.from} to={route.to} mine={route.mine} />}
-        {route.name === "pay" && <PayTray key={key} id={route.id} from={route.from} to={route.to} amount={route.amount} paymentId={route.paymentId} />}
+        {route.name === "expense" && (
+          <Later key={key}>
+            <ExpenseTray id={route.id} expenseId={route.expenseId} />
+          </Later>
+        )}
+        {route.name === "settle" && (
+          <Later key={key}>
+            <SettleTray id={route.id} from={route.from} to={route.to} mine={route.mine} />
+          </Later>
+        )}
+        {route.name === "pay" && (
+          <Later key={key}>
+            <PayTray id={route.id} from={route.from} to={route.to} amount={route.amount} paymentId={route.paymentId} />
+          </Later>
+        )}
       </Trays>
       <Toaster />
-    </MotionConfig>
+    </>
   );
 }

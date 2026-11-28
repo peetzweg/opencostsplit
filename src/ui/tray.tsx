@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, usePresence } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, usePresence } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
@@ -7,7 +7,12 @@ import { finePointer, isDialog } from "../platform/wide";
 import { BackIcon, CloseIcon } from "./icons";
 import { Morph } from "./Morph";
 
-export { AnimatePresence as Trays } from "motion/react";
+/** Where trays come and go: each one that's taken away gets to leave first. Under "reduce motion" they fade instead of moving. */
+export const Trays = ({ children }: { children?: ReactNode }) => (
+  <MotionConfig reducedMotion="user">
+    <AnimatePresence>{children}</AnimatePresence>
+  </MotionConfig>
+);
 
 /**
  * Between steps the old one is gone before the new one is there to read: a quick fade out, then the

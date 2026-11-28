@@ -154,6 +154,20 @@ await alice.evaluate(() => document.fonts.ready);
 await shot(alice, "home-empty");
 check("nothing scrolls sideways at 390 px", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 
+// The trays come after the first paint (ui/later.tsx) and still open at once: tapped the moment the first screen is there.
+{
+  const quick = await device("quick");
+  await quick.goto(BASE);
+  const button = quick.getByRole("button", { name: "New group" });
+  await button.waitFor();
+  const started = Date.now();
+  await button.click();
+  const opened = await seen(tray(quick).getByLabel("What's it for?").waitFor({ timeout: 3000 }));
+  const ms = Date.now() - started;
+  check("a tray opens at once, even tapped the moment the first screen is there", opened && ms < 400, `${ms} ms`);
+  await quick.context().close();
+}
+
 // 2. A group made on this device only ----------------------------------------------------------------
 await alice.getByRole("button", { name: "New group" }).click();
 await alice.getByLabel("What's it for?").fill("Lisbon trip");
@@ -1411,6 +1425,25 @@ if (sw) {
   await startExpense(pwa, "Candles", "4.50");
   await save(pwa);
   check("…and it takes an expense", await seen(expenseRow(pwa, "Candles").waitFor()));
+  // Everything that comes after the first paint (the trays, People, Settings, the install guide) is kept for offline too.
+  await expenseRow(pwa, "Candles").click();
+  check("…offline, an expense opens for editing", await seen(tray(pwa).waitFor({ timeout: 5000 })));
+  await tray(pwa).getByRole("button", { name: /^When: / }).click();
+  check("…its day opens on the calendar", await seen(tray(pwa).locator(".dates").waitFor({ timeout: 5000 })));
+  await trayBack(pwa);
+  await tray(pwa).getByRole("button", { name: "Choose a picture" }).click();
+  check("…and so do the pictures to choose from", await seen(tray(pwa).getByLabel("Search pictures").waitFor({ timeout: 5000 })));
+  await trayBack(pwa);
+  await closeSheet(pwa);
+  await pwa.locator(".tray-layer").waitFor({ state: "detached" });
+  await people(pwa);
+  check("…People opens offline", await seen(pwa.locator(".members").waitFor({ timeout: 5000 })));
+  await backButton(pwa);
+  await backButton(pwa);
+  await pwa.getByRole("button", { name: "Settings" }).click();
+  check("…and Settings", await seen(tray(pwa).getByText("Check for updates").waitFor({ timeout: 5000 })));
+  await closeSheet(pwa);
+  await pwa.locator(".tray-layer").waitFor({ state: "detached" });
   await pwa.goto(`${BASE}/join/${"0".repeat(32)}#${"x".repeat(32)}`).catch(() => {});
   check("an invite link opened offline says it needs a connection, instead of a browser error page", await visible(pwa, "You're offline", 10_000));
   await pwa.context().setOffline(false);

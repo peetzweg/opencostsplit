@@ -9,6 +9,7 @@ import "./icon";
 import "./identity/me";
 import "./styles/index.css";
 import { App } from "./ui/App";
+import { preloadLater } from "./ui/later";
 
 // iOS only applies :active to what you touch once the page listens for touches at all.
 document.addEventListener("touchstart", () => {}, { passive: true });
@@ -22,4 +23,6 @@ if (!(await swapAtBoot())) {
       <App />
     </StrictMode>,
   );
+  // The trays, People, Settings, the install guide: fetched once the first screen is up and the page has a moment.
+  preloadLater();
 }
