@@ -30,6 +30,7 @@ export const en = {
   "home.settings": "Settings",
   "group.untitled": "Untitled group",
   "home.row.denied": "No access any more",
+  "home.row.signedOut": "Signed out here",
   "home.row.view": "View only",
   "home.row.settled": "All settled",
   "home.row.nothing": "Nothing yet",
@@ -57,6 +58,7 @@ export const en = {
   "group.add": "Add expense",
   "group.deleted": "This group was deleted by its owner.",
   "group.noAccess": "You no longer have access to this group.",
+  "group.signedOut": "Someone opened your link on another device, so you’re signed out here.",
   "group.forget": "Remove it from this device",
   "tabs.expenses": "Expenses",
   "tabs.balances": "Balances",
@@ -112,7 +114,10 @@ export const en = {
   "activity.group.title": "{who, select, you {You renamed the group to <b>{title}</b>} other {{by} renamed the group to <b>{title}</b>}}",
   "activity.group.currency": "{who, select, you {You set the currency to <b>{currency}</b>} other {{by} set the currency to <b>{currency}</b>}}",
   "activity.started": "{who, select, you {You started the group} other {{by} started the group}}",
-  "activity.joined": "{who, select, you {You joined} other {{by} joined}}",
+  "activity.joined": "{who, select, you {You joined} other {{by} joined}}{link, select, you {, invited by you} none {} other {, invited by {inviter}}}",
+  "activity.member.ownSpot": "{who, select, you {You claimed your spot} other {{by} claimed their spot}}{link, select, you {, invited by you} none {} other {, invited by {inviter}}}",
+  "activity.member.back": "{who, select, you {You’re back} other {{by} is back}}{link, select, you {, invited by you} none {} other {, invited by {inviter}}}",
+  "activity.member.newDevice": "{who, select, you {You’re on a new device now} other {{by} is on a new device now}}{link, select, you {, with your link} none {} other {, with {inviter}’s link}}",
 
   // ---- a change the server refused ----
   "rejected.expense.add": "Adding \"{description}\" ({amount}) didn't go through.",

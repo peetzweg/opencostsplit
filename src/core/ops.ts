@@ -89,6 +89,15 @@ export type Activity = { id: string; at: number; by?: string; pending: boolean }
   | { type: "payment.add" | "payment.remove"; from: string; to: string; amount: number }
   | { type: "member.add"; memberId: string; name: string }
   | { type: "member.remove"; memberId: string }
+  /**
+   * Someone came in, written by the server when it happened (since 2026-11-28; joins before that are
+   * read from the member list by `activityFeed`). `inviter`: who made the link. `was`: they were on the
+   * list already, by name (`placeholder`), or had left or been removed. `founder`: only on lines
+   * `activityFeed` makes for whoever started the group.
+   */
+  | { type: "member.join"; memberId: string; inviter?: string; was?: "placeholder" | "left" | "removed"; founder?: boolean }
+  /** Someone who had joined is on another device now, through a link `inviter` made; the old one was signed out. */
+  | { type: "member.claim"; memberId: string; inviter?: string }
   | { type: "member.name"; memberId?: string; name: string }
   | { type: "group.title"; title: string }
   | { type: "group.currency"; currency: string }
@@ -302,7 +311,7 @@ export const groupReducer = {
     const body = op.body;
     // The kit's own ops only feed the activity list; the member list itself comes from the kit.
     if (op.kind.startsWith("member.") || op.kind.startsWith("space.")) {
-      const b = (isRecord(body) ? body : {}) as { name?: unknown; memberId?: unknown; title?: unknown; info?: unknown };
+      const b = (isRecord(body) ? body : {}) as { name?: unknown; memberId?: unknown; title?: unknown; info?: unknown; by?: unknown; was?: unknown };
       switch (op.kind) {
         case "member.add":
           return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.add", memberId: op.id, name: b.name }) } : state;
@@ -310,6 +319,18 @@ export const groupReducer = {
           return typeof b.memberId === "string" ? { ...state, activity: log({ ...stamp, type: "member.remove", memberId: b.memberId }) } : state;
         case "member.name":
           return typeof b.name === "string" ? { ...state, activity: log({ ...stamp, type: "member.name", memberId: typeof b.memberId === "string" ? b.memberId : op.author, name: b.name }) } : state;
+        // The space's own records of who came in. Bodies from a server other than ours are read as far as they make sense.
+        case "member.join":
+        case "member.claim": {
+          if (!op.author) return state;
+          const inviter = typeof b.by === "string" ? b.by : undefined;
+          const was = b.was;
+          const entry: Activity =
+            op.kind === "member.claim"
+              ? { ...stamp, type: "member.claim", memberId: op.author, ...(inviter ? { inviter } : {}) }
+              : { ...stamp, type: "member.join", memberId: op.author, ...(inviter ? { inviter } : {}), ...(was === "placeholder" || was === "left" || was === "removed" ? { was } : {}) };
+          return { ...state, activity: log(entry) };
+        }
         case "space.title":
           return typeof b.title === "string" ? { ...state, activity: log({ ...stamp, type: "group.title", title: b.title }) } : state;
         case "space.info":
@@ -384,16 +405,18 @@ export const groupReducer = {
   },
 };
 
-/** A line of the feed that isn't an op: joining happens over HTTP, so it's read from the member list. */
-export type FeedEntry = Activity | { id: string; at: number; by: string; pending: false; type: "member.join"; memberId: string; founder: boolean };
+/** A line of the feed: an op's, or a join read from the member list. */
+export type FeedEntry = Activity;
 
 /**
- * The activity list as shown: what the ops say, plus who joined when, newest first. People added by
- * name already have their line ("Anna added Ben"); everyone else gets "joined" at the time they did.
+ * The activity list as shown, newest first: what the ops say, plus who joined when for joins the log
+ * doesn't have. Since 2026-11-28 the server writes `member.join` when someone comes in; before that
+ * joining left no op, so for those the time is read from the member list. People added by name have
+ * their line already ("Anna added Ben"), and their joining is only known when the server wrote it.
  */
 export function activityFeed(state: Pick<GroupState, "activity">, members: readonly { id: string; joinedAt: number; role: string }[]): FeedEntry[] {
-  const added = new Set(state.activity.flatMap((a) => (a.type === "member.add" ? [a.memberId] : [])));
-  const joins: FeedEntry[] = members.filter((m) => !added.has(m.id) && m.joinedAt > 0).map((m) => ({ id: `join-${m.id}`, at: m.joinedAt, by: m.id, pending: false, type: "member.join", memberId: m.id, founder: m.role === "owner" }));
+  const known = new Set(state.activity.flatMap((a) => (a.type === "member.add" || (a.type === "member.join" && !a.was) ? [a.memberId] : [])));
+  const joins: FeedEntry[] = members.filter((m) => !known.has(m.id) && m.joinedAt > 0).map((m) => ({ id: `join-${m.id}`, at: m.joinedAt, by: m.id, pending: false, type: "member.join", memberId: m.id, founder: m.role === "owner" }));
   // Stable for equal times: ops keep their log order.
   return [...joins, ...state.activity].map((entry, i) => ({ entry, i })).sort((a, b) => b.entry.at - a.entry.at || b.i - a.i).map((x) => x.entry);
 }

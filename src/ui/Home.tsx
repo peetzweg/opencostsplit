@@ -183,7 +183,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
                     </div>
                     <div className="group-line">
                       {s.denied
-                        ? t("home.row.denied")
+                        ? t(s.denied === "replaced" ? "home.row.signedOut" : "home.row.denied")
                         : s.viewToken
                           ? t("home.row.view")
                           : !sum

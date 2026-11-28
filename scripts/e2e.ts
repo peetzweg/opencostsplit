@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configure, createLocalSpace, openSpace, peekSpace, publishSpace, store, uid } from "@peetzweg/spaces-kit/client";
 import { fileStorage } from "@peetzweg/spaces-kit/node";
-import type { Member, Op } from "@peetzweg/spaces-kit/protocol";
+import { isInformationalKind, type Member, type Op } from "@peetzweg/spaces-kit/protocol";
 import { balances, currencyOf, draftExpense, groupReducer, settle, type ExpenseBody, type ExpenseDraft, type GroupState } from "../src/core/index.ts";
 
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
@@ -247,7 +247,9 @@ await forge("more than 1 KB in the extension object", { ...good(), x: { "acme.bl
 await forge("an extension object that isn't one", { ...good(), x: "y".repeat(100) }, /"x" is an object/);
 await forge("a payment with a field too many", { from: B, to: A, amount: 100, date: DAY, memo: "y".repeat(2000) }, /a payment has no field "memo"/, {}, "payment.add");
 await forge("a removal with a field too many", { id: dinner.id, why: "y".repeat(2000) }, /a removal has no field "why"/, {}, "expense.remove");
-check("none of that reached the log or the other device", a1.state().expenses.length === 3 && a1.ops().length === 3);
+check("none of that reached the log or the other device", a1.state().expenses.length === 3 && a1.ops().filter((o) => !isInformationalKind(o.kind)).length === 3);
+const bobsJoin = a1.ops().find((o) => o.kind === "member.join");
+check("bob's joining is in the log, written by the server: as him, with who made the link", bobsJoin?.author === B && JSON.stringify(bobsJoin.body) === JSON.stringify({ by: A }), bobsJoin);
 
 // 4. Editing and deleting need an expense that's still there ---------------------------------------
 const edit = await b1.push("expense.edit", { id: dinner.id, ...expense("Dinner and dessert", 10000, A, { mode: "equal", among: [A, B] }, dinner.id) });

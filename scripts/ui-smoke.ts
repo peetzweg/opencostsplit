@@ -1600,8 +1600,34 @@ const NAMED = "window.__name = (f) => f";
   const cleoNew = await device("cleo-new");
   await cleoNew.goto(cleoAgain);
   await cleoNew.getByRole("button", { name: "Join as Cleo" }).click();
-  check("opened on the new phone it's Cleo, and the old phone is told it's out", (await seen(cleoNew.locator(".hero").waitFor({ timeout: 10_000 }))) && (await visible(cleo, /You no longer have access/, 20_000)));
+  check("opened on the new phone it's Cleo, and the old phone is told why it's out", (await seen(cleoNew.locator(".hero").waitFor({ timeout: 10_000 }))) && (await visible(cleo, "Someone opened your link on another device, so you’re signed out here.", 20_000)));
   await ben.locator("#root").getByRole("button", { name: "Zurück", exact: true }).click();
+
+  // Who came in through whose link, and the new phone, are in the history: the server writes them down
+  // when they happen (review 2026-11-27, 11). Ben, Dora and Cleo each took over the name added for them.
+  const history = (page: Page) => page.locator(".activity .activity-line").allInnerTexts();
+  await ben.getByRole("tab", { name: "Verlauf" }).click();
+  check(
+    "the history says who came in, with whose link, and who is on a new device (German)",
+    (await visible(ben, "Cleo ist jetzt auf einem neuen Gerät, mit deinem Link")) && (await visible(ben, "Cleo ist jetzt selbst dabei, eingeladen von dir")) && (await visible(ben, "Dora ist jetzt selbst dabei, eingeladen von Anna")) && (await visible(ben, "Du bist jetzt selbst dabei, eingeladen von Anna")) && (await visible(ben, "Anna hat die Gruppe gegründet")),
+    await history(ben),
+  );
+  await shot(ben, "round8-de-history");
+  await ben.getByRole("tab", { name: "Ausgaben" }).click();
+  await dora.getByRole("tab", { name: "Actividad" }).click();
+  check(
+    "…in Spanish",
+    (await visible(dora, "Cleo ahora está en otro dispositivo, con el enlace de Ben")) && (await visible(dora, "Cleo ocupó su lugar, con el enlace de Ben")) && (await visible(dora, "Ocupaste tu lugar, con el enlace de Anna")) && (await visible(dora, "Ben ocupó su lugar, con el enlace de Anna")),
+    await history(dora),
+  );
+  await dora.getByRole("tab", { name: "Gastos" }).click();
+  await tab(anna, "Activity");
+  check(
+    "…and in English, once each",
+    (await visible(anna, "Cleo is on a new device now, with Ben’s link")) && (await visible(anna, "Cleo claimed their spot, invited by Ben")) && (await visible(anna, "Ben claimed their spot, invited by you")) && (await history(anna)).filter((l) => /^Cleo (claimed|is on|joined)/.test(l)).length === 2,
+    await history(anna),
+  );
+  await tab(anna, "Balances");
 
   // F. The day: a step of the tray, never the browser's own picker.
   await ben.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();

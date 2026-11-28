@@ -94,7 +94,7 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
     >
       {space.denied && (
         <div className="notice">
-          <p>{t(space.denied === "deleted" ? "group.deleted" : "group.noAccess")}</p>
+          <p>{t(space.denied === "deleted" ? "group.deleted" : space.denied === "replaced" ? "group.signedOut" : "group.noAccess")}</p>
           <button className="text-button" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
             {t("group.forget")}
           </button>
@@ -408,6 +408,8 @@ function ActivityList({ group }: { group: Group }) {
   const { state, members, name, who, pair, money, me } = group;
   const feed = activityFeed(state, members);
   if (!feed.length) return <p className="footnote">{t("activity.empty")}</p>;
+  // Who made the link someone came in with, when the log says.
+  const link = (inviter: string | undefined) => ({ link: inviter === undefined ? "none" : who(inviter), inviter: name(inviter) });
   const line = (a: FeedEntry) => {
     const by = { who: who(a.by), by: name(a.by) };
     switch (a.type) {
@@ -431,8 +433,13 @@ function ActivityList({ group }: { group: Group }) {
         return rich("activity.group.title", { ...by, title: a.title });
       case "group.currency":
         return rich("activity.group.currency", { ...by, currency: a.currency });
-      case "member.join":
-        return rich(a.founder ? "activity.started" : "activity.joined", by);
+      case "member.join": {
+        if (a.founder) return rich("activity.started", by);
+        const key = a.was === "placeholder" ? "activity.member.ownSpot" : a.was ? "activity.member.back" : "activity.joined";
+        return rich(key, { ...by, ...link(a.inviter) });
+      }
+      case "member.claim":
+        return rich("activity.member.newDevice", { ...by, ...link(a.inviter) });
     }
   };
   return (

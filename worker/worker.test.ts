@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { Sock, join, key, serve, space, type Auth } from "@peetzweg/spaces-kit/testing";
+import { Sock, join, key, newAuth, req, serve, space, type Auth } from "@peetzweg/spaces-kit/testing";
 import { draftExpense, type ExpenseBody } from "../src/core/index.ts";
 import { ExpenseGroup } from "./index.ts";
 
@@ -104,4 +104,25 @@ test("a group from before learns who last changed each expense from its log", as
   const o2 = (await Sock.open(id, key(owner as Auth)))!;
   const stale = await o2.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 4000) }, { seen: seqOf(o, expenseId) });
   assert.equal(stale.reason, "someone else changed this expense in the meantime");
+});
+
+test("someone joining or changing phone between seeing an expense and editing it doesn't make the edit stale", async () => {
+  const { id, owner, bob, o, expenseId } = await group();
+  const seen = seqOf(o, expenseId);
+  // Carl joins through Bob's link, and Bob moves to a new phone through Olivia's.
+  const carl = await join(id, bob, "Carl");
+  const claim = await req("POST", `/api/spaces/${id}/invites`, { kind: "personal", memberId: bob.memberId }, owner);
+  assert.equal((await req("POST", `/api/spaces/${id}/join`, { token: claim.data.token, ...newAuth() })).status, 200);
+  await o.wait((m) => m.t === "ops" && m.ops.some((op: { kind: string }) => op.kind === "member.claim"));
+  const records = o.ops().filter((op) => op.seq > seen && (op.kind === "member.join" || op.kind === "member.claim"));
+  assert.deepEqual(
+    records.map((op) => [op.kind, op.author, op.body]),
+    [
+      ["member.join", carl.memberId, { by: bob.memberId }],
+      ["member.claim", bob.memberId, { by: owner.memberId }],
+    ],
+  );
+  const edit = await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 4500) }, { seen });
+  assert.ok(edit.ok, edit.reason);
+  assert.equal((ns.db(id).prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n, 1, "the group's own table only knows expenses and payments");
 });

@@ -161,6 +161,12 @@ function describe(client: Client, a: Activity): string {
       return `${by} renamed the group to "${a.title}"`;
     case "group.currency":
       return `${by} set the currency to ${a.currency}`;
+    case "member.join": {
+      const via = a.inviter ? `, invited by ${nameOf(client, a.inviter)}` : "";
+      return `${by} ${a.was === "placeholder" ? "claimed their spot" : a.was ? "is back" : "joined"}${via}`;
+    }
+    case "member.claim":
+      return `${by} is on a new device now${a.inviter ? `, with ${nameOf(client, a.inviter)}'s link` : ""}`;
   }
 }
 

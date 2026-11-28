@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Member, Op } from "@peetzweg/spaces-kit/protocol";
 import {
+  activityFeed,
   balances,
   canApply,
   canChangeSettings,
@@ -202,6 +203,52 @@ test("the fold skips what it doesn't understand, and marks what the server hasn'
   assert.equal(state.expenses.length, 1);
   assert.equal(state.expenses[0]!.pending, true);
   assert.deepEqual(state.activity.map((a) => a.type), ["expense.add", "member.add", "group.currency"]);
+});
+
+test("who came in, as the server wrote it, is a line in the history and nothing else", () => {
+  const money = [addExpense(3000, ANNA, [ANNA, BOB])];
+  const state = fold([
+    ...money,
+    op("member.add", { name: "Carl" }, ANNA, { id: CARL }),
+    op("member.join", { by: ANNA, was: "placeholder" }, CARL),
+    op("member.join", { by: BOB }, DANA),
+    op("member.claim", { by: DANA }, BOB),
+    op("member.join", { by: ANNA, was: "left" }, EMIL),
+  ]);
+  assert.deepEqual(balances(state), balances(fold(money)), "no money moves");
+  assert.deepEqual(
+    state.activity.slice(1).map(({ type, memberId, inviter, was }: { type: string; memberId?: string; inviter?: string; was?: string }) => ({ type, memberId, inviter, was })),
+    [
+      { type: "member.add", memberId: CARL, inviter: undefined, was: undefined },
+      { type: "member.join", memberId: CARL, inviter: ANNA, was: "placeholder" },
+      { type: "member.join", memberId: DANA, inviter: BOB, was: undefined },
+      { type: "member.claim", memberId: BOB, inviter: DANA, was: undefined },
+      { type: "member.join", memberId: EMIL, inviter: ANNA, was: "left" },
+    ],
+  );
+});
+
+test("a join from a server that isn't ours is read as far as it makes sense", () => {
+  const state = fold([op("member.join", { by: 7, was: "boss", junk: "x" }, DANA), { ...op("member.claim", {}), author: undefined }]);
+  assert.deepEqual(state.activity.map(({ type, memberId, inviter, was }: { type: string; memberId?: string; inviter?: string; was?: string }) => ({ type, memberId, inviter, was })), [{ type: "member.join", memberId: DANA, inviter: undefined, was: undefined }]);
+});
+
+test("the history has one line per join: the server's where there is one, the member list's for joins from before", () => {
+  const state = fold([
+    op("member.add", { name: "Carl" }, ANNA, { id: CARL }),
+    op("member.join", { by: ANNA }, DANA),
+    op("member.join", { by: DANA, was: "placeholder" }, CARL),
+    op("member.claim", { by: ANNA }, BOB),
+  ]);
+  const members = [
+    { id: ANNA, joinedAt: 1, role: "owner" },
+    // Bob joined before the server wrote joins down: only the member list knows when.
+    { id: BOB, joinedAt: 2, role: "editor" },
+    { id: CARL, joinedAt: 3, role: "editor" },
+    { id: DANA, joinedAt: 1_800_000_000_000 + n, role: "editor" },
+  ];
+  const lines = activityFeed(state, members).map((a) => `${a.type} ${"memberId" in a ? a.memberId : ""}${a.type === "member.join" && a.founder ? " founder" : ""}${(a.type === "member.join" || a.type === "member.claim") && a.inviter ? " via " + a.inviter : ""}`);
+  assert.deepEqual(lines, [`member.claim ${BOB} via ${ANNA}`, `member.join ${CARL} via ${DANA}`, `member.join ${DANA} via ${ANNA}`, `member.add ${CARL}`, `member.join ${BOB}`, `member.join ${ANNA} founder`]);
 });
 
 // ---- settling up ----
