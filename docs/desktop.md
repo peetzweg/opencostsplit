@@ -1,6 +1,6 @@
 # Open Cost Split on a computer
 
-Written 2026-11-26, round 5. The app was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is `src/styles/wide.css`, `src/wide.ts`, `src/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseTray.tsx`.
+Written 2026-11-26, round 5. The app was a phone layout. This is what it does in a desktop browser (Chrome, Safari, Firefox, 1280 to 1920 px wide, a mouse and a keyboard), and why. The code is `src/styles/wide.css`, `src/platform/wide.ts`, `src/platform/keys.ts`, and a few lines each in `App.tsx`, `router.ts`, `tray.tsx`, `keypad.tsx`, `ExpenseTray.tsx`.
 
 ## What the references say
 

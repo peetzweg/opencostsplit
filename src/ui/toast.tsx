@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { createStore, useStore } from "../store";
+import { createStore, useStore } from "../platform/store";
 
 const toasts = createStore<{ text?: string; id: number; leaving: boolean }>({ id: 0, leaving: false });
 let timer: ReturnType<typeof setTimeout> | undefined;

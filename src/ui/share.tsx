@@ -5,7 +5,7 @@ import { APP_NAME } from "../../app.config";
 import { rich, t } from "../i18n";
 import { taught } from "../pictures/pictures";
 import { rulesToLink } from "../pictures/taught";
-import { haptic } from "./haptics";
+import { haptic } from "../platform/haptics";
 import { ShareIcon } from "./icons";
 import { toast } from "./toast";
 

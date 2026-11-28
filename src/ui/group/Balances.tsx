@@ -1,10 +1,10 @@
 import { settle, totals } from "../../core/index.ts";
 import { rich, t } from "../../i18n";
-import { go } from "../../router";
+import { go } from "../../platform/router";
 import { Avatar } from "../Avatar";
 import { displayName, goneNote, type Group } from "./group";
 import { ChevronIcon } from "../icons";
-import { boop } from "../play";
+import { boop } from "../../platform/play";
 
 export function Balances({ group, id }: { group: Group; id: string }) {
   const { people, net, money, me, name, pair, member, canEdit, state, watching } = group;

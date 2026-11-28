@@ -1,6 +1,6 @@
 /* ---------- Less motion ---------- */
 
-/* A phone that isn't keeping up (src/tier.ts) gets what the compositor can draw on its own: the
+/* A phone that isn't keeping up (src/platform/tier.ts) gets what the compositor can draw on its own: the
    tray's slide and short fades. The tray snaps to its new height instead of growing. */
 html[data-motion="light"] .tray-size,
 html[data-motion="none"] .tray-size {

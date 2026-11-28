@@ -1,6 +1,6 @@
 /**
  * When a downloaded version may take over: the decision alone, with no service worker, page or clock
- * of its own, so it can be tested with fake time (updates.test.ts). src/pwa.ts feeds it the page's
+ * of its own, so it can be tested with fake time (updates.test.ts). src/platform/pwa.ts feeds it the page's
  * events and does the swap.
  *
  * The owner (2026-11-28): update at safe moments, never while someone is just flipping to another app
@@ -42,7 +42,7 @@ export interface UpdateEnv {
   visible(): boolean;
   /** Something on this page would lose typing in a reload (a form, a tray being typed in, the join screen). */
   busy(): boolean;
-  /** Another tab is not at a safe moment (src/pwa.ts asks the Web Lock). */
+  /** Another tab is not at a safe moment (src/platform/pwa.ts asks the Web Lock). */
   othersHold(): Promise<boolean>;
   /** Tell the other tabs whether this one may be reloaded now. */
   hold(on: boolean): void;

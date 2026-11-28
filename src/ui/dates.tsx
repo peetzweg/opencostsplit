@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { today } from "../core/index.ts";
 import { t, wordLocale } from "../i18n";
-import { finePointer } from "../wide";
+import { finePointer } from "../platform/wide";
 import { BackIcon } from "./icons";
 
 const iso = (d: Date) => today(d);

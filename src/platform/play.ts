@@ -1,9 +1,9 @@
-import { tier } from "../tier";
+import { tier } from "./tier";
 
 /**
  * Small, short movements that give the app its character. They are springs on what's already there,
  * tied to something the person just did. All of them are Web Animations on `transform` and `opacity`,
- * so the compositor draws them; and they only run where the phone can draw everything (src/tier.ts).
+ * so the compositor draws them; and they only run where the phone can draw everything (src/platform/tier.ts).
  */
 const still = () => tier() !== "full";
 

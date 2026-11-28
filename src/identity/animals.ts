@@ -1,4 +1,4 @@
-import { createStore, useStore } from "../store";
+import { createStore, useStore } from "../platform/store";
 import { readLocal, writeLocal } from "../platform/local";
 
 /**

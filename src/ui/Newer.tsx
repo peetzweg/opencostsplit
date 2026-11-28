@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { t } from "../i18n";
-import { needNewer, usePwa } from "../pwa";
+import { needNewer, usePwa } from "../platform/pwa";
 
 /**
  * Entries in the group that this version can't read (`unread`, from the fold): look for a newer

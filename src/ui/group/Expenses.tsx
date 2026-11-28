@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { effectOn } from "../../core/index.ts";
 import { t } from "../../i18n";
-import { go } from "../../router";
+import { go } from "../../platform/router";
 import { useSettled } from "../Screen";
 import { Thing } from "../Thing";
 import { dayLabel, type Group } from "./group";
 import { ClockIcon } from "../icons";
 import { PAYMENT_OBJECT, type Picture } from "../../pictures/objects";
 import { usePictureOf } from "../../pictures/pictures";
-import { awaited, land } from "../play";
+import { awaited, land } from "../../platform/play";
 import { expenseRows, expenseSections, type Row } from "../../view/expenses";
 
 /** How many of the list's rows arrive one by one: about what a screen shows under the figure. The rest come with the last. */

@@ -1,5 +1,5 @@
 import { DEFAULT_ICON, ICON_KEY, iconFiles, isIcon, type IconId } from "../icons.config";
-import { createStore, useStore } from "./store";
+import { createStore, useStore } from "./platform/store";
 
 /**
  * Which of the four cakes this device shows: the tab, the app's own pictures of itself, and what "Add

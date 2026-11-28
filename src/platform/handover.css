@@ -1,4 +1,4 @@
-/* ---------- Handing over to a new version (src/handover.ts) ---------- */
+/* ---------- Handing over to a new version (src/platform/handover.ts) ---------- */
 
 /* The screen goes to the plain page colour, the launch screen's, before the new version loads. Over
    everything, trays included, and it takes the touches meanwhile. */

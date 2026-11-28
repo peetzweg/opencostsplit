@@ -4,7 +4,7 @@ import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../../app.config";
 import { settle, toCsv } from "../../core/index.ts";
 import { rich, t } from "../../i18n";
-import { go } from "../../router";
+import { go } from "../../platform/router";
 import { Avatar } from "../Avatar";
 import { Confirm } from "../controls";
 import { Screen, useSettled } from "../Screen";

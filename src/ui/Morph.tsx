@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
-import { useTier } from "../tier";
+import { useTier } from "../platform/tier";
 
 const sharedStart = (a: string, b: string) => {
   let n = 0;

@@ -1,5 +1,5 @@
 import { conceptOf, DEFAULT_OBJECT, objectUrl } from "../pictures/objects";
-import { boop } from "./play";
+import { boop } from "../platform/play";
 
 /**
  * One of the objects that stand for expenses. Tap it and it wobbles: it's a thing, not a label. `id` is a

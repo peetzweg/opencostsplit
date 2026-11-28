@@ -12,7 +12,7 @@
   overflow: hidden;
 }
 
-/* With the keyboard up (src/viewport.ts) the layer is exactly what can be seen above it, there's no
+/* With the keyboard up (src/platform/viewport.ts) the layer is exactly what can be seen above it, there's no
    home indicator to clear, and the tray gives way to fit (below). */
 .keyboard-up #overlays {
   top: var(--overlay-top, 0px);

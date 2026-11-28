@@ -3,7 +3,7 @@
 /*
  * Going into a screen it slides in from the right, over the one before, which gives way a little;
  * going back is the same in reverse. A screen that replaces another (joining, leaving a group)
- * fades and rises instead. Which one it is comes from src/router.ts, as `data-nav` on <html>.
+ * fades and rises instead. Which one it is comes from src/platform/router.ts, as `data-nav` on <html>.
  * Trays and toasts are their own layer: they keep still, live, above the moving pages. Between the
  * list and a group, the group's name is its own layer too, and travels from one place to the other.
  */

@@ -1,5 +1,5 @@
 import { ANIMALS, animalColour, animalUrl, type Animal } from "../identity/animals";
-import { boop } from "./play";
+import { boop } from "../platform/play";
 
 /**
  * A circle with someone's initials (`group.face`). Black and white, like everything that isn't an

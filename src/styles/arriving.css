@@ -5,7 +5,7 @@
  * what arrives comes up a few pixels under it. The bar and the button at the bottom are the same on
  * every group, so they don't take part: they're simply there, under the ones that fade.
  * App.tsx keeps the leaving screen in the page for as long as this takes; which arrival it is comes from
- * src/router.ts as `data-enter` on the screen: `quick` for a group already shown since the app opened,
+ * src/platform/router.ts as `data-enter` on the screen: `quick` for a group already shown since the app opened,
  * `stagger` for one shown for the first time (and, on a phone, each time it's entered from the list).
  * Opened, reloaded or brought back to the front on a group, there is no `data-enter` and nothing moves.
  * All of it is transform and opacity.

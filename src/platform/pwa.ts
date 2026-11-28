@@ -73,8 +73,8 @@ export function dismissInstallHint() {
 }
 
 /*
- * Updates: when a downloaded version may take over is decided in src/updates.ts (the rules, with their
- * tests); this is the page's side of it. The swap itself is a handover (src/handover.ts): the screen
+ * Updates: when a downloaded version may take over is decided in src/platform/updates.ts (the rules, with their
+ * tests); this is the page's side of it. The swap itself is a handover (src/platform/handover.ts): the screen
  * fades to the page colour, the new version loads under it, and comes in the way a fresh launch does.
  *
  * - Look for a new version on launch, every hour while open, and on coming back after AWAY_MS.

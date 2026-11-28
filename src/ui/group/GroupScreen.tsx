@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { t } from "../../i18n";
-import { isArriving } from "../../handover";
-import { entranceOf, go, markVisited, type Tab } from "../../router";
+import { isArriving } from "../../platform/handover";
+import { entranceOf, go, markVisited, type Tab } from "../../platform/router";
 import { Segments } from "../controls";
 import { Screen, useSettled } from "../Screen";
 import { Status } from "../Status";

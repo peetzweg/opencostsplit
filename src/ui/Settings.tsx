@@ -6,20 +6,20 @@ import { APP_NAME } from "../../app.config";
 import { ICONS, SQUIRCLE, type IconId } from "../../icons.config";
 import { iconImage, setIcon, useIcon } from "../icon";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
-import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from "../pwa";
+import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from "../platform/pwa";
 import { setAnimals, useAnimals } from "../identity/animals";
 import { FormRow } from "./controls";
 import { installLabel, InstallSteps } from "./install";
 import { DeviceLink } from "./share";
 import { Thing } from "./Thing";
 import { PasteLink } from "./PasteLink";
-import { haptic } from "./haptics";
+import { haptic } from "../platform/haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
 import { taught, useTaught } from "../pictures/pictures";
 import { language } from "../i18n";
 import { Tray } from "./tray";
-import { finePointer } from "../wide";
+import { finePointer } from "../platform/wide";
 
 /** Asked once, ahead of time: a row that turns up while the tray is still sliding in makes it grow on the way. */
 let persistedBefore: boolean | undefined;

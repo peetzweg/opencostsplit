@@ -1,10 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./viewport";
-import "./tier";
-import "./keys";
-import { arrive } from "./handover";
-import { swapAtBoot } from "./pwa";
+import "./platform/viewport";
+import "./platform/tier";
+import "./platform/keys";
+import { arrive } from "./platform/handover";
+import { swapAtBoot } from "./platform/pwa";
 import "./icon";
 import "./identity/me";
 import "./styles/index.css";

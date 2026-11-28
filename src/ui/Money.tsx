@@ -2,7 +2,7 @@ import NumberFlow from "@number-flow/react";
 import { useLayoutEffect, useRef } from "react";
 import { currencyDigits } from "../core/index.ts";
 import { decimalMark, money, moneyOptions, moneyStyle, numberLocale } from "../i18n";
-import { useTier } from "../tier";
+import { useTier } from "../platform/tier";
 
 /**
  * An amount of money whose digits roll to the new value when it changes (on a phone that can draw

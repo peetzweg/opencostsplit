@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { parseLink } from "@peetzweg/spaces-kit/client";
 import { t } from "../i18n";
-import { go } from "../router";
+import { go } from "../platform/router";
 
 /**
  * Links open in the browser, and on iOS the installed app keeps its own storage: someone who was sent

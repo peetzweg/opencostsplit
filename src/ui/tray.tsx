@@ -2,8 +2,8 @@ import { AnimatePresence, motion, usePresence } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { useTier } from "../tier";
-import { finePointer, isDialog } from "../wide";
+import { useTier } from "../platform/tier";
+import { finePointer, isDialog } from "../platform/wide";
 import { BackIcon, CloseIcon } from "./icons";
 import { Morph } from "./Morph";
 

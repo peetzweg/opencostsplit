@@ -84,7 +84,7 @@ export default defineConfig({
     __COMMIT__: JSON.stringify(commit),
     __BUILT_AT__: JSON.stringify(new Date().toISOString()),
     // Only for a debug build that tests updates on a phone (OCS_AWAY_MS=60000 pnpm build): a shorter
-    // cooldown before an update may take over (src/updates.ts). Never set for production.
+    // cooldown before an update may take over (src/platform/updates.ts). Never set for production.
     __AWAY_MS__: process.env.OCS_AWAY_MS ? String(Number(process.env.OCS_AWAY_MS)) : "undefined",
   },
   // Reachable over Tailscale for phone testing, as in otomo.
@@ -102,7 +102,7 @@ export default defineConfig({
     // `cloudflare()` runs the Worker and its Durable Objects inside `vite dev`, the same as in production.
     cloudflare(),
     VitePWA({
-      // Never reload under someone's finger: src/pwa.ts decides when a new version is swapped in.
+      // Never reload under someone's finger: src/platform/pwa.ts decides when a new version is swapped in.
       registerType: "prompt",
       // The manifests and icons are the app's own (icons() above): one manifest per icon.
       manifest: false,
@@ -120,7 +120,7 @@ export default defineConfig({
         ],
         // The first time the app is opened, the service worker takes the page over as soon as it has the
         // files, not at the next launch: an object that was never shown still loads with no network. (A
-        // later version still waits until src/pwa.ts lets it in.)
+        // later version still waits until src/platform/pwa.ts lets it in.)
         clientsClaim: true,
         // The API must always reach the Worker. Everything else is the app: /join/… and /g/… open offline too.
         navigateFallbackDenylist: [/^\/api\//],

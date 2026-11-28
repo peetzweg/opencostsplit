@@ -4,14 +4,14 @@ import { acceptArrivingRules } from "../pictures/pictures";
 import { useInvite } from "@peetzweg/spaces-kit/react";
 import { currencyOf, groupInitials } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
-import { go } from "../router";
+import { go } from "../platform/router";
 import { ANIMALS, lastAnimal, useAnimals, type Animal } from "../identity/animals";
 import { AnimalPicker, Avatar } from "./Avatar";
 import { Screen } from "./Screen";
 import { Thing } from "./Thing";
 import { setMyAnimal, setMyName } from "../identity/me";
 import { Tray, Trays } from "./tray";
-import { haptic } from "./haptics";
+import { haptic } from "../platform/haptics";
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
 export function Join({ spaceId, token }: { spaceId: string; token: string }) {

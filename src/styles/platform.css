@@ -17,7 +17,7 @@
   height: 100dvh;
 }
 
-/* Installed: the screen's height, measured in src/viewport.ts; 100dvh until that has run. */
+/* Installed: the screen's height, measured in src/platform/viewport.ts; 100dvh until that has run. */
 .standalone #root,
 .standalone:not(.keyboard-up) #overlays {
   height: var(--app-height, 100dvh);
@@ -177,7 +177,7 @@ input::placeholder {
   color: var(--label-3);
 }
 
-/* A ring shows where the keyboard is, for someone using one (src/keys.ts says when). A finger or a
+/* A ring shows where the keyboard is, for someone using one (src/platform/keys.ts says when). A finger or a
    mouse already knows where it is: a tap never draws one. Safari counts a tapped menu as "focus
    visible", and ringed the row behind the menu it had just opened. */
 :focus-visible {

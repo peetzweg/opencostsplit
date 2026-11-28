@@ -2,7 +2,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { Fragment, type ReactNode } from "react";
 import { currencyDigits, formatMoney } from "../core/money.ts";
 import { readLocal, writeLocal } from "../platform/local";
-import { createStore, useStore } from "../store";
+import { createStore, useStore } from "../platform/store";
 import { de } from "./de";
 import { en, type MessageKey, type Messages } from "./en";
 

@@ -1,8 +1,8 @@
 /* ---------- Accessibility ---------- */
 
 /* Less motion: nothing slides, scales or springs. What's left are fades, which say the same thing
-   gently. (src/router.ts skips the page transitions, trays fade instead of sliding, and the boops and
-   flights in src/ui/play.ts don't run.) */
+   gently. (src/platform/router.ts skips the page transitions, trays fade instead of sliding, and the boops and
+   flights in src/platform/play.ts don't run.) */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

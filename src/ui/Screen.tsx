@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
-import { back, restoredScroll } from "../router";
+import { back, restoredScroll } from "../platform/router";
 import { BackIcon } from "./icons";
 
 /**

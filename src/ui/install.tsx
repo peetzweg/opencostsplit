@@ -3,9 +3,9 @@ import type {} from "@peetzweg/install-guide/react";
 import { APP_NAME, APP_TAGLINE } from "../../app.config";
 import { language, rich, t } from "../i18n";
 import { iconImage, iconSquare, useIcon } from "../icon";
-import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../pwa";
-import { useTier } from "../tier";
-import { finePointer } from "../wide";
+import { dismissInstallHint, isIosSafari, promptInstall, usePwa } from "../platform/pwa";
+import { useTier } from "../platform/tier";
+import { finePointer } from "../platform/wide";
 import { CloseIcon, ShareIcon } from "./icons";
 
 /** On a computer it's "Install Open Cost Split"; there is no Home Screen to add it to. */
