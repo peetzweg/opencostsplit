@@ -1390,6 +1390,9 @@ if (sw) {
   check("the icons exist", icon.ok && icon.headers.get("content-type") === "image/png");
   const worker = await (await fetch(`${BASE}/sw.js`)).text();
   check("the service worker doesn't fetch the four icon sets up front: they're kept as they're used", !/icons\/(basque|mandarin|new-york|no-bake)\//.test(worker) && /\/icons\//.test(worker));
+  // After a deploy, a page from before asking for one of its old chunks gets a 404, not the app's page kept for a year as that script.
+  const gone = await fetch(`${BASE}/assets/index-0nlyBefore.js`);
+  check("a file under /assets/ that isn't there is a 404 kept nowhere, not the app's page", gone.status === 404 && !(gone.headers.get("content-type") ?? "").includes("html") && /no-store/.test(gone.headers.get("cache-control") ?? ""), { status: gone.status, type: gone.headers.get("content-type"), cache: gone.headers.get("cache-control") });
   const html = await (await fetch(BASE)).text();
   check("the page links the manifest, the touch icon and the launch screens, and allows zooming", /rel="manifest"/.test(html) && /apple-touch-icon/.test(html) && /apple-touch-startup-image/.test(html) && /viewport-fit=cover/.test(html) && !/maximum-scale|user-scalable/.test(html));
   const pwa = await device("pwa");

@@ -5,9 +5,13 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-10-01",
   "assets": {
+    // The Worker hands what isn't the API to the asset store through this (worker/index.ts).
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // Only the API runs the Worker; the app's files are served straight from the asset store.
-    "run_worker_first": ["/api/*"]
+    // The API runs the Worker; so do the build's hashed files, so that one that isn't there answers 404
+    // instead of the app's page (worker/index.ts). Everything else is served straight from the asset store.
+    // (Listed here, a file is never answered without the Worker: a miss would get the page before it ran.)
+    "run_worker_first": ["/api/*", "/assets/*"]
   },
   // One Durable Object per space, with its own SQLite.
   "durable_objects": {

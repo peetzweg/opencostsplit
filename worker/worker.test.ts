@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Sock, join, key, newAuth, req, serve, space, type Auth } from "@peetzweg/spaces-kit/testing";
 import { draftExpense, type ExpenseBody } from "../src/core/index.ts";
-import { ExpenseGroup } from "./index.ts";
+import worker, { ExpenseGroup } from "./index.ts";
 
 const ns = serve(ExpenseGroup as never);
 
@@ -125,4 +125,20 @@ test("someone joining or changing phone between seeing an expense and editing it
   const edit = await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 4500) }, { seen });
   assert.ok(edit.ok, edit.reason);
   assert.equal((ns.db(id).prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n, 1, "the group's own table only knows expenses and payments");
+});
+
+test("a file under /assets/ that isn't there is a 404 kept nowhere, not the app's page, and so is an unknown address under /api/; the app's routes and real files are as before", async () => {
+  // The asset store as Cloudflare runs it here: the page for anything it doesn't have (single-page-application).
+  const page = () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
+  const ASSETS = { fetch: async (r: Request) => (new URL(r.url).pathname === "/assets/real.js" ? new Response("x", { headers: { "content-type": "text/javascript" } }) : page()) };
+  const env = { ASSETS } as never;
+  const get = (path: string) => worker.fetch(new Request(`https://split.example${path}`) as never, env);
+  const missing = await get("/assets/index-OLD.js");
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get("cache-control"), "no-store");
+  assert.equal((await get("/assets/real.js")).headers.get("content-type"), "text/javascript");
+  assert.equal((await get("/api/nothing-here")).status, 404, "an address under /api/ the kit doesn't know");
+  const route = await get("/g/abc");
+  assert.equal(route.status, 200);
+  assert.equal(route.headers.get("content-type"), "text/html");
 });

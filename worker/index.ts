@@ -60,6 +60,20 @@ export class ExpenseGroup extends SpaceDO<Env> {
 export default {
   async fetch(request, env) {
     // The kit answers /api/spaces/*; everything else is the app's files.
-    return (await handleSpacesApi(request, env, env.SPACE)) ?? env.ASSETS.fetch(request);
+    const api = await handleSpacesApi(request, env, env.SPACE);
+    if (api) return api;
+    const { pathname } = new URL(request.url);
+    // An address under /api/ the kit doesn't know: not found, never the app's page.
+    if (pathname.startsWith("/api/")) return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    // A file the build made that isn't there (yet, or any more): a page from before a deploy asking for one
+    // of its old chunks. Not the app's page in its place, which the browser would keep for a year under
+    // that name (the /assets/* rule in public/_headers) and run as script: a plain 404, kept nowhere.
+    // (These all come through here, the ones that are there too: see wrangler.jsonc. The store answers a miss with the page.)
+    if (pathname.startsWith("/assets/")) {
+      const asset = await env.ASSETS.fetch(request);
+      if (!(asset.headers.get("content-type") ?? "").startsWith("text/html")) return asset;
+      return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
