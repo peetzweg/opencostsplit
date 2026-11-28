@@ -380,9 +380,26 @@ BASE=http://localhost:5175 pnpm -F costsplit e2e
 BASE=http://localhost:5175 SHOTS=1 pnpm -F costsplit ui  # SHOTS=1 rewrites apps/costsplit/docs/screens/
 BASE=http://localhost:5175 pnpm -F costsplit motion      # frame-by-frame sheets in /tmp/split-motion; WIDTH=1440 HEIGHT=900 for a desktop, TIERS=full, ONLY=save
 pnpm -F costsplit exec playwright-core install firefox webkit   # once, for the desktop checks in the other two engines
+pnpm -F costsplit build && pnpm -F costsplit budget   # the size budget CI checks: script before first paint, precache
+pnpm -F costsplit perf                                 # the speed measurements of review 2026-11-28 (scripts/perf/README.md)
 pnpm -F costsplit run deploy
 BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit e2e
 BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit ui
 ```
 
 For the PWA checks locally: `pnpm -F costsplit build && pnpm -F costsplit exec vite preview --port 5175 --strictPort`.
+
+## Where the code is
+
+`apps/costsplit/src/` since review 2026-11-28:
+
+| Folder | What's in it |
+| --- | --- |
+| `core/` | Ops, the fold, the server's rules (`REFUSED`), money, balances, CSV. No React, no DOM; the Worker and the CLI import it too |
+| `view/` | What the screens work out, as plain functions with Node tests: the rows of a group, the figure at the top, a refused change's lines, a group's line in the list |
+| `ui/` | The screens and trays. `ui/group/` is a group's screen and its tabs, `ui/people/` the People screen; the small shared pieces (`Screen`, `controls`, `Avatar`, `Thing`, `Money`, `Morph`, `share`, `install`) are one file each |
+| `pictures/` | The picture matcher, its word tables, and taught pictures |
+| `identity/` | One name and animal in every group |
+| `platform/` | What any app on the kit would copy: the PWA, updates and the handover, viewport, motion tier, keys, the wide window, the store, the router, haptics, small motions, `local.ts` for localStorage. It imports nothing from the rest of the app |
+| `styles/` | The stylesheet, one file per section, in cascade order from `index.css` |
+| `i18n/` | The three dictionaries and the formatter |
