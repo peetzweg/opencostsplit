@@ -6,11 +6,14 @@ import { APP_NAME } from "../../app.config";
 import { money, rich, t } from "../i18n";
 import { balances, currencyOf, groupReducer, isCurrency } from "../core/index.ts";
 import { back, go } from "../router";
-import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
+import { CurrencySelect, FormRow } from "./controls";
+import { installLabel, InstallHint, InstallSteps } from "./install";
+import { Screen, useSettled } from "./Screen";
+import { Thing } from "./Thing";
 import { haptic } from "./haptics";
 import { GearIcon, PlusIcon } from "./icons";
 import { setMyName } from "../identity/me";
-import { installLabel, SettingsTray } from "./Settings";
+import { SettingsTray } from "./Settings";
 import { Tray, Trays } from "./tray";
 
 /** The currency people around here most likely use, from the browser's region. */

@@ -8,7 +8,10 @@ import { iconImage, setIcon, useIcon } from "../icon";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
 import { applyUpdate, checkForUpdate, isIosSafari, promptInstall, usePwa } from "../pwa";
 import { setAnimals, useAnimals } from "../identity/animals";
-import { DeviceLink, FormRow, InstallSteps, Thing } from "./bits";
+import { FormRow } from "./controls";
+import { installLabel, InstallSteps } from "./install";
+import { DeviceLink } from "./share";
+import { Thing } from "./Thing";
 import { PasteLink } from "./Home";
 import { haptic } from "./haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
@@ -21,9 +24,6 @@ import { finePointer } from "../wide";
 /** Asked once, ahead of time: a row that turns up while the tray is still sliding in makes it grow on the way. */
 let persistedBefore: boolean | undefined;
 void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
-
-/** On a computer it's "Install Open Cost Split"; there is no Home Screen to add it to. */
-export const installLabel = () => (finePointer() ? t("settings.installApp", { app: APP_NAME }) : t("settings.install"));
 
 type Step = "main" | "device" | "paste" | "install" | "icon" | "pictures" | "about";
 const title = (step: Step) =>

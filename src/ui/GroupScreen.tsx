@@ -4,7 +4,11 @@ import { activityFeed, effectOn, settle, totals, type Expense, type FeedEntry, t
 import { rich, t, type MessageKey } from "../i18n";
 import { tier } from "../tier";
 import { entranceOf, go, markVisited, type Tab } from "../router";
-import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
+import { Avatar } from "./Avatar";
+import { Segments } from "./controls";
+import { Screen, useSettled } from "./Screen";
+import { Status } from "./Status";
+import { Thing } from "./Thing";
 import { dayLabel, displayName, goneNote, timeAgo, useGroup, type Group } from "./group";
 import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
 import { PAYMENT_OBJECT, type Picture } from "../pictures/objects";

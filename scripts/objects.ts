@@ -15,7 +15,7 @@
  * The service worker precaches the 128s and the Fluent pictures, so every expense has its picture with
  * no network; that total is printed against the budget (about 2 MB). The 256s don't fit in it as well
  * (about 1.3 MB for the first 251): each is kept the first time it's shown (vite.config.ts), and until
- * then the tray shows the 128 (bits.tsx).
+ * then the tray shows the 128 (ui/Thing.tsx).
  *
  * Run it again whenever more pictures arrive. Unchanged pictures are skipped (`--force` redoes all).
  */

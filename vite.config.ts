@@ -109,7 +109,7 @@ export default defineConfig({
         // Not the four icon sets: a device needs only the one it shows, and fetches it with the page.
         // Each file is kept the first time it's used (below), so the chosen icon is there offline.
         // Nor the objects' big pictures (256 px): with the 128s every expense has its picture offline, under the
-        // 2 MB budget; a 256 is kept the first time it's shown (scripts/objects.ts, `Thing` in bits.tsx).
+        // 2 MB budget; a 256 is kept the first time it's shown (scripts/objects.ts, ui/Thing.tsx).
         globIgnores: ["**/apple-splash-*", "**/og.*", "icons/**", "objects/v1/*.256.webp"],
         runtimeCaching: [
           { urlPattern: ({ url }) => url.pathname.startsWith("/icons/"), handler: "StaleWhileRevalidate", options: { cacheName: "icons", expiration: { maxEntries: 40 } } },

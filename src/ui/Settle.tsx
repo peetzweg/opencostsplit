@@ -4,7 +4,8 @@ import { currencyDigits, parseAmount, parsePayment, plainAmount, settle, today, 
 import { t } from "../i18n";
 import { back, tabBehind } from "../router";
 import { tier } from "../tier";
-import { Avatar, Thing } from "./bits";
+import { Avatar } from "./Avatar";
+import { Thing } from "./Thing";
 import { trim } from "./ExpenseForm";
 import { useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
