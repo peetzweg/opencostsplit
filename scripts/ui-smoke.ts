@@ -576,6 +576,68 @@ check("…and a group's line follows a change made on another phone while the li
   check("with 22 groups, every line says where you stand, the two the list doesn't keep open too", (await lines()).length === 22 && (await lines()).every((l) => /You're owed/.test(l)) && first.includes("€26.00") && last.includes("€5.00"), { first, last });
   await many.context().close();
 }
+// A long list: only what's on screen (and a little more) is in the page, and a row is drawn again only when it changes (review 2026-11-28, stage 3).
+{
+  const counter = await device("counter");
+  // React's DevTools hook, before the app loads: count the rows that ran (a row is the component whose first element is a list item of a group's list).
+  await counter.addInitScript(() => {
+    const w = window as unknown as { __rows: number; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown };
+    w.__rows = 0;
+    type Fiber = { tag: number; flags: number; alternate: Fiber | null; child: Fiber | null; sibling: Fiber | null; stateNode: unknown };
+    const walk = (f: Fiber | null) => {
+      for (; f; f = f.sibling) {
+        if ((f.tag === 0 || f.tag === 14 || f.tag === 15) && (f.alternate === null || f.flags & 1)) {
+          let c = f.child;
+          while (c && c.tag !== 5) c = c.child;
+          if (c?.stateNode instanceof Element && c.stateNode.matches("ul.expenses > li")) w.__rows++;
+        }
+        if (f.alternate === null || f.child !== f.alternate.child) walk(f.child);
+      }
+    };
+    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onCommitFiberRoot: (_: unknown, root: { current: Fiber }) => walk(root.current.child) };
+  });
+  await counter.goto(BASE);
+  await counter.locator(".empty h2").waitFor();
+  await counter.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open("spaces-kit");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const tx = db.transaction(["spaces", "ops"], "readwrite");
+    const [id, me, other] = [`${"4".repeat(28)}0001`, `${"5".repeat(28)}0001`, `${"6".repeat(28)}0001`];
+    tx.objectStore("spaces").put({ id, title: "Long list", info: { currency: "EUR" }, shared: false, role: "owner", me, name: "Counter", createdAt: 1_800_000_000_000 });
+    for (let i = 0; i < 150; i++) {
+      const op = `${"7".repeat(28)}${(0x1000 + i).toString(16)}`;
+      const date = `2026-10-${String(1 + Math.floor(i / 5)).padStart(2, "0")}`;
+      tx.objectStore("ops").put({ spaceId: id, id: op, kind: "expense.add", body: { description: `Thing ${i + 1}`, amount: 1000, payer: me, date, split: { mode: "exact" }, owed: { [me]: 500, [other]: 500 } }, at: 1_800_000_000_000 + i, author: me, pending: 1, n: 100 + i });
+    }
+    await new Promise((res, rej) => ((tx.oncomplete = res), (tx.onerror = () => rej(tx.error))));
+    db.close();
+  });
+  await counter.reload();
+  await counter.locator(".groups li", { hasText: "Long list" }).click();
+  await counter.locator(".expenses li").first().waitFor();
+  await counter.waitForTimeout(1200);
+  const inPage = await counter.locator(".expenses > li").count();
+  check("a group of 150 entries has only what's on screen, and a little more, in the page", inPage >= 10 && inPage <= 70, inPage);
+  const rows = () => counter.evaluate(() => (window as unknown as { __rows: number }).__rows);
+  const drawnOpening = await rows();
+  check("…each drawn once on the way in, or twice when its arrival ends", drawnOpening <= inPage * 2, { drawnOpening, inPage });
+  await counter.evaluate(() => ((window as unknown as { __rows: number }).__rows = 0));
+  await counter.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  await tray(counter).waitFor();
+  await keys(counter, "42");
+  await counter.keyboard.press("Escape");
+  await counter.locator(".tray-layer").waitFor({ state: "detached" });
+  check("opening the Add tray over the group, typing in it and closing it draws no row again", (await rows()) === 0, await rows());
+  // To the end and back: the oldest at the bottom, nothing blank on the way, and the newest at the top again.
+  await counter.evaluate(() => (document.querySelector(".scroll")!.scrollTop = 1e6));
+  check("…scrolled to the end, the oldest entry is there", await seen(counter.locator(".expenses li .row-title", { hasText: /^Thing 1$/ }).waitFor({ timeout: 3000 })));
+  await counter.evaluate(() => (document.querySelector(".scroll")!.scrollTop = 0));
+  check("…and back at the top, the newest", await seen(expenseRow(counter, "Thing 150").waitFor({ timeout: 3000 })));
+  await counter.context().close();
+}
 await alice.getByRole("button", { name: "Settings" }).click();
 check("settings are a tray over the list, and offer the move to another device", (await tray(alice).count()) === 1 && (await visible(alice, "Use on another device")));
 await shot(alice, "settings");
