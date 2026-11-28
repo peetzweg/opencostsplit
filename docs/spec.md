@@ -325,6 +325,14 @@ The token is in the fragment and never reaches a server through the URL. Group s
 - The server refuses kinds and versions it does not know. Servers are updated before the clients that write a new version.
 - A published body shape does not change. A new optional field MAY be added to a version only if old clients ignoring it still compute the same balances. Anything that changes balances needs a new `v`.
 
+**A client MUST NOT drop the app's own ops silently.** When its fold skips a confirmed op of this app's kinds (any kind outside `space.` and `member.`) because the kind is unknown, `v` is one it doesn't know, or the body fails section 3, its balances may be wrong, since the server accepted that op and a newer client can read it. Such a client:
+
+- MUST look for a newer version of itself straight away, and SHOULD switch to it at the next moment that doesn't interrupt the person (the reference app: a fresh start, or coming back after ten minutes away; `pwa/updates.md` in the handbook);
+- MUST tell the person, in the group, when no newer version can be had. The reference app shows one quiet line: "A few entries need a newer version";
+- MUST NOT count the informational kit ops (`member.join`, `member.claim`, section 6), and does not count its own unconfirmed ops, adds that reuse an id, or edits and removals of an id that isn't there: those leave nothing out.
+
+The reference fold counts them as `unread` (`core/ops.ts`).
+
 `icon` was added to version 1 this way: optional, and no effect on balances. So was `x`.
 
 Since 2026-11-26 a body with a field the server does not know is refused, so "a new optional field" now takes a server update first, like a new kind. A client that wants a field of its own without waiting for one uses `x`.
