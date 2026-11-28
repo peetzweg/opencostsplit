@@ -1,0 +1,171 @@
+// What the screens say and in which order, without a screen: the rows of a group, the figure at its top,
+// a refused change, a group's line in the list. Written against what the screens did before this logic
+// left them (review 2026-11-28, stage 2), so a later change to either shows up here first.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Member } from "@peetzweg/spaces-kit/protocol";
+import { draftExpense, groupReducer, type Expense, type GroupState, type Payment } from "../core/index.ts";
+import { setLanguage, t } from "../i18n/index.tsx";
+import { expenseRows, expenseSections } from "./expenses.ts";
+import { heroOf } from "./hero.ts";
+import { rejectedWhat, rejectedWhy } from "./rejected.ts";
+import { headlineOf, summaryOf } from "./summary.ts";
+
+const [ANNA, BOB, CARL] = ["anna-000", "bob-0000", "carl-000"] as const;
+const expense = (id: string, date: string, createdAt: number, amount = 900, payer: string = ANNA, owed: Record<string, number> = { [ANNA]: amount / 3, [BOB]: amount / 3, [CARL]: amount / 3 }) => ({ id, date, createdAt, amount, payer, owed, description: id }) as unknown as Expense;
+const payment = (id: string, date: string, createdAt: number) => ({ id, date, createdAt, from: BOB, to: ANNA, amount: 100 }) as unknown as Payment;
+const ids = (rows: ReturnType<typeof expenseRows>) => rows.map((r) => ("expense" in r ? r.expense.id : r.payment.id));
+
+// ---- the rows of a group ----
+
+test("rows: the newest day first, and within a day the one added last first", () => {
+  const rows = expenseRows({ expenses: [expense("a", "2026-11-01", 1), expense("b", "2026-11-03", 2), expense("c", "2026-11-01", 3)], payments: [] });
+  assert.deepEqual(ids(rows), ["b", "c", "a"]);
+});
+
+test("rows: payments sit among the expenses by their day and when they were added", () => {
+  const rows = expenseRows({ expenses: [expense("a", "2026-11-02", 10), expense("b", "2026-11-02", 30)], payments: [payment("p", "2026-11-02", 20), payment("q", "2026-11-04", 5)] });
+  assert.deepEqual(ids(rows), ["q", "b", "p", "a"]);
+});
+
+test("rows: two added in the same minute keep the newer first, and the same moment keeps expenses before payments", () => {
+  const rows = expenseRows({ expenses: [expense("a", "2026-11-02", 60_000), expense("b", "2026-11-02", 60_001)], payments: [payment("p", "2026-11-02", 60_000)] });
+  assert.deepEqual(ids(rows), ["b", "a", "p"]);
+});
+
+test("rows: an expense dated in the past goes under its own day, not under the day it was added", () => {
+  const rows = expenseRows({ expenses: [expense("today", "2026-11-28", 1), expense("lastWeek", "2026-11-21", 2)], payments: [] });
+  assert.deepEqual(ids(rows), ["today", "lastWeek"]);
+});
+
+test("sections: one per day, in the rows' order, each with its rows in order", () => {
+  const rows = expenseRows({ expenses: [expense("a", "2026-11-01", 1), expense("b", "2026-11-03", 2), expense("c", "2026-11-01", 3)], payments: [payment("p", "2026-11-03", 1)] });
+  const sections = expenseSections(rows);
+  assert.deepEqual(
+    sections.map((s) => [s.day, ids(s.rows)]),
+    [
+      ["2026-11-03", ["b", "p"]],
+      ["2026-11-01", ["c", "a"]],
+    ],
+  );
+  assert.deepEqual(expenseSections([]), []);
+});
+
+// ---- the figure at the top ----
+
+const state = (expenses: Expense[] = []): Pick<GroupState, "expenses"> => ({ expenses });
+const hero = (net: [string, number][], opts: { me?: string; watching?: boolean; people?: number; expenses?: Expense[] } = {}) => heroOf({ net: new Map(net), me: "me" in opts ? opts.me : ANNA, watching: opts.watching ?? false, people: opts.people ?? 3, state: state(opts.expenses ?? []) });
+
+test("hero: owed money, from one person by name", () => {
+  const h = hero([[ANNA, 500], [BOB, -500], [CARL, 0]]);
+  assert.deepEqual(h, { label: "hero.owed", amount: 500, word: undefined, allSettled: false, with: { key: "hero.from", count: 1, other: BOB } });
+});
+
+test("hero: owing money, to two people by count", () => {
+  const h = hero([[ANNA, -800], [BOB, 300], [CARL, 500]]);
+  assert.equal(h.label, "hero.owe");
+  assert.equal(h.amount, 800);
+  assert.equal(h.with?.key, "hero.to");
+  assert.equal(h.with?.count, 2);
+});
+
+test("hero: settled yourself while the others aren't, a word and no line", () => {
+  const h = hero([[ANNA, 0], [BOB, -300], [CARL, 300]]);
+  assert.deepEqual(h, { label: "hero.nothing", amount: undefined, word: "hero.youSettled", allSettled: false, with: undefined });
+});
+
+test("hero: everyone square", () => {
+  const h = hero([[ANNA, 0], [BOB, 0], [CARL, 0]]);
+  assert.deepEqual(h, { label: "hero.square", amount: undefined, word: "hero.allSettled", allSettled: true, with: undefined });
+});
+
+test("hero: a group of one is never 'everyone square'", () => {
+  const h = hero([[ANNA, 0]], { people: 1 });
+  assert.equal(h.allSettled, false);
+  assert.equal(h.label, "hero.nothing");
+  assert.equal(h.word, "hero.youSettled");
+});
+
+test("hero: someone watching sees what the group has spent, and no line", () => {
+  const h = hero([[ANNA, 600], [BOB, -600]], { me: undefined, watching: true, expenses: [expense("a", "2026-11-01", 1, 900), expense("b", "2026-11-01", 2, 300)] });
+  assert.deepEqual(h, { label: "hero.spent", amount: 1200, word: undefined, allSettled: false, with: undefined });
+});
+
+test("hero: a watcher of a square group still sees the total, under 'spent'", () => {
+  const h = hero([[ANNA, 0], [BOB, 0]], { me: undefined, watching: true, expenses: [expense("a", "2026-11-01", 1, 900)] });
+  assert.equal(h.label, "hero.spent");
+  assert.equal(h.amount, 900);
+  assert.equal(h.allSettled, true);
+});
+
+test("hero: a device that isn't a member (no me) gets no line", () => {
+  const h = hero([[ANNA, 500], [BOB, -500]], { me: undefined });
+  assert.equal(h.label, "hero.nothing");
+  assert.equal(h.with, undefined);
+});
+
+// ---- a refused change ----
+
+const helpers = { money: (minor: number) => `€${(minor / 100).toFixed(2)}`, name: (id: string | undefined) => (id === ANNA ? "Anna" : id === BOB ? "Bob" : "someone") };
+
+test("refused: each kind says what it was", () => {
+  const cases: [string, unknown, string][] = [
+    ["expense.add", { description: "Taxi", amount: 1250 }, 'Adding "Taxi" (€12.50) didn\'t go through.'],
+    ["expense.edit", { description: "Taxi" }, 'Changing "Taxi" didn\'t go through.'],
+    ["expense.remove", { id: "x" }, "Deleting an expense didn't go through."],
+    ["payment.add", { from: BOB, to: ANNA, amount: 500 }, "The payment from Bob to Anna (€5.00) didn't go through."],
+    ["payment.remove", { id: "x" }, "Taking back a payment didn't go through."],
+    ["member.add", { name: "Dana" }, "Adding Dana didn't go through."],
+    ["member.name", { name: "Dana" }, "Renaming to Dana didn't go through."],
+    ["member.remove", {}, "Removing someone didn't go through."],
+    ["space.title", { title: "Lisbon" }, 'Renaming the group to "Lisbon" didn\'t go through.'],
+    ["space.info", {}, "Changing the currency didn't go through."],
+    ["something.new", {}, "A change didn't go through."],
+  ];
+  setLanguage("en");
+  for (const [kind, body, text] of cases) {
+    const line = rejectedWhat({ kind, body }, helpers);
+    assert.equal(t(line.key, line.values), text, kind);
+  }
+  // No body at all: nothing missing is shown as a crash.
+  assert.equal(rejectedWhat({ kind: "expense.add", body: undefined }, helpers).values?.amount, "€0.00");
+  setLanguage("auto");
+});
+
+test("refused: a reason the app knows has its own message, in every language", () => {
+  assert.deepEqual(rejectedWhy("this expense was deleted in the meantime"), { key: "reason.deleted" });
+  assert.deepEqual(rejectedWhy("unknown op kind; update the app"), { key: "reason.update" });
+  assert.deepEqual(rejectedWhy("a payment is between two people in this group"), { key: "reason.notMember" });
+});
+
+test("refused: a reason it doesn't know is shown as it came, as a sentence", () => {
+  assert.deepEqual(rejectedWhy("the moon is in the wrong phase"), { text: "The moon is in the wrong phase." });
+});
+
+// ---- a group's line in the list ----
+
+const member = (id: string, status = "active") => ({ id, name: id, role: "editor", status, joinedAt: 1 }) as unknown as Member;
+
+test("summary: who's in it, where you stand, how many expenses", () => {
+  const body = draftExpense({ description: "Taxi", amount: 900, payer: ANNA, date: "2026-11-01", split: { mode: "equal", among: [ANNA, BOB, CARL] } }, "e1");
+  const folded = groupReducer.apply(groupReducer.initial, { id: "e1", kind: "expense.add", body, at: 1, author: ANNA, seq: 1 } as never);
+  const sum = summaryOf({ members: [member(ANNA), member(BOB), member(CARL, "removed")], state: folded }, ANNA);
+  assert.deepEqual(sum, { people: 2, mine: 600, expenses: 1 });
+  assert.equal(summaryOf({ members: [], state: folded }, undefined).mine, 0);
+});
+
+test("headline: denied, signed out and view-only come before any balance", () => {
+  const sum = { people: 2, mine: 500, expenses: 1 };
+  assert.deepEqual(headlineOf({ denied: "removed" }, sum), { key: "home.row.denied" });
+  assert.deepEqual(headlineOf({ denied: "deleted" }, sum), { key: "home.row.denied" });
+  assert.deepEqual(headlineOf({ denied: "replaced" }, sum), { key: "home.row.signedOut" });
+  assert.deepEqual(headlineOf({ viewToken: "v" }, sum), { key: "home.row.view" });
+});
+
+test("headline: nothing read yet, settled, nothing yet, owed, owe", () => {
+  assert.equal(headlineOf({}, undefined), undefined);
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 3 }), { key: "home.row.settled" });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 0 }), { key: "home.row.nothing" });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 250, expenses: 1 }), { key: "home.row.owed", amount: 250 });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1 }), { key: "home.row.owe", amount: 250 });
+});
