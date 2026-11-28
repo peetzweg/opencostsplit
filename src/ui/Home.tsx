@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createLocalSpace, lastName, openSpace, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
-import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../app.config";
 import { money, rich, t } from "../i18n";
-import { balances, currencyOf, groupReducer, isCurrency } from "../core/index.ts";
+import { currencyOf, groupReducer, isCurrency } from "../core/index.ts";
+import { headlineOf, summaryOf, type Summary } from "../view/summary";
 import { back, go } from "../router";
 import { CurrencySelect, FormRow } from "./controls";
 import { installLabel, InstallHint, InstallSteps } from "./install";
@@ -30,12 +30,6 @@ function localCurrency(): string {
   return (region && byRegion[region]) || "EUR";
 }
 
-interface Summary {
-  people: number;
-  mine: number;
-  expenses: number;
-}
-
 /** What the list showed last time, so coming back to it shows the balances at once rather than a moment later. */
 let lastSummaries: Record<string, Summary> = {};
 
@@ -57,7 +51,7 @@ function useSummaries(spaces: LocalSpace[] | undefined) {
         (spaces ?? []).map(async (s) => {
           const peek = await peekSpace(s.id, groupReducer);
           if (!peek) return undefined;
-          return [s.id, { people: peek.members.filter(isPresent).length, mine: (s.me && balances(peek.state).get(s.me)) || 0, expenses: peek.state.expenses.length }] as const;
+          return [s.id, summaryOf(peek, s.me)] as const;
         }),
       );
       if (!stale) setSummaries((lastSummaries = Object.fromEntries(entries.filter((e) => e !== undefined))));
@@ -169,7 +163,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
           {current && <span className="groups-thumb" ref={mark} aria-hidden="true" />}
           <ul className="groups" data-settled={settled} ref={list}>
             {spaces.map((s) => {
-              const sum = summaries[s.id];
+              const line = headlineOf(s, summaries[s.id]);
               const currency = currencyOf(s.info);
               return (
                 <li key={s.id} data-group={s.id}>
@@ -185,17 +179,7 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
                     <div className="group-name">
                       <span className="fly-name">{s.title || t("group.untitled")}</span>
                     </div>
-                    <div className="group-line">
-                      {s.denied
-                        ? t(s.denied === "replaced" ? "home.row.signedOut" : "home.row.denied")
-                        : s.viewToken
-                          ? t("home.row.view")
-                          : !sum
-                            ? "\u00a0"
-                            : sum.mine === 0
-                              ? t(sum.expenses ? "home.row.settled" : "home.row.nothing")
-                              : rich(sum.mine > 0 ? "home.row.owed" : "home.row.owe", { amount: money(Math.abs(sum.mine), currency), b: (chunks) => <b className="amount">{chunks}</b> })}
-                    </div>
+                    <div className="group-line">{!line ? "\u00a0" : "amount" in line ? rich(line.key, { amount: money(line.amount, currency), b: (chunks) => <b className="amount">{chunks}</b> }) : t(line.key)}</div>
                   </a>
                 </li>
               );
