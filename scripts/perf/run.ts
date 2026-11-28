@@ -14,7 +14,7 @@ const here = import.meta.dirname;
 const out = join(tmpdir(), "costsplit-perf");
 const ALL = ["bench", "bundle", "load", "data", "churn", "static"] as const;
 const asked = process.argv.slice(2);
-const parts = asked.length ? asked : ALL;
+const parts: readonly string[] = asked.length ? asked : ALL;
 for (const p of parts) if (!(ALL as readonly string[]).includes(p)) throw new Error(`Unknown part "${p}": one of ${ALL.join(", ")}`);
 
 const run = (cmd: string, args: string[]) => {
