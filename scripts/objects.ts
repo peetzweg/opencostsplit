@@ -8,7 +8,7 @@
  * earlier batch, so a redraw only has to land in the next batch, or overwrite the file.
  *
  * For each picture: WebP at 128 px (lists, the picker) and 256 px (the tray's big one, and lists on a
- * 3× screen), in public/objects/v1/. Then src/ui/objects.art.ts is written: which variants each concept
+ * 3× screen), in public/objects/v1/. Then src/pictures/objects.art.ts is written: which variants each concept
  * has, and which concepts are still on their Fluent picture. Fluent pictures nothing uses any more are
  * removed.
  *
@@ -23,12 +23,12 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } f
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { CONCEPTS } from "../src/ui/objects.concepts";
+import { CONCEPTS } from "../src/pictures/objects.concepts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "public/objects/v1");
 const FLUENT = join(ROOT, "public/objects");
-const ART_FILE = join(ROOT, "src/ui/objects.art.ts");
+const ART_FILE = join(ROOT, "src/pictures/objects.art.ts");
 const BUDGET = 2 * 1024 * 1024;
 /**
  * Sizes and their encoding. Measured on the first 251 (2026-11-27): the 128s are what every list

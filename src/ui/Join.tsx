@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
-import { acceptArrivingRules } from "./pictures";
+import { acceptArrivingRules } from "../pictures/pictures";
 import { useInvite } from "@peetzweg/spaces-kit/react";
 import { currencyOf, groupInitials } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
 import { go } from "../router";
-import { ANIMALS, lastAnimal, useAnimals, type Animal } from "./animals";
+import { ANIMALS, lastAnimal, useAnimals, type Animal } from "../identity/animals";
 import { AnimalPicker, Avatar, Screen, Thing } from "./bits";
-import { setMyAnimal, setMyName } from "./me";
+import { setMyAnimal, setMyName } from "../identity/me";
 import { Tray, Trays } from "./tray";
 import { haptic } from "./haptics";
 

@@ -7,8 +7,8 @@ import { entranceOf, go, markVisited, type Tab } from "../router";
 import { Avatar, Screen, Segments, Status, Thing, useSettled } from "./bits";
 import { dayLabel, displayName, goneNote, timeAgo, useGroup, type Group } from "./group";
 import { ChevronIcon, ClockIcon, DrawnCheck, PeopleIcon, PlusIcon } from "./icons";
-import { PAYMENT_OBJECT, type Picture } from "./objects";
-import { usePictureOf } from "./pictures";
+import { PAYMENT_OBJECT, type Picture } from "../pictures/objects";
+import { usePictureOf } from "../pictures/pictures";
 import { awaited, boop, land } from "./play";
 import { Money } from "./type";
 

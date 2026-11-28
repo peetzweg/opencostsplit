@@ -5,7 +5,7 @@ import "./tier";
 import "./keys";
 import "./pwa";
 import "./icon";
-import "./ui/me";
+import "./identity/me";
 import "./styles.css";
 import { App } from "./ui/App";
 

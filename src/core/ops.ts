@@ -9,7 +9,7 @@ import { MAX_AMOUNT, MAX_WEIGHT, splitByWeights, splitEqually, sum } from "./mon
  *   expense.remove  { id }
  *   payment.add     PaymentBody                a settle-up: `from` gave `to` money. The op's id is the payment's id
  *   payment.remove  { id }
- *   avatar.set      { animal }                 the author's own avatar: the id of a picture (an experiment, see src/ui/animals.ts)
+ *   avatar.set      { animal }                 the author's own avatar: the id of a picture (an experiment, see src/identity/animals.ts)
  *
  * The group's currency lives in the space's info (`{ currency: "EUR" }`), its title is the space's title.
  * The currency is fixed once the group has an expense or a payment: amounts have no currency of their

@@ -239,8 +239,8 @@ What the owner asked for after using round 6 with friends, and what it meant for
 - **Settling up is a flow of its own** (`src/ui/Settle.tsx`): the fewest payments, one at a time, the two people and the amount, "Paid" or "Not yet", the amount changeable for a part of it. It's opened from the figure at the top ("Pay Polo back") and from each line under Balances, works with no connection like an expense, and when the last debt is gone the mugs clink: the group's one moment.
 - **Each person's card** under the figure says what the list doesn't: paid against share, and who the difference is settled with.
 - **The day** is a step of the tray (`src/ui/dates.tsx`), never the browser's own picker: today, yesterday, the days before by name, then a month in the app's type and language.
-- **The picture finds its word** in three languages (`src/ui/objects.ts`, `objects.words.ts`): plurals, compounds, a word half typed, a slip of the finger, shops and brands. Whatever is unclear keeps the receipt.
-- **Your name is one name** in every group (`src/ui/me.ts`): an app rule, on top of a kit that keeps a name per space.
+- **The picture finds its word** in three languages (`src/pictures/objects.ts`, `objects.words.ts`): plurals, compounds, a word half typed, a slip of the finger, shops and brands. Whatever is unclear keeps the receipt.
+- **Your name is one name** in every group (`src/identity/me.ts`): an app rule, on top of a kit that keeps a name per space.
 
 ### One black button a screen
 

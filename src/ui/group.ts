@@ -3,7 +3,7 @@ import { useSpace } from "@peetzweg/spaces-kit/react";
 import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { balances, currencyOf, groupInitials, groupReducer } from "../core/index.ts";
 import { money, t, useLocale } from "../i18n";
-import { animalFor, isAnimal, useAnimals } from "./animals";
+import { animalFor, isAnimal, useAnimals } from "../identity/animals";
 
 /** One group, with what every screen asks of it: the currency, names, who I am and what I may do. */
 export function useGroup(id: string) {

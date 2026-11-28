@@ -9,7 +9,7 @@ import { trim } from "./ExpenseForm";
 import { useGroup, type Group } from "./group";
 import { haptic } from "./haptics";
 import { Keypad, press, type Key } from "./keypad";
-import { PAYMENT_OBJECT } from "./objects";
+import { PAYMENT_OBJECT } from "../pictures/objects";
 import { boop, launch, shake } from "./play";
 import { Tray } from "./tray";
 import { Money, Morph, Typed } from "./type";

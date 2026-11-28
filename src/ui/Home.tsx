@@ -9,7 +9,7 @@ import { back, go } from "../router";
 import { CurrencySelect, FormRow, InstallHint, InstallSteps, Screen, Thing, useSettled } from "./bits";
 import { haptic } from "./haptics";
 import { GearIcon, PlusIcon } from "./icons";
-import { setMyName } from "./me";
+import { setMyName } from "../identity/me";
 import { installLabel, SettingsTray } from "./Settings";
 import { Tray, Trays } from "./tray";
 

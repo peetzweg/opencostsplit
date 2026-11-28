@@ -728,7 +728,7 @@ code {
   outline-offset: -1.5px;
 }
 
-/* The experiment (src/ui/animals.ts): an animal in place of the letters, on its own soft colour. */
+/* The experiment (src/identity/animals.ts): an animal in place of the letters, on its own soft colour. */
 .avatar[data-animal] {
   background: var(--animal);
 }

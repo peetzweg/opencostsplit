@@ -2,9 +2,9 @@
 import { performance } from "node:perf_hooks";
 const core = await import("../../src/core/index.ts");
 const t0 = performance.now();
-const objects = await import("../../src/ui/objects.ts");
+const objects = await import("../../src/pictures/objects.ts");
 const tImport = performance.now() - t0;
-const taught = await import("../../src/ui/taught.ts");
+const taught = await import("../../src/pictures/taught.ts");
 const { groupReducer, balances, settle, totals, draftExpense, activityFeed } = core;
 
 const hex = (n: number) => n.toString(16).padStart(32, "0");

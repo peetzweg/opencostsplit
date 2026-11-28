@@ -1,4 +1,4 @@
-// One name in every group (src/ui/me.ts): what's sent to a group, and that sending it settles the matter.
+// One name in every group (src/identity/me.ts): what's sent to a group, and that sending it settles the matter.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyMemberOp, cleanName, type Member } from "@peetzweg/spaces-kit/protocol";

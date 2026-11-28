@@ -107,7 +107,7 @@ Source: `PaymentBody`, `parsePayment` in `core/ops.ts`.
 
 `{ "animal": "fox" }`: a short id (`^[a-z0-9-]{1,40}$`) of a picture the author chose to stand for themselves. It is always the author's own; there is no field for someone else's. State gains `avatars`, an object from member Id to picture id, and the last op per author wins. It has no effect on balances and no line in the activity list.
 
-The reference app shows it only when a per-device switch is on, and knows twenty ids (`src/ui/animals.ts`); a member with no avatar, or one the client doesn't know, gets a picture derived from their id. A client MAY ignore this kind entirely. It may be withdrawn: don't build on it.
+The reference app shows it only when a per-device switch is on, and knows twenty ids (`src/identity/animals.ts`); a member with no avatar, or one the client doesn't know, gets a picture derived from their id. A client MAY ignore this kind entirely. It may be withdrawn: don't build on it.
 
 Why an op and not a field of the member: the kit's member list has no place for app data, and joining happens over HTTP, not as an op. So the avatar follows as the member's first op after joining, and for a moment a new member has none. A member field in the kit would arrive with the join and be visible in an invite's preview; it would also be one more thing every kit app carries. If the experiment stays, that is the cleaner home (`docs/dogfood-costsplit.md`, round 5).
 
@@ -265,7 +265,7 @@ N people never need more than N − 1 payments; they need fewer exactly when the
 
 ## 10. Icons
 
-`icon` is a concept id: what the expense is, not how it's drawn ("coffee", "train-tickets", "rent"). The reference app's 189 concepts are in `apps/costsplit/src/ui/objects.concepts.ts`, with their names in English, German and Spanish; how a client draws a concept, and which variant, is its own business. The server checks only the shape. A client that does not know an id shows its own pick.
+`icon` is a concept id: what the expense is, not how it's drawn ("coffee", "train-tickets", "rent"). The reference app's 189 concepts are in `apps/costsplit/src/pictures/objects.concepts.ts`, with their names in English, German and Spanish; how a client draws a concept, and which variant, is its own business. The server checks only the shape. A client that does not know an id shows its own pick.
 
 Expenses written before 2026-11-27 may hold the id of one of the 141 Fluent emoji the app used first ("hot-beverage", "clinking-beer-mugs"); each of those belongs to one concept (the `legacy` column of the same file), and a client should read it as that concept.
 

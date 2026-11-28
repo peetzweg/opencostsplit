@@ -5,8 +5,8 @@ import { APP_NAME } from "../../app.config";
 import { settle, toCsv } from "../core/index.ts";
 import { rich, t } from "../i18n";
 import { go } from "../router";
-import { useAnimals } from "./animals";
-import { setMyAnimal, setMyName } from "./me";
+import { useAnimals } from "../identity/animals";
+import { setMyAnimal, setMyName } from "../identity/me";
 import { AnimalPicker, Avatar, Confirm, CurrencySelect, DeviceLink, FormRow, LinkCard, Screen, Status, useSettled } from "./bits";
 import { displayName, statusNote, useGroup, type Group } from "./group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "./icons";
@@ -250,7 +250,7 @@ function MemberDetails({ group, member, onClose, onInvite, working, error }: { g
   const again = !placeholder && !mine && group.space?.shared !== false && (isAdmin ? RANK[member.role] < RANK[role] : canEdit && member.status !== "removed" && RANK[member.role] <= RANK[role]);
   function rename(e: FormEvent) {
     e.preventDefault();
-    // Your own name is yours in every group (src/ui/me.ts); a placeholder's is this group's.
+    // Your own name is yours in every group (src/identity/me.ts); a placeholder's is this group's.
     if (name.trim() && name.trim() !== member.name) void (mine ? setMyName(name) : client.dispatch("member.name", { name: name.trim(), memberId: member.id }));
     onClose();
   }
