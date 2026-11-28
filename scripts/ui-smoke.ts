@@ -542,6 +542,40 @@ await backButton(alice);
 check("the list shows each group with your balance in it", (await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasText: "You're owed" }).filter({ hasText: "€52.00" }).waitFor())) && (await seen(alice.locator(".groups li", { hasText: "Flat" }).filter({ hasText: "All settled" }).waitFor())));
 check("still nothing scrolls sideways", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 await shot(alice, "group-list");
+// A line follows a change made on another phone while the list is on screen (it comes from the group's open client now).
+await startExpense(bob, "Ferry", "30");
+await save(bob);
+check("…and a group's line follows a change made on another phone while the list is on screen", await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasNotText: "€52.00" }).filter({ hasText: /€\d/ }).waitFor({ timeout: 10_000 })), await alice.locator(".groups li", { hasText: "Lisbon 2026" }).innerText());
+// More groups than the list keeps open (20): the ones past them still say where you stand, read from storage.
+{
+  const many = await device("many");
+  await many.goto(BASE);
+  await many.locator(".empty h2").waitFor();
+  await many.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open("spaces-kit");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const tx = db.transaction(["spaces", "ops"], "readwrite");
+    for (let i = 0; i < 22; i++) {
+      const [id, me] = [`${"0".repeat(28)}${(0xb000 + i).toString(16)}`, `${"1".repeat(28)}${(0xc000 + i).toString(16)}`];
+      tx.objectStore("spaces").put({ id, title: `Group ${i + 1}`, info: { currency: "EUR" }, shared: false, role: "owner", me, name: "Many", createdAt: 1_800_000_000_000 + i });
+      const op = `${"2".repeat(28)}${(0xd000 + i).toString(16)}`;
+      tx.objectStore("ops").put({ spaceId: id, id: op, kind: "expense.add", body: { description: "Pizza", amount: 1000 + i * 100, payer: me, date: "2026-11-20", split: { mode: "exact" }, owed: { [me]: 500, [`${"3".repeat(28)}0000`]: 500 + i * 100 } }, at: 1_800_000_000_000 + i, author: me, pending: 1, n: 100 + i });
+    }
+    await new Promise((res, rej) => ((tx.oncomplete = res), (tx.onerror = () => rej(tx.error))));
+    db.close();
+  });
+  await many.reload();
+  await many.locator(".groups li").nth(21).waitFor();
+  const lines = async () => many.locator(".groups li .group-line").allInnerTexts();
+  await many.waitForFunction(() => [...document.querySelectorAll(".groups .group-line")].every((l) => /owed/.test(l.textContent ?? "")), undefined, { timeout: 10_000 }).catch(() => {});
+  const row = (i: number) => many.locator(`.groups li[data-group="${"0".repeat(28)}${(0xb000 + i).toString(16)}"]`).innerText();
+  const [first, last] = [await row(21), await row(0)];
+  check("with 22 groups, every line says where you stand, the two the list doesn't keep open too", (await lines()).length === 22 && (await lines()).every((l) => /You're owed/.test(l)) && first.includes("€26.00") && last.includes("€5.00"), { first, last });
+  await many.context().close();
+}
 await alice.getByRole("button", { name: "Settings" }).click();
 check("settings are a tray over the list, and offer the move to another device", (await tray(alice).count()) === 1 && (await visible(alice, "Use on another device")));
 await shot(alice, "settings");
