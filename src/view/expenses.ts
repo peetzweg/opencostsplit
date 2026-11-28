@@ -10,8 +10,13 @@ export function expenseRows(state: Pick<GroupState, "expenses" | "payments">): R
   );
 }
 
-/** The rows under their days, in the rows' order. */
+/** The rows under their days, in the rows' order. (One pass: a group of 3,000 entries has hundreds of days.) */
 export function expenseSections(rows: readonly Row[]): { day: string; rows: Row[] }[] {
-  const days = [...new Set(rows.map((r) => r.date))];
-  return days.map((day) => ({ day, rows: rows.filter((r) => r.date === day) }));
+  const days = new Map<string, Row[]>();
+  for (const r of rows) {
+    const today = days.get(r.date);
+    if (today) today.push(r);
+    else days.set(r.date, [r]);
+  }
+  return [...days].map(([day, rows]) => ({ day, rows }));
 }

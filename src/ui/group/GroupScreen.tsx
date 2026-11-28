@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
 import { t } from "../../i18n";
 import { isArriving } from "../../platform/handover";
@@ -26,7 +26,11 @@ const tabs = () =>
 /** Arriving, a group's parts come in this order: its name, the figure, the tabs, then the list from here on. */
 const PANEL_STEP = 3;
 
-export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
+/**
+ * A group. Drawn again when the group changes, or the tab: not when a tray over it comes and goes (the
+ * address changes, the group doesn't).
+ */
+export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
   const group = useGroup(id);
   const { space, status, canEdit, state } = group;
   const settled = useSettled();
@@ -98,4 +102,4 @@ export function GroupScreen({ id, tab }: { id: string; tab: Tab }) {
       </div>
     </Screen>
   );
-}
+});

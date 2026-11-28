@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { pictureOf, type Learned } from "./objects";
+import { pictureOf, type Learned, type Picture } from "./objects";
 import { createTaught, groupPicks, indexedDbBackend, rulesFromLink, type Backend, type Rule } from "./taught";
 
 /** Nowhere to keep them (a test, a browser without IndexedDB): until the page is closed. */
@@ -20,9 +20,20 @@ export function useLearned(expenses: Parameters<typeof groupPicks>[0]): Learned 
   return useMemo(() => ({ taught: taught.conceptFor, group }), [saved, group]);
 }
 
+/**
+ * `pictureOf` for a group's expenses, each worked out once: the matcher costs about 27 µs an expense,
+ * and a list of thousands asks again on every render. Asked afresh when anything it learns from changes.
+ */
 export const usePictureOf = (expenses: Parameters<typeof groupPicks>[0]) => {
   const learned = useLearned(expenses);
-  return (expense: Parameters<typeof pictureOf>[0]) => pictureOf(expense, learned);
+  return useMemo(() => {
+    const known = new WeakMap<object, Picture>();
+    return (expense: Parameters<typeof pictureOf>[0]) => {
+      let picture = known.get(expense);
+      if (!picture) known.set(expense, (picture = pictureOf(expense, learned)));
+      return picture;
+    };
+  }, [learned]);
 };
 
 /**
