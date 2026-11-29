@@ -758,8 +758,10 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   const say = (name: string, ok: unknown, detail?: unknown) => check(`${engine}, 1440 px: ${name}`, ok, detail);
   const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? "");
   await page.goto(BASE);
-  // The whole first minute without the mouse, bar the two buttons that start things.
+  // The whole first minute without the mouse, bar the two buttons that start things. (Typed once the tray is there,
+  // as a person would: on a first visit over a real network it may come a moment after the page.)
   await page.getByRole("button", { name: "New group" }).click();
+  await page.getByLabel("What's it for?").waitFor();
   await page.keyboard.type("Lisbon trip");
   await page.getByLabel("Your name").fill("Alice");
   await page.keyboard.press("Enter");

@@ -79,6 +79,36 @@ function icons(): Plugin {
   };
 }
 
+/**
+ * The trays come after the first paint (src/ui/later.tsx), but on a first visit over a slow network a tray
+ * tapped the moment the screen is up would wait for them (1.3 s on Slow 4G). So the page asks for them
+ * at once, at low priority: they download beside the app without holding back its first paint, and are
+ * there when the first tray is opened. Only fetched here, not run: that still happens after the paint.
+ */
+function preloadTrays(): Plugin {
+  const WANTED = ["/src/ui/tray.tsx", "/src/ui/ExpenseTray.tsx"];
+  return {
+    name: "preload-trays",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const chunks = Object.values(ctx.bundle ?? {}).filter((c) => c.type === "chunk");
+        const files = new Set<string>();
+        const add = (file: string) => {
+          if (files.has(file) || html.includes(`/${file}"`)) return;
+          files.add(file);
+          const chunk = chunks.find((c) => c.fileName === file);
+          for (const dep of chunk && chunk.type === "chunk" ? chunk.imports : []) add(dep);
+        };
+        for (const c of chunks) if (c.type === "chunk" && WANTED.some((m) => c.facadeModuleId?.endsWith(m))) add(c.fileName);
+        const links = [...files].map((f) => `<link rel="modulepreload" crossorigin href="/${f}" fetchpriority="low">`).join("\n    ");
+        return html.replace("</head>", `    ${links}\n  </head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __COMMIT__: JSON.stringify(commit),
@@ -99,6 +129,7 @@ export default defineConfig({
       },
     },
     icons(),
+    preloadTrays(),
     // `cloudflare()` runs the Worker and its Durable Objects inside `vite dev`, the same as in production.
     cloudflare(),
     VitePWA({

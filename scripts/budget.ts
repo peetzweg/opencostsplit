@@ -20,8 +20,11 @@ if (!existsSync(join(dist, "index.html"))) {
 }
 const html = readFileSync(join(dist, "index.html"), "utf8");
 const attr = (tag: string, name: string) => tag.match(new RegExp(`${name}="([^"]+)"`))?.[1];
-// What the page asks for itself: the entry script and what it preloads, and the stylesheet.
-const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>|<link\b[^>]*rel="modulepreload"[^>]*>/g)].map((m) => attr(m[0], "src") ?? attr(m[0], "href")!);
+// What the page asks for itself: the entry script and what it preloads, and the stylesheet. Not what it
+// asks for at low priority (the trays, vite.config.ts): fetched beside the app, run after the first paint.
+const preloads = [...html.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>|<link\b[^>]*rel="modulepreload"[^>]*>/g)].map((m) => m[0]);
+const scripts = preloads.filter((tag) => !/fetchpriority="low"/.test(tag)).map((tag) => attr(tag, "src") ?? attr(tag, "href")!);
+const later = preloads.filter((tag) => /fetchpriority="low"/.test(tag)).map((tag) => attr(tag, "href")!);
 const styles = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].map((m) => attr(m[0], "href")!);
 // Fonts are fetched once a glyph on the screen needs them (each face is split by unicode-range).
 const fonts = styles.flatMap((href) => [...readFileSync(join(dist, href), "utf8").matchAll(/url\((\/assets\/[^)]+\.woff2)\)/g)].map((m) => m[1]!));
@@ -46,6 +49,8 @@ const script = rows.filter((r) => r.kind === "script").reduce((sum, r) => sum + 
 const first = rows.reduce((sum, r) => sum + r.brotli, 0);
 const fontBytes = rows.filter((r) => r.kind === "font").reduce((sum, r) => sum + r.brotli, 0);
 console.log(`\nfirst visit, before the first paint: script and CSS ${kb(first - fontBytes).toFixed(1)} KB with brotli, of which script ${kb(script).toFixed(1)} KB; fonts as needed, up to ${kb(fontBytes).toFixed(1)} KB`);
+const laterBytes = later.reduce((sum, f) => sum + sizes(f).brotli, 0);
+console.log(`fetched at low priority beside it, run after the first paint (the trays): ${kb(laterBytes).toFixed(1)} KB with brotli, ${later.length} files`);
 console.log(`precache: ${entries.length} entries, ${(precache / 1024).toFixed(0)} KiB\n`);
 
 let over = 0;
