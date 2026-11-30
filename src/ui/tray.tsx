@@ -36,7 +36,30 @@ const MIN_LIST = 96;
 const GLIDE = "tray-fit";
 /** What changes size when it gives way, and so glides by scaling. */
 const SCALES = ".figure, .entry-thing, h2";
-type Box = { top: number; height: number };
+/**
+ * Where a piece is, seen from the top left of the tray's content: its box, and the point it moves and grows
+ * about (`x`, `y`) with how big it is there (`size`). A picture, the figure or a title grows about its middle;
+ * the words in a field about where their text starts, at the size of their letters (the field itself is the
+ * width of the tray, the text centred in it or not); anything else just moves, from its top left.
+ */
+type Box = { left: number; top: number; width: number; height: number; x: number; y: number; size: number };
+let ruler: CanvasRenderingContext2D | null | undefined;
+function whereIs(m: HTMLElement, origin: DOMRect): Box {
+  const r = m.getBoundingClientRect();
+  const box = { left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height };
+  if (m instanceof HTMLInputElement) {
+    const style = getComputedStyle(m);
+    // Mid-glide the box is drawn scaled: measure the text at the scale it's drawn at.
+    const k = m.offsetWidth ? r.width / m.offsetWidth : 1;
+    ruler ??= document.createElement("canvas").getContext("2d");
+    if (ruler) ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const text = (ruler?.measureText(m.value || (document.activeElement === m ? "" : m.placeholder)).width ?? 0) * k;
+    const start = style.textAlign === "center" ? (r.width - Math.min(text, r.width)) / 2 : parseFloat(style.paddingLeft) * k;
+    return { ...box, x: box.left + start, y: box.top + r.height / 2, size: parseFloat(style.fontSize) * k };
+  }
+  if (m.matches(SCALES)) return { ...box, x: box.left + r.width / 2, y: box.top + r.height / 2, size: r.height };
+  return { ...box, x: box.left, y: box.top, size: 0 };
+}
 
 /** What's laid out down a tray, piece by piece: the title, and each thing in the step that's showing (an entry's parts on their own). */
 function moving(box: HTMLElement): HTMLElement[] {
@@ -99,19 +122,29 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     const was = new WeakMap<Element, Box>();
     let settled = "";
     let frame = 0;
+    let release = 0;
+    const glides: Animation[] = [];
+    let wasUp = document.documentElement.classList.contains("keyboard-up");
+    let downAt = -Infinity;
 
+    /** The room the tray will have: where its limit is going, while that's still on its way (the keyboard ride, styles/trays.css). */
+    const roomFor = () => {
+      const riding = size.getAnimations().find((a) => (a as CSSTransition).transitionProperty === "max-height");
+      const end = (riding?.effect as KeyframeEffect | null)?.getKeyframes().at(-1)?.maxHeight;
+      return parseFloat(typeof end === "string" ? end : getComputedStyle(size).maxHeight) || Infinity;
+    };
     const fit = () => {
-      const room = parseFloat(getComputedStyle(size).maxHeight) || Infinity;
+      const room = roomFor();
       if (settled === `${room} ${box.offsetHeight}`) return;
       const movers = moving(box);
       // Where everything is to the eye right now: mid-glide if it's gliding, else where it was last laid out.
-      const top = box.getBoundingClientRect().top;
+      const start = box.getBoundingClientRect();
       const before = movers.map((m) => {
         const gliding = m.getAnimations().filter((a) => a.id === GLIDE);
         if (!gliding.length) return was.get(m);
-        const r = m.getBoundingClientRect();
+        const at = whereIs(m, start);
         for (const a of gliding) a.cancel();
-        return { top: r.top - top, height: r.height };
+        return at;
       });
       // The fewest steps that fit. Each is tried in the page itself, with nothing drawn in between.
       el.style.removeProperty("--tray-scroll-max");
@@ -124,21 +157,56 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
       const list = showing(box)?.querySelector<HTMLElement>(".tray-scroll");
       if (list && box.offsetHeight > room) el.style.setProperty("--tray-scroll-max", `${Math.max(MIN_LIST, list.offsetHeight - (box.offsetHeight - room))}px`);
       settled = `${room} ${box.offsetHeight}`;
+      // The keyboard has gone: the tray takes its new height at once, behind it, and only what's inside glides. Grown
+      // from the bottom of the screen instead, it fell out of sight with the keyboard and came back up (iOS 27 simulator).
+      // (Whatever fits in the moments after it, too: the pad comes back a render later than the room does.)
+      const up = document.documentElement.classList.contains("keyboard-up");
+      if (wasUp && !up) downAt = performance.now();
+      wasUp = up;
+      const dropped = !up && performance.now() - downAt < 500;
+      const moves = dropped ? { duration: 270, easing: "cubic-bezier(0.25, 1, 0.5, 1)" } : timing();
+      if (dropped) {
+        size.style.transition = "none";
+        size.style.height = `${box.offsetHeight}px`;
+        void size.offsetHeight;
+        requestAnimationFrame(() => requestAnimationFrame(() => size.style.removeProperty("transition")));
+      }
       setHeight(box.offsetHeight);
-      const origin = box.getBoundingClientRect().top;
+      const origin = box.getBoundingClientRect();
       movers.forEach((m, i) => {
-        const r = m.getBoundingClientRect();
-        const now = { top: r.top - origin, height: r.height };
+        const now = whereIs(m, origin);
         const from = before[i];
         was.set(m, now);
         if (!from || tierNow.current !== "full" || !now.height || !from.height) return;
-        // A figure or a title changes size about its middle; everything else just moves.
-        const scales = m.matches(SCALES);
-        const scale = scales ? from.height / now.height : 1;
-        const dy = scales ? from.top + from.height / 2 - (now.top + now.height / 2) : from.top - now.top;
-        if (Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.01) return;
-        m.animate([{ transform: `translateY(${dy}px) scale(${scale})` }, { transform: "none" }], { id: GLIDE, duration: 270, easing: "cubic-bezier(0.25, 1, 0.5, 1)" });
+        // From where it was to where it is: moved, and grown or shrunk about its own point (`whereIs`). Sideways too:
+        // with the keyboard up, the expense's entry is a row.
+        const scale = now.size && from.size ? from.size / now.size : 1;
+        const [dx, dy] = [from.x - now.x, from.y - now.y];
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.01) return;
+        // Only `transform`, so the compositor draws it: about the element's own origin, moved by however much more
+        // that puts its point where it was. (Animating `transform-origin` too took it off the compositor, and
+        // with the keyboard coming up the main thread is busy: it was all over before a frame of it was drawn.)
+        const [ox, oy] = getComputedStyle(m).transformOrigin.split(" ").map(parseFloat) as [number, number];
+        const [ax, ay] = [now.x - now.left, now.y - now.top];
+        const [tx, ty] = [dx + (1 - scale) * (ax - ox), dy + (1 - scale) * (ay - oy)];
+        const glide = m.animate([{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }, { transform: "none" }], { id: GLIDE, ...moves });
+        glides.push(glide);
       });
+      // Held at their start, and let go together on the next frame. Their clock would start with this frame,
+      // and on a phone this frame is a long one (the keyboard, the screen drawn again, the measuring above):
+      // the first frame seen had them most of the way there already (iOS 27 simulator, 2026-11-30).
+      for (const glide of glides) glide.pause();
+      cancelAnimationFrame(release);
+      release = requestAnimationFrame(() => {
+        for (const glide of glides.splice(0)) if (glide.playState === "paused") glide.play();
+      });
+    };
+    // What's inside moves with the tray's own height: as long, on the same curve (the keyboard's, while it comes up).
+    const timing = () => {
+      const style = getComputedStyle(size);
+      const at = style.transitionProperty.split(", ").indexOf("height");
+      const pick = (list: string) => list.split(/,\s*(?![^()]*\))/)[Math.max(0, at)] ?? "";
+      return { duration: parseFloat(pick(style.transitionDuration)) * 1000 || 270, easing: pick(style.transitionTimingFunction) || "cubic-bezier(0.25, 1, 0.5, 1)" };
     };
     // The room changes with the keyboard and the window; the page says so before the stylesheet has caught up.
     const later = () => {
@@ -154,6 +222,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(release);
       removeEventListener("resize", later);
       visualViewport?.removeEventListener("resize", later);
     };

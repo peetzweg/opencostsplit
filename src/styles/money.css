@@ -135,6 +135,80 @@
   font-weight: 600;
 }
 
+/* The entry as a row. While the keyboard is up for the words, the expense is laid out the way it will be in
+   the list, a size up: the picture, the words in bold with a quiet line under them, the amount at the end in
+   the display face. Calm with room around it, and short enough to sit above the keyboard on an iPhone SE
+   with the button under it (owner, 2026-11-30: "very tight … maybe one which looks closer to the final
+   entry in the list"). The same elements as the column above, placed by a grid; going from one to the other
+   they glide (src/ui/tray.tsx). The picture stays, whatever the room: it's what the words are matched to. */
+.entry[data-row] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "thing what figure"
+    "thing sub figure";
+  align-items: center;
+  column-gap: 14px;
+  padding: 14px 0 10px;
+  text-align: left;
+}
+
+.entry[data-row] .entry-thing {
+  grid-area: thing;
+  width: 56px;
+  height: 56px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.entry[data-row] .entry-thing > span {
+  height: 100%;
+}
+
+.entry[data-row] .what {
+  grid-area: what;
+  align-self: end;
+  min-height: 0;
+  height: 30px;
+  text-align: left;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.entry-sub {
+  grid-area: sub;
+  align-self: start;
+  min-width: 0;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  color: var(--label-2);
+  transition: opacity 200ms 120ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.entry[data-row] .figure {
+  grid-area: figure;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+/* Four digits and more before the decimals: a size smaller, so the words keep their room. */
+.entry[data-row] .figure[data-long] {
+  font-size: 25px;
+}
+
+html[data-motion="none"] .entry-sub {
+  transition: none;
+}
+
 /* What's been decided about the expense, each one a tap from being changed. */
 .chips {
   display: flex;

@@ -857,7 +857,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.press("Enter");
   say("Enter is the tray's button: with no word for it yet, it goes to the description", (await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement)) && (await page.locator(".expenses li").count()) === 0);
   await page.keyboard.type("Dinner");
-  say("the pad stays while typing: with a real keyboard there's nothing to make room for", (await tray(page).locator(".keypad").count()) === 1 && (await carets(page)).own === 0 && (await carets(page)).field === 1);
+  say("the pad stays while typing: with a real keyboard there's nothing to make room for, and the entry keeps its shape", (await tray(page).locator(".keypad").count()) === 1 && (await tray(page).locator(".entry[data-row]").count()) === 0 && (await carets(page)).own === 0 && (await carets(page)).field === 1);
   if (shots) await shot(page, "desktop-add-expense");
   await page.keyboard.press("Enter");
   say("…and Enter again adds it: an expense without touching the mouse", (await seen(expenseRow(page, "Dinner").waitFor({ timeout: 5000 }))) && (await expenseRow(page, "Dinner").innerText()).includes("$42.50"));
@@ -1717,8 +1717,25 @@ const NAMED = "window.__name = (f) => f";
     await settle(page);
     f = await fits(page);
     check(`${name}: typing what it was for, the field and the button are whole, inside the tray, above the keyboard`, ok(f) && (await tray(page).locator(".keypad").count()) === 0, f);
-    if (above <= 290) check(`${name}: …the object has gone and the figure is a line, still bold`, f.thing === false && f.figure < 40 && Number(await tray(page).locator(".figure").evaluate((el) => getComputedStyle(el).fontWeight)) >= 700, f);
-    if (above >= 360) check(`${name}: …and the object is still there, smaller, with the figure at full size`, typeof f.thing === "number" && f.thing >= 40 && f.figure === 64, f);
+    // The entry as it will be in the list: the picture, the words with a line under them, the amount, side by side.
+    const entry = await tray(page)
+      .locator(".entry")
+      .evaluate((el) => {
+        const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+        const [thing, what, sub, amount] = [box(".entry-thing"), box(".what"), box(".entry-sub"), box(".figure")];
+        const style = (sel: string) => getComputedStyle(el.querySelector(sel)!);
+        return {
+          row: el.hasAttribute("data-row"),
+          picture: Math.round(thing.height),
+          inOrder: thing.right <= what.left && what.right <= amount.left,
+          subUnderWords: Math.abs(sub.left - what.left) < 1 && sub.top >= what.bottom - 1,
+          side: amount.top < thing.bottom && amount.bottom > thing.top,
+          sub: el.querySelector(".entry-sub")!.textContent,
+          words: [parseFloat(style(".what").fontSize), Number(style(".what").fontWeight)],
+          figure: [parseFloat(style(".figure").fontSize), Number(style(".figure").fontWeight)],
+        };
+      });
+    check(`${name}: …the entry is laid out as it will be in the list: the picture, the words in bold with "You paid · Today" under them, the amount at the end, bold`, entry.row && entry.picture >= 44 && entry.inOrder && entry.subUnderWords && entry.side && entry.sub === "You paid · Today" && entry.words[0]! >= 20 && entry.words[1]! >= 700 && entry.figure[0]! >= 24 && entry.figure[1]! >= 700, entry);
     await page.keyboard.type("Taxi");
     check(`${name}: …the button says what it adds`, await seen(tray(page).getByRole("button", { name: /^Add \$49\.80/ }).waitFor({ timeout: 3000 })));
 

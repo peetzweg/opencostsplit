@@ -253,14 +253,16 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     <Tray title={title} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
       {step === "amount" && (
         <>
-          <div className="entry">
+          {/* With the keyboard up the entry is laid out as it will be in the list: the picture, the words, a line
+              under them, the amount (styles/money.css, "the entry as a row"). The same pieces, gliding there (tray.tsx). */}
+          <div className="entry" data-row={squeezed ? "" : undefined}>
             {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label={t("expense.picture")} onClick={() => (setQuery(""), setStep("object"))}>
               <span key={pictureKey(picture)} data-pop={popped === pictureKey(picture) ? "" : undefined}>
                 <Thing id={picture.concept} variant={picture.variant} size={72} still />
               </span>
             </button>
-            <div className="figure" ref={figure} data-testid="amount">
+            <div className="figure" ref={figure} data-testid="amount" data-long={squeezed && formatted.replace(/\D/g, "").length > 5 ? "" : undefined}>
               {mode === "exact" ? (
                 <button type="button" className="figure-button" onClick={() => setStep("split")}>
                   <Money minor={amount} currency={currency} />
@@ -270,6 +272,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
               )}
             </div>
             <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), popIfNew(e.target.value))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            {/* What the chips say, quietly, while they wait for the keyboard to go: who paid, the split if it isn't everyone, the day. */}
+            {squeezed && <p className="entry-sub">{[t("chip.paid", { who: who(payer), name: group.short(payer) }), everyone ? undefined : splitLabel, shortDay(date)].filter(Boolean).join(" · ")}</p>}
           </div>
           {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
           {/* One line, always (styles/money.css, "chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}

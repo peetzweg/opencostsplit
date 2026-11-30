@@ -51,7 +51,7 @@ export function Typed({ text, currency, quiet, caret = false }: { text: string; 
   const shown = new Intl.NumberFormat(locale, format).format(Number(text) || 0) + dot;
   const full = useTier() === "full";
   const root = useRef<HTMLSpanElement>(null);
-  const places = useRef<number[]>(undefined);
+  const places = useRef<{ shown: string; laid: number[] }>(undefined);
   // The digits glide to their new places when the number gets wider or narrower; the sign in front and
   // the caret behind are ours, and would jump there at once. They're moved the same way, over the same
   // time. (Seen frame by frame: "$" and the caret snapping a few pixels while the digits slid.)
@@ -62,8 +62,10 @@ export function Typed({ text, currency, quiet, caret = false }: { text: string; 
     const flow = el.querySelector("number-flow-react") as (HTMLElement & { transformTiming?: EffectTiming }) | null;
     // Where each one is laid out (transforms don't count), and how far a move still under way has it from there.
     const laid = parts.map((part) => part.offsetLeft);
-    const before = places.current;
-    places.current = laid;
+    const before = places.current?.shown === shown ? undefined : places.current?.laid;
+    places.current = { shown, laid };
+    // Only when the number changed: the figure laid out at another size (the entry as a row, a tray giving way)
+    // moves as a whole, and the sign with it. (Followed, it crossed to the other side of the digits and crawled back.)
     if (!full || !flow || !before || before.length !== laid.length) return;
     parts.forEach((part, i) => {
       const under = new DOMMatrixReadOnly(getComputedStyle(part).transform).m41;

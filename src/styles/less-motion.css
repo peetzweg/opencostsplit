@@ -43,6 +43,11 @@ html[data-motion="none"] .entry-thing > span[data-pop] {
   animation: none;
 }
 
+/* The picture shrinking away or coming back (a tray giving way, the entry becoming a row): simply there. */
+html[data-motion="none"] .entry-thing {
+  transition: none;
+}
+
 @keyframes fade {
   from {
     opacity: 0;

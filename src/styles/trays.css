@@ -34,6 +34,17 @@
   max-height: calc(var(--overlay-height, 100dvh) - var(--safe-top) - 16px);
 }
 
+/* The keyboard coming up: the tray rides with the layer it sits at the bottom of (platform.css), on the same
+   curve over the same time, both its height and its limit. Its top edge then goes straight from where it
+   was to where it ends up. With the limit taken at once, the tray fell to the bottom of the layer that was
+   still tall and rode back up with it: gone from sight for three frames, on every phone (iOS 27 simulator,
+   2026-11-30). What's inside glides on the same curve (src/ui/tray.tsx). Going down, all of it changes at once. */
+html[data-motion="full"].keyboard-up .tray-size {
+  transition:
+    height 280ms var(--ease-sheet),
+    max-height 280ms var(--ease-sheet);
+}
+
 /* On its way out, a tray no longer stands between the finger and the page. */
 .tray-layer[data-leaving] {
   pointer-events: none;
