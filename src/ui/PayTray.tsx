@@ -39,13 +39,12 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
               <Money className="figure" minor={payment.amount} currency={currency} />
               <p className="tray-text">{t("pay.detail", { pair: pair(payment.from, payment.to), from: name(payment.from), to: name(payment.to), day: dayLabel(payment.date) })}</p>
             </div>
-            {/* Only whoever recorded it takes it back (core/rules.ts); anyone else sees who did. */}
-            {canEdit && mayChange(payment, me) ? (
+            {/* Only whoever recorded it takes it back, or the owner once they're gone (core/rules.ts); anyone else sees who did. */}
+            {payment.createdBy && payment.createdBy !== me && <p className="footnote center">{t("entry.addedBy", { name: name(payment.createdBy) })}</p>}
+            {canEdit && mayChange(payment, group) && (
               <button className="button danger big" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(() => (haptic(), close()))}>
                 {t("pay.takeBack")}
               </button>
-            ) : (
-              payment.createdBy && payment.createdBy !== me && <p className="footnote center">{t("entry.addedBy", { name: name(payment.createdBy) })}</p>
             )}
           </>
         ) : (

@@ -41,8 +41,8 @@ export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string 
         <p className="tray-text">{t("expense.gone.text")}</p>
       </Tray>
     );
-  // Only whoever added it changes it (core/rules.ts): anyone else's opens to look at, with nothing to press.
-  if (existing && !(group.canEdit && mayChange(existing, group.me))) return <ExpenseDetails group={group} expense={existing} onClose={close} />;
+  // Only whoever added it changes it, or the owner once they're gone (core/rules.ts): anyone else's opens to look at, with nothing to press.
+  if (existing && !(group.canEdit && mayChange(existing, group))) return <ExpenseDetails group={group} expense={existing} onClose={close} />;
   return <ExpenseFlow group={group} id={id} existing={existing} />;
 }
 

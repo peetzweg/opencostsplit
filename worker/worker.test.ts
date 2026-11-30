@@ -101,11 +101,15 @@ test("only whoever added an expense or a payment may change or delete it, whoeve
   ]);
 });
 
-test("who added an expense is the same member after a new device or coming back; nobody may change what someone removed added", async () => {
+test("who added an expense is the same member after a new device or coming back; once they're gone, the owner may fix it, and nobody else", async () => {
   const { id, owner, bob, o, b } = await group();
   const refused = "only whoever added this can change it";
+  const carl = await join(id, owner, "Carl");
+  const c = (await Sock.open(id, key(carl)))!;
   const mine = randomUUID();
   assert.ok((await b.push("expense.add", dinner(mine, bob.memberId, 800, "Bread"), { id: mine })).ok);
+  const paid = await b.push("payment.add", { from: bob.memberId, to: carl.memberId, amount: 300, date: "2026-11-30" });
+  assert.ok(paid.ok);
   b.close();
   // Bob's new phone, through Olivia's link: the same member, so the bread is still his.
   const link = async () => (await req("POST", `/api/spaces/${id}/invites`, { kind: "personal", memberId: bob.memberId }, owner)).data.token as string;
@@ -114,16 +118,38 @@ test("who added an expense is the same member after a new device or coming back;
   assert.equal(claimed.data.memberId, bob.memberId);
   const b2 = (await Sock.open(id, key({ memberId: bob.memberId, key: phone.key })))!;
   assert.ok((await b2.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 900, "Bread") })).ok, "after a new device");
-  // He leaves, and comes back through a claim link: himself again.
+  // While he's in, the owner can't touch it.
+  assert.equal((await o.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1, "Bread") })).reason, refused);
+  // He leaves: now Olivia, the owner, may fix his bread; Carl, still in, may not.
   assert.equal((await req("POST", `/api/spaces/${id}/leave`, undefined, { memberId: bob.memberId, key: phone.key })).status, 200);
+  assert.ok((await o.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 850, "Bread") })).ok, "the owner, once he's gone");
+  assert.equal((await c.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1, "Bread") })).reason, refused, "a member still in: no");
+  assert.equal((await c.push("expense.remove", { id: mine })).reason, refused);
+  assert.equal((await c.push("payment.remove", { id: paid.id })).reason, refused, "Carl got the money, but Bob recorded it");
+  // He comes back through a claim link: himself again, so it's his, and no longer the owner's.
   const back = newAuth();
   assert.equal((await req("POST", `/api/spaces/${id}/join`, { token: await link(), ...back })).data.memberId, bob.memberId);
   const b3 = (await Sock.open(id, key({ memberId: bob.memberId, key: back.key })))!;
+  assert.equal((await o.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1, "Bread") })).reason, refused, "he's back");
   assert.ok((await b3.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1000, "Bread") })).ok, "after coming back");
-  // Olivia removes him: his bread stays as it is, hers to look at but not to change.
+  // Olivia removes him: the owner may fix his bread and take back his payment; Carl still may not.
   assert.ok((await o.push("member.remove", { memberId: bob.memberId })).ok);
-  assert.equal((await o.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1, "Bread") })).reason, refused);
-  assert.equal((await o.push("expense.remove", { id: mine })).reason, refused);
+  assert.equal((await c.push("expense.remove", { id: mine })).reason, refused);
+  assert.ok((await o.push("payment.remove", { id: paid.id })).ok, "the owner takes back what a removed member recorded");
+  assert.ok((await o.push("expense.remove", { id: mine })).ok);
+});
+
+test("an owner who hands the group over and leaves: the new owner may fix what they added, an admin may not", async () => {
+  const { id, owner, o, expenseId } = await group();
+  const carl = await join(id, owner, "Carl");
+  const c = (await Sock.open(id, key(carl)))!;
+  const dana = await join(id, owner, "Dana");
+  assert.ok((await o.push("member.role", { memberId: dana.memberId, role: "admin" })).ok);
+  const d = (await Sock.open(id, key(dana)))!;
+  assert.ok((await o.push("space.owner", { memberId: carl.memberId })).ok);
+  assert.equal((await req("POST", `/api/spaces/${id}/leave`, undefined, owner)).status, 200);
+  assert.equal((await d.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 1) })).reason, "only whoever added this can change it", "an admin isn't the owner");
+  assert.ok((await c.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 5500) })).ok, "the new owner");
 });
 
 test("a group from before keeps its history: an edit someone else made then stays in the log, and the rule reads who added what from the log", async () => {

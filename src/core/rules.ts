@@ -1,4 +1,4 @@
-import { RANK, type Member, type Op } from "@peetzweg/spaces-kit/protocol";
+import { RANK, type Member, type Op, type Role } from "@peetzweg/spaces-kit/protocol";
 import { isCurrency } from "./money.ts";
 import { OP_VERSION, currencyOf, parseAvatar, parseExpense, parseExtension, parsePayment, parseRemoval } from "./ops.ts";
 
@@ -7,7 +7,7 @@ export interface RuleContext {
   /** Who is pushing the op, with their role right now. */
   author: Pick<Member, "id" | "role">;
   /** Any member by id: placeholders and people who left included. */
-  member(id: string): unknown;
+  member(id: string): Pick<Member, "status"> | undefined;
   /**
    * An expense or payment that was added before, and whether it has been removed since; who added it
    * (the author of its add op, read from the log); and for an expense, the seq and author of the op that
@@ -16,14 +16,30 @@ export interface RuleContext {
   entry(id: string): { type: "expense" | "payment"; removed: boolean; createdBy?: string; changedSeq?: number; changedBy?: string } | undefined;
 }
 
+/** Who is asking `mayChange`: their member id and role, and the group's members (people who left included). The app's `Group` is one. */
+export interface Asker {
+  me: string | undefined;
+  role: Role;
+  member(id: string): Pick<Member, "status"> | undefined;
+}
+
 /**
- * Whether `me` may change or delete an entry: only whoever added it, which is the author of its add op,
- * not whoever paid. Someone who claimed a spot or came back keeps their member id, and with it their own
- * entries; entries by someone who left or was removed stay as they are. Not knowing who added it means no.
- * (Owner, 2026-11-30: "only their own added expenses, for now".) The server's `canApply` and the app's
- * screens both ask this.
+ * Whether someone may change or delete an entry: whoever added it, which is the author of its add op,
+ * not whoever paid; or, once that member has left or was removed, the group's owner (owner, 2026-11-30:
+ * so that a gone member's mistake can still be fixed). Not an admin, and not the owner while the author
+ * is still in the group, placeholder included. Someone who claimed a spot or came back keeps their member
+ * id, and with it their own entries, so coming back makes them theirs again and no longer the owner's.
+ * Not knowing who added it, or who that is, means no. The server's `canApply` and the app's screens both
+ * ask this.
  */
-export const mayChange = (entry: { createdBy?: string } | undefined, me: string | undefined): boolean => me !== undefined && me !== "" && entry?.createdBy === me;
+export function mayChange(entry: { createdBy?: string } | undefined, asker: Asker): boolean {
+  const { me, role } = asker;
+  const by = entry?.createdBy;
+  if (me === undefined || me === "" || !by) return false;
+  if (by === me) return true;
+  const status = asker.member(by)?.status;
+  return role === "owner" && (status === "left" || status === "removed");
+}
 
 /**
  * The refusals a person can meet in normal use, by name. The sentences are what goes over the wire (the
@@ -52,11 +68,12 @@ export const REFUSED = {
  * The server-side check for every app op (the Durable Object's `canApply`): true, or a sentence for
  * whoever wrote it. The web app and the CLI run the same arithmetic before sending, so a refusal here
  * means a stale device (the expense was deleted meanwhile), a viewer, a change to someone else's entry
- * (an older build offered it), or a client that isn't ours.
+ * (an older build offered it, or the owner's device didn't know yet that the author came back), or a client that isn't ours.
  */
 export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ctx: RuleContext): true | string {
   if ((op.v ?? 1) !== OP_VERSION) return REFUSED.version;
   if (RANK[ctx.author.role] < RANK.editor) return REFUSED.viewer;
+  const asker: Asker = { me: ctx.author.id, role: ctx.author.role, member: ctx.member };
   const refersTo = (type: "expense" | "payment") => {
     const id = (op.body as { id?: unknown } | null)?.id;
     const entry = typeof id === "string" ? ctx.entry(id) : undefined;
@@ -70,7 +87,7 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
         const existing = refersTo("expense");
         if (!existing) return REFUSED.noExpense;
         if (existing.removed) return REFUSED.deleted;
-        if (!mayChange(existing, ctx.author.id)) return REFUSED.notYours;
+        if (!mayChange(existing, asker)) return REFUSED.notYours;
         // Made without having seen a newer change by someone else (offline for days, say): refused,
         // so the newer one isn't silently undone. Without `seen` (an older client) the last edit wins.
         if (op.seen !== undefined && existing.changedSeq !== undefined && existing.changedSeq > op.seen && existing.changedBy !== ctx.author.id) return REFUSED.changed;
@@ -87,7 +104,7 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
       if (typeof removal === "string") return removal;
       const existing = refersTo("expense");
       if (!existing) return REFUSED.noExpense;
-      return mayChange(existing, ctx.author.id) ? true : REFUSED.notYours;
+      return mayChange(existing, asker) ? true : REFUSED.notYours;
     }
     case "payment.add": {
       const payment = parsePayment(op.body);
@@ -100,7 +117,7 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
       if (typeof removal === "string") return removal;
       const existing = refersTo("payment");
       if (!existing) return REFUSED.noPayment;
-      return mayChange(existing, ctx.author.id) ? true : REFUSED.notYours;
+      return mayChange(existing, asker) ? true : REFUSED.notYours;
     }
     case "avatar.set": {
       const avatar = parseAvatar(op.body);

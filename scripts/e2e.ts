@@ -331,8 +331,16 @@ check("settling four people takes three payments at most, and brings everyone to
 })(), plan);
 
 // 8. People who leave stay in the balances -----------------------------------------------------------
+// Before he goes, dan adds snacks he bought for himself (nobody else's balance moves).
+const d1 = await dan.live(groupId);
+const snacks = await addExpense(d1, "Snacks", 800, D, { mode: "equal", among: [D] });
+check("dan adds snacks; while he's in, alice (the owner) can't change them", snacks.ok && (await a1.got(snacks.id)) && (await a1.push("expense.remove", { id: snacks.id })).reason === "only whoever added this can change it", snacks);
 check("dan leaves", (await dan.req("POST", `${G}/leave`)).status === 200 && (await a1.membersWhere((ms) => ms.find((m) => m.id === D)?.status === "left")));
 check("…and still owes his 30", balances(a1.state()).get(D) === -3000 && a1.members().find((m) => m.id === D)?.name === "Dan");
+await b1.membersWhere((ms) => ms.find((m) => m.id === D)?.status === "left");
+check("now that dan is gone, bob still can't change his snacks", (await b1.push("expense.edit", { id: snacks.id, ...expense("Snacks", 1, D, { mode: "equal", among: [D] }, snacks.id) })).reason === "only whoever added this can change it");
+const fixed = await a1.push("expense.edit", { id: snacks.id, ...expense("Snacks", 900, D, { mode: "equal", among: [D] }, snacks.id) });
+check("…but alice, the owner, can fix them, and delete them", fixed.ok && (await b1.got(fixed.id)) && (await a1.push("expense.remove", { id: snacks.id })).ok && balances(a1.state()).get(D) === -3000, fixed);
 const settleDan = await a1.push("payment.add", { from: D, to: C, amount: 3000, date: DAY });
 check("a payment from someone who left can still be recorded", settleDan.ok, settleDan);
 check("dan's own key no longer works", (await dan.req("POST", `${G}/invites`, { kind: "device" })).status === 403);

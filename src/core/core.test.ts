@@ -339,8 +339,9 @@ test("settling is deterministic and survives random groups", () => {
 // ---- the server's rules ----
 
 const member = (id: string, role: Member["role"] = "editor"): Member => ({ id, name: id, role, status: "active", joinedAt: 0 });
-function context(author: Member, entries: Record<string, ReturnType<RuleContext["entry"]>> = {}): RuleContext {
-  const members = new Map([ANNA, BOB, CARL].map((id) => [id, member(id)]));
+/** Anna, Bob and Carl are in the group, unless `statuses` says otherwise (and names anyone else who was). */
+function context(author: Member, entries: Record<string, ReturnType<RuleContext["entry"]>> = {}, statuses: Record<string, Member["status"]> = {}): RuleContext {
+  const members = new Map([ANNA, BOB, CARL, ...Object.keys(statuses)].map((id) => [id, { ...member(id), status: statuses[id] ?? "active" }]));
   return { author, member: (id) => members.get(id), entry: (id) => entries[id] };
 }
 const anna = member(ANNA, "owner");
@@ -443,7 +444,7 @@ test("only whoever added an expense or a payment may change or delete it, not wh
   assert.equal(rule("expense.edit", body, as(member(BOB)), "op-edit-01"), REFUSED.notYours, "Bob paid, but didn't enter it");
   assert.equal(rule("expense.remove", { id: "expense-0001" }, as(member(BOB))), REFUSED.notYours);
   assert.equal(rule("expense.edit", body, as(member(CARL, "admin")), "op-edit-01"), REFUSED.notYours, "an admin is no exception");
-  assert.equal(rule("expense.remove", { id: "expense-0001" }, as(member(CARL, "owner"))), REFUSED.notYours, "nor the owner, for now");
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, as(member(CARL, "owner"))), REFUSED.notYours, "nor the owner, while Anna is in the group");
   assert.equal(rule("payment.remove", { id: "payment-0001" }, as(member(BOB))), true);
   assert.equal(rule("payment.remove", { id: "payment-0001" }, as(anna)), REFUSED.notYours, "Anna got the money, but Bob recorded it");
   assert.equal(rule("payment.remove", { id: "payment-0001" }, as(member(CARL))), REFUSED.notYours, "nor Carl, who gave it");
@@ -452,10 +453,52 @@ test("only whoever added an expense or a payment may change or delete it, not wh
   assert.match(String(rule("expense.edit", body, context(member(BOB), { "expense-0001": { ...entries["expense-0001"], removed: true } }), "op-edit-01")), /deleted in the meantime/);
   // Nobody can change what nobody is known to have added.
   assert.equal(rule("expense.remove", { id: "expense-0001" }, context(anna, { "expense-0001": { type: "expense", removed: false } })), REFUSED.notYours);
-  assert.equal(mayChange({ createdBy: ANNA }, ANNA), true);
-  assert.equal(mayChange({ createdBy: ANNA }, BOB), false);
-  assert.equal(mayChange({ createdBy: "" }, ""), false, "a view link has no member id");
-  assert.equal(mayChange({}, undefined), false);
+  const asker = (me: string | undefined, role: Member["role"] = "editor") => ({ me, role, member: (id: string) => (id === ANNA ? member(ANNA) : undefined) });
+  assert.equal(mayChange({ createdBy: ANNA }, asker(ANNA)), true);
+  assert.equal(mayChange({ createdBy: ANNA }, asker(BOB)), false);
+  assert.equal(mayChange({ createdBy: ANNA }, asker(BOB, "owner")), false);
+  assert.equal(mayChange({ createdBy: "" }, asker("", "owner")), false, "a view link has no member id");
+  assert.equal(mayChange({}, asker(undefined, "owner")), false);
+});
+
+test("once whoever added an entry has left or was removed, the group's owner may change it, and only the owner", () => {
+  // Bob entered a taxi and recorded a payment, then left; Carl entered bread and was removed; Dana added a
+  // cake as a placeholder's spot that's still waiting for her. Anna is the owner, Emil an admin, Finn an editor.
+  const body = (id: string) => ({ id, ...expense(id, 1200, ANNA, [ANNA, BOB]) });
+  const entries = {
+    "expense-taxi": { type: "expense" as const, removed: false, createdBy: BOB },
+    "expense-bread": { type: "expense" as const, removed: false, createdBy: CARL },
+    "expense-cake": { type: "expense" as const, removed: false, createdBy: DANA },
+    "payment-0001": { type: "payment" as const, removed: false, createdBy: BOB },
+    "expense-lost": { type: "expense" as const, removed: false, createdBy: "nobody-0" },
+  };
+  const statuses = { [BOB]: "left", [CARL]: "removed", [DANA]: "placeholder", [EMIL]: "active", [FINN]: "active" } as const;
+  const as = (who: Member, s: Record<string, Member["status"]> = statuses) => context(who, entries, s);
+  for (const id of ["expense-taxi", "expense-bread"]) {
+    assert.equal(rule("expense.edit", body(id), as(anna), "op-edit-01"), true, `the owner fixes ${id}: whoever added it is gone`);
+    assert.equal(rule("expense.remove", { id }, as(anna)), true);
+    for (const who of [member(EMIL, "admin"), member(FINN)]) {
+      assert.equal(rule("expense.edit", body(id), as(who), "op-edit-01"), REFUSED.notYours, `${who.role}: not the owner`);
+      assert.equal(rule("expense.remove", { id }, as(who)), REFUSED.notYours);
+    }
+  }
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(anna)), true, "the owner takes back a payment whoever recorded it left behind");
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(member(EMIL, "admin"))), REFUSED.notYours);
+  assert.equal(rule("expense.edit", body("expense-cake"), as(anna), "op-edit-01"), REFUSED.notYours, "a placeholder is still in the group");
+  assert.equal(rule("expense.remove", { id: "expense-lost" }, as(anna)), REFUSED.notYours, "nobody known: no");
+  // Bob comes back (or someone claims his spot: the same member id): the taxi is his again, and not the owner's.
+  const back = { ...statuses, [BOB]: "active" } as const;
+  assert.equal(rule("expense.edit", body("expense-taxi"), as(anna, back), "op-edit-01"), REFUSED.notYours);
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(anna, back)), REFUSED.notYours);
+  assert.equal(rule("expense.edit", body("expense-taxi"), as(member(BOB), back), "op-edit-01"), true);
+  // The owner who handed the group over and then left: what they added is now the new owner's to fix, not the old one's to keep.
+  const handedOver = { ...statuses, [ANNA]: "left", [EMIL]: "active" } as const;
+  const annas = { "expense-0001": { type: "expense" as const, removed: false, createdBy: ANNA } };
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, context(member(EMIL, "owner"), annas, handedOver)), true);
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, context(member(FINN, "admin"), annas, handedOver)), REFUSED.notYours);
+  // The stale-edit check still holds for the owner.
+  const changed = context(anna, { "expense-taxi": { ...entries["expense-taxi"], changedSeq: 9, changedBy: BOB } }, statuses);
+  assert.equal(canApply({ id: "op-edit-01", kind: "expense.edit", body: body("expense-taxi"), seen: 5 }, changed), REFUSED.changed);
 });
 
 test("who added what is folded from the log from the start: claims and comebacks keep it, old edits by others stay, new ones are refused", () => {
@@ -485,7 +528,7 @@ test("who added what is folded from the log from the start: claims and comebacks
   assert.equal(state.expenses.find((e) => e.id === dinner.id)!.amount, 3300, "Carl's old edit of Anna's dinner is history, and stays");
   assert.equal(state.expenses.find((e) => e.id === dinner.id)!.editedBy, CARL);
   // The rules, asked with what the fold knows (the server reads the same from its log).
-  const ctx = (who: Member): RuleContext => ({ ...context(who), entry: (id) => { const e = state.expenses.find((x) => x.id === id); return e && { type: "expense", removed: false, createdBy: e.createdBy }; } });
+  const ctx = (who: Member): RuleContext => ({ ...context(who, {}, { [DANA]: "removed" }), entry: (id) => { const e = state.expenses.find((x) => x.id === id); return e && { type: "expense", removed: false, createdBy: e.createdBy }; } });
   const edit = (who: Member, e: (typeof state.expenses)[number]) => canApply({ id: "op-new-0001", kind: "expense.edit", body: { id: e.id, ...expense(e.id, e.amount + 100, e.payer, Object.keys(e.owed)) } }, ctx(who));
   const [d, t, c, x] = [dinner.id, taxiId, carls.id, danas.id].map((id) => state.expenses.find((e) => e.id === id)!) as [typeof state.expenses[number], typeof state.expenses[number], typeof state.expenses[number], typeof state.expenses[number]];
   assert.equal(edit(anna, d), true, "Anna's dinner is still Anna's after Carl's edit");
@@ -493,7 +536,8 @@ test("who added what is folded from the log from the start: claims and comebacks
   assert.equal(edit(member(BOB), t), true, "Bob entered the taxi after claiming his spot: his, though Anna paid");
   assert.equal(edit(anna, t), REFUSED.notYours, "Anna paid for the taxi, but didn't enter it");
   assert.equal(edit(member(CARL), c), true, "Carl came back as himself: his expense is his again");
-  for (const who of [anna, member(BOB), member(CARL, "admin")]) assert.equal(edit(who, x), REFUSED.notYours, "Dana was removed: nobody changes hers, for now");
+  for (const who of [member(BOB), member(CARL, "admin")]) assert.equal(edit(who, x), REFUSED.notYours, "Dana was removed: hers isn't theirs to change");
+  assert.equal(edit(anna, x), true, "but the owner may fix it now that Dana is gone");
 });
 
 test("a group's currency is a real code, and stays what it is once anything has been added", () => {

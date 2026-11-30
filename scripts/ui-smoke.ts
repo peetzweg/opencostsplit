@@ -581,12 +581,35 @@ check("renaming the group reaches the others", (await backButton(alice), await v
 }
 
 // 16. Leaving: still in the balances ----------------------------------------------------------------------
+// Something carol adds for herself before she goes (nobody's balance moves): once she has left, it's the owner's to fix, and nobody else's.
+await startExpense(carol, "Ice cream");
+await tray(carol).getByRole("button", { name: "Split equally" }).click();
+await tray(carol).getByRole("radio", { name: "By amount" }).click();
+await amountFor(carol, "Carol", "4");
+await save(carol);
+await seen(expenseRow(alice, "Ice cream").waitFor({ timeout: 10_000 }));
+await seen(expenseRow(bob, "Ice cream").waitFor({ timeout: 10_000 }));
+await expenseRow(alice, "Ice cream").click();
+check("while carol is in, her ice cream is only to look at, even for alice, the owner", (await seen(tray(alice).getByText("Added by Carol").waitFor({ timeout: 5000 }))) && (await tray(alice).getByLabel("What for?").count()) === 0);
+await tray(alice).getByRole("button", { name: "Close" }).click();
+await alice.locator(".tray-layer").waitFor({ state: "detached" });
 await people(carol);
 await carol.getByRole("button", { name: "Leave group" }).click();
 check("leaving says what you still owe", await visible(carol, /you still owe €52\.00/));
 await carol.getByRole("button", { name: "Yes, leave" }).click();
 check("carol is back at an empty list", await visible(carol, /see who owes whom/));
 check("alice still sees what carol owes", (await tab(alice, "Balances"), await seen(alice.locator('.balances li[data-member="Carol"]', { hasText: /left/ }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
+await tab(alice, "Expenses");
+await expenseRow(bob, "Ice cream").click();
+check("carol has gone: on bob's phone her ice cream is still only to look at", (await seen(tray(bob).getByText("Added by Carol").waitFor({ timeout: 5000 }))) && JSON.stringify(await readOnly(bob)) === JSON.stringify({ field: 0, keypad: 0, buttons: 0, note: ["Added by Carol"] }), await readOnly(bob));
+await tray(bob).getByRole("button", { name: "Close" }).click();
+await bob.locator(".tray-layer").waitFor({ state: "detached" });
+await expenseRow(alice, "Ice cream").click();
+check("…and on alice's, the owner's, it opens for editing, with Delete", (await seen(tray(alice).getByLabel("What for?").waitFor({ timeout: 5000 }))) && (await tray(alice).getByRole("button", { name: "Delete", exact: true }).count()) === 1);
+await shot(alice, "owner-fixes-a-gone-members-expense");
+await tray(alice).getByRole("button", { name: "Delete", exact: true }).click();
+await tray(alice).getByRole("button", { name: "Delete expense" }).click();
+check("…and the owner's delete goes through: it's gone from bob's phone too, and nothing was refused", (await gone(bob, "Ice cream", 10_000)) && (await statusIs(alice, "live", 0)) && (await alice.getByText(/didn't go through/).count()) === 0);
 
 // 17. The list of groups, and the app's own screen ---------------------------------------------------------
 await backButton(alice);
