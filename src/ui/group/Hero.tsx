@@ -26,12 +26,12 @@ export function Hero({ group, fade }: { group: Group; fade?: string }) {
     if (!allSettled) setMoment(false);
     was.current = allSettled;
   }, [allSettled]);
-  // The figure as text. When it's an amount, how long it is: a long one is set smaller, so it always fits its line.
+  // The figure as text, and how long it is: a long amount, or long words ("Nada que pagar"), are set smaller, so they always fit their line.
   const figure = amount !== undefined ? group.money(amount, signed) : t(word!);
   return (
     <section className="hero" data-moment={moment ? "" : undefined} data-fade={fade}>
       <div className="hero-label">{t(label)}</div>
-      <div className="hero-figure" data-testid="my-balance" data-text={figure} style={amount === undefined ? undefined : ({ "--chars": figure.length } as CSSProperties)}>
+      <div className="hero-figure" data-testid="my-balance" data-text={figure} style={{ "--chars": figure.length } as CSSProperties}>
         {amount !== undefined ? (
           <Money minor={amount} currency={currency} sign={signed} balance={signed} />
         ) : word === "hero.allSettled" ? (

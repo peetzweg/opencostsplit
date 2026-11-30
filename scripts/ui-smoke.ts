@@ -809,6 +809,27 @@ async function selectableControls(page: Page) {
   });
 }
 
+/**
+ * The app's own headings, chips, tabs and buttons that take a second line: none should (names and descriptions
+ * people type may wrap; the group's name isn't checked). A line is told by where its text starts, so the
+ * letters a label morphs with (each its own box) count as one line.
+ */
+const wrappedLines = async (page: Page) =>
+  (await page.evaluate("window.__name ??= (f) => f"),
+  page.evaluate(() => {
+    const out: string[] = [];
+    const all = document.querySelectorAll("h1.large-title:not(:has(.fly-name)), h2, h3, .heading, .hero-label, .hero-settled, .hero-with, .chip, .segment, .button, .text-button, .row-value");
+    for (const el of all) {
+      if (!el.getClientRects().length || el.closest(".tray-layer[data-leaving]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      const tops = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > size * 0.5).map((r) => r.top);
+      if (tops.length && Math.max(...tops) - Math.min(...tops) > size * 0.6) out.push((el.textContent ?? "").trim().slice(0, 40));
+    }
+    return out;
+  }));
+
 // 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------
 async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   let own: Browser | undefined;
@@ -2348,6 +2369,80 @@ const NAMED = "window.__name = (f) => f";
   check("…a group: its rows, its tabs, the bar and the button at the bottom", (await expenseRow(page, "Lunch").count()) === 1 && wrong.length === 0, wrong);
   check("…and a double tap doesn't zoom the page (pinching still does)", await page.evaluate(() => getComputedStyle(document.documentElement).touchAction === "manipulation"));
   await page.context().close();
+}
+
+// 18h. Headings and chips keep to one line, in the longest of the app's languages, on the narrowest phones ------------
+{
+  // [language, the words it uses]: German is the longest of the three, and Spanish has the longest settled words.
+  const words = {
+    "es-ES": { what: "¿Para qué es?", create: "Crear grupo", add: "Añadir gasto", someone: "Añadir a alguien por su nombre…", addIt: "Añadir", later: "Luego", tabs: ["Cuentas", "Actividad"], settings: "Ajustes", settled: ["Estás en paz", "Todo saldado"] },
+    "de-DE": { what: "Wofür ist die Gruppe?", create: "Gruppe anlegen", add: "Ausgabe hinzufügen", someone: "Jemanden mit Namen hinzufügen …", addIt: "Hinzufügen", later: "Später", tabs: ["Stand", "Verlauf"], settings: "Einstellungen", settled: ["Du bist quitt", "Alles quitt"] },
+  } as const;
+  for (const [locale, w] of Object.entries(words)) {
+    for (const [width, height] of [[375, 667], [360, 640]] as const) {
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale });
+      const page = await context.newPage();
+      await page.addInitScript(NAMED);
+      const where = `${locale}, ${width} px`;
+      const found: string[] = [];
+      // (Back a step by the tray's round button: it says "Back" in the language of the phone.)
+      const stepBack = async () => (await tray(page).locator(".tray-icon").click(), await page.waitForTimeout(350));
+      const look = async (screen: string) => {
+        await page.waitForTimeout(450);
+        for (const text of await wrappedLines(page)) found.push(`${screen}: ${text}`);
+      };
+      await page.goto(BASE);
+      await page.evaluate(() => document.fonts.ready);
+      await look("the list");
+      await page.locator(".empty .button").first().click();
+      await look("a new group");
+      await page.getByLabel(w.what).fill("Malta");
+      await tray(page).locator("input").nth(1).fill("Maximiliano");
+      await page.getByRole("button", { name: w.create }).click();
+      await page.locator(".dock").getByRole("button", { name: w.add }).click();
+      await keys(page, "12");
+      await tray(page).locator("input.what").fill("Paella");
+      await tray(page).locator("input.what").blur();
+      await page.waitForTimeout(300);
+      await tray(page).locator(".button.primary").click();
+      await page.locator(".tray-layer").waitFor({ state: "detached" });
+      const alone = await page.getByTestId("my-balance").getAttribute("data-text");
+      await look(`a group of one ("${alone}")`);
+      // Someone else, and an expense only for me: everyone is settled.
+      await page.locator(".nav-actions .icon-button").click();
+      await page.getByPlaceholder(w.someone).fill("Ana");
+      await page.getByRole("button", { name: w.addIt, exact: true }).click();
+      await tray(page).getByRole("button", { name: w.later }).click();
+      await page.locator(".tray-layer").waitFor({ state: "detached" });
+      await look("people");
+      await page.locator(".nav-back").click();
+      await page.locator(".dock").getByRole("button", { name: w.add }).click();
+      await keys(page, "1234.5");
+      await tray(page).locator("input.what").fill("Supermercado");
+      await tray(page).locator("input.what").blur();
+      await look("the expense tray, with its chips");
+      await tray(page).locator(".chips .chip").nth(1).click();
+      await tray(page).locator('.people li[data-member="Ana"] .person').click();
+      await look("who's in");
+      await stepBack();
+      await tray(page).locator(".chips .chip").nth(2).click();
+      await look("the day");
+      await stepBack();
+      await tray(page).locator(".button.primary").click();
+      await page.locator(".tray-layer").waitFor({ state: "detached" });
+      const settled = await page.getByTestId("my-balance").getAttribute("data-text");
+      await look(`a settled group ("${settled}")`);
+      for (const name of w.tabs) {
+        await page.getByRole("tab", { name }).click();
+        await look(name);
+      }
+      await page.locator(".nav-back").click();
+      await page.getByRole("button", { name: w.settings }).click();
+      await look("settings");
+      check(`${where}: no heading, chip, tab or button takes a second line, the settled words included ("${alone}", "${settled}")`, found.length === 0 && alone === w.settled[0] && settled === w.settled[1], { found, alone, settled });
+      await context.close();
+    }
+  }
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------
