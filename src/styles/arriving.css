@@ -171,7 +171,7 @@
 
   .chip:hover,
   .tray-icon:hover,
-  .hint:hover {
+  .hint:has(.hint-main:hover) {
     background: var(--fill-2);
   }
 
@@ -179,7 +179,7 @@
     border-radius: 50%;
   }
 
-  .icon-button:hover,
+  .icon-button:hover:not(.hint-close),
   .key:hover,
   .person:hover,
   .objects button:hover {

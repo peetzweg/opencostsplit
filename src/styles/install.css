@@ -31,7 +31,11 @@
   height: 32px;
 }
 
+/* The × sits as far in from the right as the picture does from the left (14 px inside its 44 px button,
+   2 px more to the edge: 16), and has no circle under a mouse: one reached the banner's edge (owner,
+   2026-11-30, "we can probably go without a hover effect here"). Pressed, it still gives way. */
 .hint-close {
+  margin-right: 2px;
   color: var(--label-3);
 }
 

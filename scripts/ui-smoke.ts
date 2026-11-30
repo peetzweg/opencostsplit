@@ -989,6 +989,26 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Open Cost Split|^Check for updates/ }).first().count()) === 1);
   if (shots) await shot(page, "desktop-settings");
   await page.keyboard.press("Escape");
+  // The banner offering to install the app (Chrome offers it; here it's told it does): its × has no circle under the
+  // mouse, and sits as far in from the right as the picture does from the left. Then it's dismissed, as it stays.
+  if (engine === "Chrome") {
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: () => Promise.resolve(), userChoice: Promise.resolve({ outcome: "dismissed" }) })));
+    await page.locator(".hint-close").hover();
+    await page.waitForTimeout(350);
+    const hint = await page.evaluate(() => {
+      const banner = document.querySelector(".hint")!.getBoundingClientRect();
+      const close = document.querySelector(".hint-close")!;
+      const glyph = close.querySelector("svg")!.getBoundingClientRect();
+      const picture = document.querySelector(".hint-main img")!.getBoundingClientRect();
+      return { circle: getComputedStyle(close).backgroundColor, banner: getComputedStyle(document.querySelector(".hint")!).backgroundColor, right: Math.round(banner.right - glyph.right), left: Math.round(picture.left - banner.left) };
+    });
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(200);
+    const resting = await page.evaluate(() => getComputedStyle(document.querySelector(".hint")!).backgroundColor);
+    say("the install banner's × has no circle under the mouse, doesn't light the banner up, and sits as far in from the right as the picture from the left", hint.circle === "rgba(0, 0, 0, 0)" && hint.banner === resting && Math.abs(hint.right - hint.left) <= 1, { ...hint, resting });
+    await page.locator(".hint-close").click();
+    await page.locator(".hint").waitFor({ state: "detached" });
+  }
   for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
     await page.setViewportSize({ width, height });
     await page.locator(".dock").getByRole("button", { name: "Add expense" }).last().click();
