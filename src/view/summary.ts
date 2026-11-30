@@ -6,21 +6,26 @@ export interface Summary {
   people: number;
   mine: number;
   expenses: number;
+  /** Everyone is square (and there's more than one of them), as the top of the group says it (`view/hero.ts`). */
+  square: boolean;
 }
 
 export function summaryOf({ members, state }: { members: readonly Member[]; state: GroupState }, me: string | undefined): Summary {
-  return { people: members.filter(isPresent).length, mine: (me && balances(state).get(me)) || 0, expenses: state.expenses.length };
+  const net = balances(state);
+  const people = members.filter(isPresent).length;
+  return { people, mine: (me && net.get(me)) || 0, expenses: state.expenses.length, square: people > 1 && [...net.values()].every((n) => n === 0) };
 }
 
 /**
- * A group's one line in the list: a message, with the amount for the ones that have one. The amount is
- * your balance, signed (below zero when you owe), written with its sign and in its colour like the figure
- * at the top of the group. Undefined while nothing has been read yet: the line keeps its height, empty.
+ * A group's one line in the list: your balance alone, signed (below zero when you owe) and in its colour,
+ * like the figure at the top of the group, with `key` saying it in words for a screen reader; or, with
+ * nothing to pay, the same words as that figure ("All settled" when everyone is square, else "You're
+ * settled"). Undefined while nothing has been read yet: the line keeps its height, empty.
  */
-export function headlineOf(space: { denied?: string; viewToken?: string }, sum: Summary | undefined): { key: "home.row.signedOut" | "home.row.denied" | "home.row.view" | "home.row.settled" | "home.row.nothing" } | { key: "home.row.owed" | "home.row.owe"; amount: number } | undefined {
+export function headlineOf(space: { denied?: string; viewToken?: string }, sum: Summary | undefined): { key: "home.row.signedOut" | "home.row.denied" | "home.row.view" | "home.row.settled" | "home.row.youSettled" | "home.row.nothing" } | { key: "home.row.owed" | "home.row.owe"; amount: number } | undefined {
   if (space.denied) return { key: space.denied === "replaced" ? "home.row.signedOut" : "home.row.denied" };
   if (space.viewToken) return { key: "home.row.view" };
   if (!sum) return undefined;
-  if (sum.mine === 0) return { key: sum.expenses ? "home.row.settled" : "home.row.nothing" };
+  if (sum.mine === 0) return { key: !sum.expenses ? "home.row.nothing" : sum.square ? "home.row.settled" : "home.row.youSettled" };
   return { key: sum.mine > 0 ? "home.row.owed" : "home.row.owe", amount: sum.mine };
 }

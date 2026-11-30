@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { createLocalSpace, lastName, openSpace, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
-import { money, rich, t } from "../i18n";
+import { money, t } from "../i18n";
 import { currencyOf, groupReducer, isCurrency } from "../core/index.ts";
 import { headlineOf, summaryOf, type Summary } from "../view/summary";
 import { balanceOf } from "../view/balance";
@@ -197,7 +197,21 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
                     <div className="group-name">
                       <span className="fly-name">{s.title || t("group.untitled")}</span>
                     </div>
-                    <div className="group-line">{!line ? "\u00a0" : "amount" in line ? rich(line.key, { amount: money(line.amount, currency, true), b: (chunks) => <b className="amount" data-balance={balanceOf(line.amount)}>{chunks}</b> }) : t(line.key)}</div>
+                    <div className="group-line">
+                      {!line ? (
+                        "\u00a0"
+                      ) : "amount" in line ? (
+                        // The amount alone, signed and in its colour; said in words to a screen reader, since the sign and the colour aren't enough.
+                        <>
+                          <b className="amount" data-balance={balanceOf(line.amount)} aria-hidden="true">
+                            {money(line.amount, currency, true)}
+                          </b>
+                          <span className="sr-only">{t(line.key, { amount: money(Math.abs(line.amount), currency) })}</span>
+                        </>
+                      ) : (
+                        t(line.key)
+                      )}
+                    </div>
                   </a>
                 </li>
               );

@@ -499,7 +499,7 @@ const phone2 = await device("alice-2");
 await phone2.goto(transfer);
 await phone2.getByRole("button", { name: "Add it" }).click();
 await phone2.getByRole("button", { name: "Show my groups" }).click();
-check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: "You're owed" }).filter({ hasText: "€52.00" }).waitFor({ timeout: 10_000 }))));
+check("the second device lists the group with alice's balance", (await visible(phone2, "Lisbon trip")) && (await seen(phone2.locator(".groups li", { hasText: "You're owed €52.00" }).filter({ hasText: "+€52.00" }).waitFor({ timeout: 10_000 }))));
 await phone2.getByText("Lisbon trip").click();
 check("…and is alice there", (await balanceIs(phone2, "€52.00")) && (await people(phone2), await visible(phone2, /Alice/)) && (await phone2.locator(".members li", { hasText: "(you)" }).innerText()).includes("Alice"));
 
@@ -621,7 +621,8 @@ await startExpense(alice, "Internet", "49.90");
 await save(alice);
 await seen(expenseRow(alice, "Internet").waitFor());
 await backButton(alice);
-check("the list shows each group with your balance in it", (await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasText: "You're owed" }).filter({ hasText: "€52.00" }).waitFor())) && (await seen(alice.locator(".groups li", { hasText: "Flat" }).filter({ hasText: "All settled" }).waitFor())));
+// The amount alone, signed; the words are for a screen reader. A group of one says what its figure says: "You're settled".
+check("the list shows each group with your balance in it", (await seen(alice.locator(".groups li", { hasText: "Lisbon 2026" }).filter({ hasText: "You're owed €52.00" }).filter({ hasText: "+€52.00" }).waitFor())) && (await alice.locator(".groups li", { hasText: "Lisbon 2026" }).locator(".group-line b").innerText()) === "+€52.00" && (await seen(alice.locator(".groups li", { hasText: "Flat" }).filter({ hasText: "You're settled" }).waitFor())));
 check("still nothing scrolls sideways", (await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 await shot(alice, "group-list");
 // A line follows a change made on another phone while the list is on screen (it comes from the group's open client now).
@@ -655,7 +656,7 @@ check("…and a group's line follows a change made on another phone while the li
   await many.waitForFunction(() => [...document.querySelectorAll(".groups .group-line")].every((l) => /owed/.test(l.textContent ?? "")), undefined, { timeout: 10_000 }).catch(() => {});
   const row = (i: number) => many.locator(`.groups li[data-group="${"0".repeat(28)}${(0xb000 + i).toString(16)}"]`).innerText();
   const [first, last] = [await row(21), await row(0)];
-  check("with 22 groups, every line says where you stand, the two the list doesn't keep open too", (await lines()).length === 22 && (await lines()).every((l) => /You're owed/.test(l)) && first.includes("€26.00") && last.includes("€5.00"), { first, last });
+  check("with 22 groups, every line says where you stand, the two the list doesn't keep open too", (await lines()).length === 22 && (await lines()).every((l) => l.startsWith("+€") && /You're owed/.test(l)) && first.includes("€26.00") && last.includes("€5.00"), { first, last });
   await many.context().close();
 }
 // A long list: only what's on screen (and a little more) is in the page, and a row is drawn again only when it changes (review 2026-11-28, stage 3).
@@ -1491,14 +1492,18 @@ await desktop("WebKit");
         await row(title).locator(".group-line").filter({ hasText: /\S/ }).waitFor({ timeout: 10_000 });
         const line = way === "label" ? undefined : await both(page, () => row(title).locator(".group-line b"));
         const lineText = plainText(await row(title).locator(".group-line").innerText());
+        // The amount alone is what shows; a screen reader hears it in words, unsigned, and not the bare figure.
+        const said = way === "label" ? undefined : plainText(await row(title).locator(".group-line .sr-only").textContent());
+        const named = way === "label" ? undefined : { hidden: await row(title).locator(".group-line b").getAttribute("aria-hidden"), tree: plainText(await row(title).ariaSnapshot()) };
         await open(title);
         await page.waitForFunction((t) => document.querySelector(".hero-figure")?.getAttribute("data-text")?.replace(/[\u00a0\u202f]/g, " ") === t, text, { timeout: 5000 }).catch(() => undefined);
         const top = await both(page, () => page.locator(way === "label" ? ".hero-figure" : ".hero-figure .money"));
         const heading = await page.locator(".hero-label").first().innerText();
         for (const scheme of ["light", "dark"] as const) {
           const paint = PAINT[scheme][way];
-          const ok = drawnWell(top[scheme], text, paint) && (way === "label" ? lineText === w.square && !/[+\u2212-]/.test(lineText) : heading === label && drawnWell(line![scheme], text, paint) && lineText.startsWith(label));
-          check(`${where}, ${lang}, ${scheme}: "${title}" reads ${text}${way === "label" ? ", in the text's own colour, with no sign" : `, in ${way === "owe" ? "red" : "green"} under "${label}", at the top and in the list`}`, ok, { top: top[scheme], line: line?.[scheme], heading, lineText, contrast: contrast(top[scheme].color, top[scheme].bg, top[scheme].page) });
+          const words = `${label} ${text.replace(/^[+\u2212]/, "")}`;
+          const ok = drawnWell(top[scheme], text, paint) && (way === "label" ? lineText === w.square && !/[+\u2212-]/.test(lineText) : heading === label && drawnWell(line![scheme], text, paint) && !lineText.split(text)[0]!.trim() && said === words && named!.hidden === "true" && named!.tree.includes(words) && !named!.tree.includes(text));
+          check(`${where}, ${lang}, ${scheme}: "${title}" reads ${text}${way === "label" ? ", in the text's own colour, with no sign" : `, in ${way === "owe" ? "red" : "green"}, under "${label}" at the top and alone in the list, said "${words}" to a screen reader`}`, ok, { top: top[scheme], line: line?.[scheme], heading, lineText, said, named, contrast: contrast(top[scheme].color, top[scheme].bg, top[scheme].page) });
         }
       }
       // Under Balances, each person's balance is the same thing: signed, and in the same colours. What's to settle isn't.

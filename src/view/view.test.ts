@@ -154,12 +154,17 @@ test("summary: who's in it, where you stand, how many expenses", () => {
   const body = draftExpense({ description: "Taxi", amount: 900, payer: ANNA, date: "2026-11-01", split: { mode: "equal", among: [ANNA, BOB, CARL] } }, "e1");
   const folded = groupReducer.apply(groupReducer.initial, { id: "e1", kind: "expense.add", body, at: 1, author: ANNA, seq: 1 } as never);
   const sum = summaryOf({ members: [member(ANNA), member(BOB), member(CARL, "removed")], state: folded }, ANNA);
-  assert.deepEqual(sum, { people: 2, mine: 600, expenses: 1 });
+  assert.deepEqual(sum, { people: 2, mine: 600, expenses: 1, square: false });
+  const paidBack = groupReducer.apply(folded, { id: "p1", kind: "payment.add", body: { from: BOB, to: ANNA, amount: 300, date: "2026-11-02" }, at: 2, author: BOB, seq: 2 } as never);
+  const squared = groupReducer.apply(paidBack, { id: "p2", kind: "payment.add", body: { from: CARL, to: ANNA, amount: 300, date: "2026-11-02" }, at: 3, author: CARL, seq: 3 } as never);
+  assert.equal(summaryOf({ members: [member(ANNA), member(BOB), member(CARL, "removed")], state: paidBack }, BOB).square, false, "Bob is square, Carl isn't yet");
+  assert.equal(summaryOf({ members: [member(ANNA), member(BOB), member(CARL, "removed")], state: squared }, BOB).square, true);
+  assert.equal(summaryOf({ members: [member(ANNA)], state: groupReducer.initial }, ANNA).square, false, "a group of one has nobody to be square with");
   assert.equal(summaryOf({ members: [], state: folded }, undefined).mine, 0);
 });
 
 test("headline: denied, signed out and view-only come before any balance", () => {
-  const sum = { people: 2, mine: 500, expenses: 1 };
+  const sum = { people: 2, mine: 500, expenses: 1, square: false };
   assert.deepEqual(headlineOf({ denied: "removed" }, sum), { key: "home.row.denied" });
   assert.deepEqual(headlineOf({ denied: "deleted" }, sum), { key: "home.row.denied" });
   assert.deepEqual(headlineOf({ denied: "replaced" }, sum), { key: "home.row.signedOut" });
@@ -168,10 +173,11 @@ test("headline: denied, signed out and view-only come before any balance", () =>
 
 test("headline: nothing read yet, settled, nothing yet, owed, owe", () => {
   assert.equal(headlineOf({}, undefined), undefined);
-  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 3 }), { key: "home.row.settled" });
-  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 0 }), { key: "home.row.nothing" });
-  assert.deepEqual(headlineOf({}, { people: 2, mine: 250, expenses: 1 }), { key: "home.row.owed", amount: 250 });
-  assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1 }), { key: "home.row.owe", amount: -250 });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 3, square: true }), { key: "home.row.settled" }, "everyone square: the figure's words");
+  assert.deepEqual(headlineOf({}, { people: 3, mine: 0, expenses: 3, square: false }), { key: "home.row.youSettled" }, "only you: the figure's words for that");
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 0, expenses: 0, square: false }), { key: "home.row.nothing" });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: 250, expenses: 1, square: false }), { key: "home.row.owed", amount: 250 });
+  assert.deepEqual(headlineOf({}, { people: 2, mine: -250, expenses: 1, square: false }), { key: "home.row.owe", amount: -250 });
 });
 
 test("balance: which way it goes, for its colour", () => {
@@ -188,7 +194,7 @@ test("the figure at the top and the list's line write your balance with its sign
     setLanguage(lang as "en" | "de" | "es");
     try {
       const top = (mine: number) => hero([[ANNA, mine], [BOB, -mine]], { people: 2 });
-      const line = (mine: number) => headlineOf({}, { people: 2, mine, expenses: 1 }) as { amount: number };
+      const line = (mine: number) => headlineOf({}, { people: 2, mine, expenses: 1, square: false }) as { amount: number };
       for (const [mine, want] of [[-11715, owe], [4200, owed]] as const) {
         const h = top(mine);
         assert.equal(plain(money(h.amount!, "EUR", h.signed)), want, `${lang} top`);
