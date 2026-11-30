@@ -788,6 +788,27 @@ await closeSheet(alice);
   check("…and its numbers are the app's language's too, not the device's: a point on the pad, \"€7.50\" on the button", (await tray(fleur).locator('.keypad:not([data-gone]) [data-key="."]').innerText()) === "." && (await seen(tray(fleur).getByRole("button", { name: /^Add €7\.50$/ }).waitFor({ timeout: 3000 }))));
 }
 
+/**
+ * What a long press, a double tap or click, or a drag could select that it shouldn't: every control on screen
+ * (a button, a tab, a chip, a row, a key, a menu, a label) whose words are text to the browser, and every field
+ * whose words aren't (fields stay selectable). Empty when all is as it should be (styles/platform.css).
+ */
+async function selectableControls(page: Page) {
+  // (tsx names the functions below with a helper the page may not have: a desktop's context isn't given one.)
+  await page.evaluate("window.__name ??= (f) => f");
+  return page.evaluate(() => {
+    const how = (el: Element) => {
+      const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
+      return style.userSelect || style.webkitUserSelect || "";
+    };
+    const shown = (el: Element) => el.getClientRects().length > 0;
+    const controls = [...document.querySelectorAll("button, select, label, summary, [role=button], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option], [role=menuitem]")].filter(shown);
+    const fields = [...document.querySelectorAll('input:not([type="checkbox"], [type="radio"]), textarea')].filter(shown);
+    const name = (el: Element) => (el.textContent ?? "").trim().slice(0, 30) || el.getAttribute("aria-label") || el.tagName;
+    return [...controls.filter((el) => how(el) !== "none").map((el) => `control "${name(el)}": ${how(el)}`), ...fields.filter((el) => how(el) === "none").map((el) => `field "${el.getAttribute("aria-label") ?? el.getAttribute("placeholder")}": none`)];
+  });
+}
+
 // 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------
 async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   let own: Browser | undefined;
@@ -989,6 +1010,28 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   say("Settings is a dialog over the group that was open, which stays where it was", (await tray(page).count()) === 1 && (await page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).count()) === 1 && (await tray(page).getByRole("button", { name: /^Install Open Cost Split|^Check for updates/ }).first().count()) === 1);
   if (shots) await shot(page, "desktop-settings");
   await page.keyboard.press("Escape");
+  // Controls are never text. A drag from the group's name to the far corner takes some of the page's words (where it
+  // starts is the engine's choice: Firefox started at the day) and none of the controls' (the tabs, the row, the button
+  // at the bottom, the list's own button); a double or a triple click on one selects nothing.
+  {
+    const wrong = await selectableControls(page);
+    say("controls are never text: no button, tab, row or label can be selected, and the fields can", wrong.length === 0, wrong);
+    await page.locator(".tray-layer").waitFor({ state: "detached" });
+    const title = (await page.locator(".pane-main .large-title").boundingBox())!;
+    await page.mouse.move(title.x + 2, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(1430, 890, { steps: 12 });
+    await page.mouse.up();
+    const dragged = await page.evaluate(() => getSelection()?.toString().replace(/\s+/g, " ") ?? "");
+    say("…a drag across the window selects the page's words and none of the controls'", dragged.trim() !== "" && !/Add expense|Balances|Activity|New group|Dinner/.test(dragged), dragged);
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await page.getByRole("tab", { name: "Balances" }).dblclick();
+    const doubled = await page.evaluate(() => getSelection()?.toString() ?? "");
+    await page.getByRole("tab", { name: "Expenses" }).click({ clickCount: 3 });
+    const tripled = await page.evaluate(() => getSelection()?.toString() ?? "");
+    say("…and a double or a triple click on a tab selects nothing", doubled.trim() === "" && tripled.trim() === "", { doubled, tripled });
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+  }
   // The banner offering to install the app (Chrome offers it; here it's told it does): its × has no circle under the
   // mouse, and sits as far in from the right as the picture does from the left. Then it's dismissed, as it stays.
   if (engine === "Chrome") {
@@ -2267,6 +2310,27 @@ const NAMED = "window.__name = (f) => f";
   check("never more than one black button on a screen or in a tray (phone)", seenPrimaries.length === 0, seenPrimaries);
   await zed.getByRole("button", { name: "Delete group" }).click().catch(() => {});
   await zed.getByRole("button", { name: /^Yes, delete/ }).click().catch(() => {});
+}
+
+// 18g. Controls are never text: on a phone, every button, tab, chip, row and key; the fields stay selectable ------------
+{
+  const page = await device("words");
+  await page.goto(BASE);
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByLabel("What's it for?").fill("Words");
+  await page.getByLabel("Your name").fill("Wanda");
+  let wrong = await selectableControls(page);
+  check("on a phone no control's words can be selected, and the fields can: a tray with a form", wrong.length === 0, wrong);
+  await page.getByRole("button", { name: "Create group" }).click();
+  await startExpense(page, "Lunch", "12");
+  wrong = await selectableControls(page);
+  check("…the expense tray: the pad's keys, the chips, the picture and the button", wrong.length === 0, wrong);
+  await save(page);
+  await page.locator(".tray-layer").waitFor({ state: "detached" });
+  wrong = await selectableControls(page);
+  check("…a group: its rows, its tabs, the bar and the button at the bottom", (await expenseRow(page, "Lunch").count()) === 1 && wrong.length === 0, wrong);
+  check("…and a double tap doesn't zoom the page (pinching still does)", await page.evaluate(() => getComputedStyle(document.documentElement).touchAction === "manipulation"));
+  await page.context().close();
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------

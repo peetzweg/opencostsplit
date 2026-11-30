@@ -82,19 +82,45 @@ body {
 
 /* On a phone, a long press doesn't select plain text, as in an app: iOS draws that selection and its
    handles in the system's tint whatever the page says (`::selection` and `caret-color` count only in a
-   field: blue handles over a paragraph, seen in the iOS 27 simulator, installed, after both were set).
-   Fields stay selectable, in our colours. */
+   field: blue handles over a paragraph, seen in the iOS 27 simulator, installed, after both were set). */
 @media (hover: none) and (pointer: coarse) {
   body {
     -webkit-user-select: none;
     user-select: none;
   }
+}
 
-  input,
-  textarea {
-    -webkit-user-select: text;
-    user-select: text;
-  }
+/* A control's words are never text to select, on a phone or a computer: not by a long press, a double
+   tap or click, or a drag that starts on it or runs across it, and a long press on one opens no callout.
+   Every kind of control, by what it is rather than by its class, so a new one is covered from the
+   start (owner, 2026-11-30: "I sometimes accidentally have the text on the button selectable"). What's
+   inside a control can't be dragged out of it either. Fields, and what's meant to be copied (the build,
+   a link: they're fields), stay selectable, in our colours. Checked by the UI suite on a phone and on a
+   computer ("controls are never text"). */
+:where(button, select, label, summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"]) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:where(button, a, label) :is(img, svg) {
+  -webkit-user-drag: none;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A double tap anywhere doesn't zoom the page: on the amount in a tray it did, and the next tap then
+   landed on whatever had grown under the finger. Pinching to zoom still works. */
+html,
+body,
+.scroll,
+.tray-size,
+.tray-scroll {
+  touch-action: manipulation;
 }
 
 /* Chrome fills a field it has filled in with its own blue, and Safari with its yellow: the field stays
@@ -145,9 +171,6 @@ button {
   padding: 0;
   cursor: pointer;
   touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 
 button:disabled {
