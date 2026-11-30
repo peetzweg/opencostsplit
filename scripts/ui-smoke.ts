@@ -1564,6 +1564,9 @@ if (sw) {
   check("the manifest names the app, starts standalone and has Basque's icons at 192 and 512 px, one maskable", manifest?.display === "standalone" && manifest.short_name?.length > 0 && manifest.id === "/" && manifest.icons?.some((i: any) => i.sizes === "512x512" && i.purpose === "maskable") && manifest.icons.some((i: any) => i.sizes === "192x192") && manifest.icons.every((i: any) => i.src.startsWith("/icons/basque/")), manifest);
   const others = await Promise.all(["mandarin", "new-york", "no-bake"].map((id) => fetch(`${BASE}/manifest-${id}.webmanifest`).then((r) => r.json() as Promise<Record<string, any>>, () => undefined)));
   check("…and one per other icon, the same app in each", others.every((m, i) => m?.id === "/" && m.name === manifest?.name && m.icons?.every((x: any) => x.src.startsWith(`/icons/${["mandarin", "new-york", "no-bake"][i]}/`))));
+  // Chrome on Android paints an installed app's navigation bar with the manifest's theme_color, in light and dark alike
+  // (handbook pwa/android-standalone.md): none of them has one, and the launch screen is the light page.
+  check("no manifest has a theme_color (it would be the bar behind Android's gesture handle, light and dark), and each starts on the light page", [manifest, ...others].every((m) => m && !("theme_color" in m) && m.background_color === "#ffffff"), [manifest, ...others].map((m) => [m?.theme_color, m?.background_color]));
   const icon = await fetch(`${BASE}/icons/basque/apple-touch-icon.png`);
   check("the icons exist", icon.ok && icon.headers.get("content-type") === "image/png");
   const worker = await (await fetch(`${BASE}/sw.js`)).text();

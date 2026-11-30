@@ -5,8 +5,9 @@ import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE, OG_IMAGE, SITE_URL, THEME } from "./app.config";
+import { APP_DESCRIPTION, APP_NAME, OG_IMAGE, SITE_URL, THEME } from "./app.config";
 import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
+import { webManifest } from "./manifest.config";
 
 /** Short commit of the build, shown under Settings so you can tell which version a phone runs. */
 const commit = (() => {
@@ -20,29 +21,8 @@ const commit = (() => {
 /** The link preview picture's hash, in its address: a messenger that kept the old one fetches the new one. */
 const ogHash = () => createHash("sha256").update(readFileSync(new URL(`./public${OG_IMAGE.file}`, import.meta.url))).digest("hex").slice(0, 10);
 
-/** One manifest per icon, the same app in each: only the icons differ. */
-const manifest = (id: IconId) => {
-  const files = iconFiles(id);
-  return JSON.stringify({
-    id: "/",
-    start_url: "/",
-    scope: "/",
-    name: `${APP_NAME} · ${APP_TAGLINE}`,
-    short_name: APP_NAME,
-    description: APP_DESCRIPTION,
-    lang: "en",
-    theme_color: THEME.accent,
-    background_color: "#ffffff",
-    display: "standalone",
-    categories: ["finance", "productivity", "lifestyle"],
-    shortcuts: [{ name: "New group", url: "/?new=1" }],
-    icons: [
-      { src: files.any192, sizes: "192x192", type: "image/png" },
-      { src: files.any512, sizes: "512x512", type: "image/png" },
-      { src: files.maskable, sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
-  });
-};
+/** One manifest per icon (manifest.config.ts). */
+const manifest = (id: IconId) => JSON.stringify(webManifest(id));
 
 /**
  * The manifests (served in dev, written in the build), and the page's <link>s for the default icon and
