@@ -154,6 +154,11 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
   named = [];
   delete root.dataset.fly;
   root.dataset.nav = motion;
+  // Into a group with its parts arriving one after the other: the transition stays until the last has
+  // arrived (styles/transitions.css). Safari draws one stale frame of anything still animating at the
+  // moment a view transition hands over to the page.
+  if (entrance?.kind === "stagger") root.dataset.stagger = "";
+  else delete root.dataset.stagger;
   // A name only travels between two screens that take turns. Side by side, the row and the title are both there.
   const group = wide ? undefined : previous.name === "home" && next.name === "group" ? next.id : previous.name === "group" && pageOf(next) === "home" ? previous.id : undefined;
   const carry = (el: HTMLElement | null) => el && ((el.style.viewTransitionName = NAME), named.push(el));
@@ -174,6 +179,7 @@ function show(previous: Route, previousPath: string, wanted: Motion) {
     named = [];
     delete root.dataset.nav;
     delete root.dataset.fly;
+    delete root.dataset.stagger;
   });
 }
 

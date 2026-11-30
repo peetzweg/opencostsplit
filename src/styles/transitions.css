@@ -64,6 +64,18 @@ html[data-nav="push"]::view-transition-new(root) {
   animation: page-over 280ms var(--ease-sheet) both;
 }
 
+/* Into a group from the list, its parts follow the slide one after the other (styles/arriving.css): the
+   last starts 240 ms after the screen is put up and takes 340 ms. The transition stays until then, with a
+   second animation on the new page that changes nothing. Safari hands over from the transition's picture
+   to the page with one stale frame of whatever is still animating there: everything that was arriving
+   showed at about 60 % for a frame, a stutter just as the screen had come to rest (owner's iPhone and the
+   iOS 27 simulator, 2026-11-30). Nothing arriving may still be moving when the transition ends. */
+html[data-motion="full"][data-nav="push"][data-stagger]::view-transition-new(root) {
+  animation:
+    page-over 280ms var(--ease-sheet) both,
+    arrived 640ms linear;
+}
+
 /* Not the same keyframes played backwards: that would turn the curve around too, and start slowly. */
 html[data-nav="pop"]::view-transition-old(root) {
   z-index: 1;
@@ -111,6 +123,13 @@ html[data-nav="fade"]::view-transition-new(root) {
 @keyframes page-out {
   to {
     opacity: 0;
+  }
+}
+
+/* Nothing: it only keeps the transition until what arrives with the page has arrived. */
+@keyframes arrived {
+  to {
+    opacity: 1;
   }
 }
 
