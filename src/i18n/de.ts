@@ -130,6 +130,7 @@ export const de: Messages = {
   "reason.viewer": "Du kannst hier nur zusehen, nichts ändern.",
   "reason.update": "Dafür ist diese Version der App zu alt. Aktualisiere die App.",
   "reason.notMember": "Jemand darin gehört nicht zu dieser Gruppe.",
+  "reason.notYours": "Nur wer es eingetragen hat, kann es ändern.",
 
   "expense.new": "Neue Ausgabe",
   "expense.edit": "Ausgabe ändern",
@@ -140,6 +141,7 @@ export const de: Messages = {
   "expense.gone.title": "Weg",
   "expense.gone.text": "Jemand hat diese Ausgabe gelöscht.",
   "expense.paidOn": "{who, select, you {Du hast bezahlt} other {{name} hat bezahlt}} · {day}",
+  "entry.addedBy": "Eingetragen von {name}",
   "expense.picture": "Bild auswählen",
   "expense.what": "Wofür?",
   "chip.paid": "{who, select, you {Du zahlst} other {{name} zahlt}}",

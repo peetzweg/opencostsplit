@@ -14,6 +14,7 @@ export const REASONS: Record<string, MessageKey> = {
   [REFUSED.noExpense]: "reason.noExpense",
   [REFUSED.noPayment]: "reason.noPayment",
   [REFUSED.viewer]: "reason.viewer",
+  [REFUSED.notYours]: "reason.notYours",
   [REFUSED.version]: "reason.update",
   [REFUSED.kind]: "reason.update",
   [REFUSED.split]: "reason.update",

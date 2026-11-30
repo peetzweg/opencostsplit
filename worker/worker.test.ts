@@ -28,19 +28,31 @@ async function group() {
 
 const seqOf = (s: Sock, opId: string) => s.ops().find((op) => op.id === opId)?.seq as number;
 
+/**
+ * An edit by someone else, as a group from before 2026-11-30 has them in its log: the space took edits of
+ * anyone's expense then, and refuses them now. Written the way the space wrote it then, op and table.
+ */
+function editFromBefore(id: string, author: string, body: unknown) {
+  const db = ns.db(id);
+  const opId = randomUUID();
+  const { seq } = db.prepare("INSERT INTO kit_ops (id, kind, v, body, author, at) VALUES (?, 'expense.edit', 1, ?, ?, ?) RETURNING seq").get(opId, JSON.stringify(body), author, Date.now()) as { seq: number };
+  db.prepare("UPDATE entries SET changed_seq = ?, changed_by = ? WHERE id = ?").run(seq, author, (body as { id: string }).id);
+  return { id: opId, seq };
+}
+
 test("an edit made offline, after someone else's newer edit, is refused instead of undoing it", async () => {
-  const { o, b, owner, expenseId } = await group();
+  const { id, o, b, owner, bob, expenseId } = await group();
   await b.wait((m) => m.t === "ops" && m.ops.some((op: { id: string }) => op.id === expenseId));
   const seenByOlivia = seqOf(o, expenseId);
-  // Bob changes the amount to 60.00 €, online.
-  const fresh = await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) }, { seen: seqOf(b, expenseId) });
-  assert.ok(fresh.ok, fresh.reason);
+  // Bob changed the amount to 60.00 €, back when anyone could (today the space refuses it: below).
+  assert.equal((await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) }, { seen: seqOf(b, expenseId) })).reason, "only whoever added this can change it");
+  const fresh = editFromBefore(id, bob.memberId, { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) });
   // Olivia's typo fix was made days ago, offline, from the 50.00 € version.
   const stale = await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 5000, "Dinner (typo fixed)") }, { seen: seenByOlivia, at: Date.now() - 3 * 864e5 });
   assert.equal(stale.ok, false);
   assert.equal(stale.reason, "someone else changed this expense in the meantime");
   // Having seen Bob's edit, hers goes through.
-  const after = await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000, "Dinner (typo fixed)") }, { seen: seqOf(o, fresh.id) });
+  const after = await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000, "Dinner (typo fixed)") }, { seen: fresh.seq });
   assert.ok(after.ok, after.reason);
 });
 
@@ -51,9 +63,81 @@ test("several edits of one's own made offline all go through", async () => {
 });
 
 test("a client that doesn't say what it had seen still has its edit taken: the last one wins, as before", async () => {
-  const { o, b, owner, expenseId } = await group();
-  assert.ok((await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) })).ok);
+  const { id, o, owner, bob, expenseId } = await group();
+  editFromBefore(id, bob.memberId, { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) });
   assert.ok((await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 5000) })).ok);
+});
+
+test("only whoever added an expense or a payment may change or delete it, whoever paid, whatever their role", async () => {
+  const { id, owner, bob, o, b, expenseId } = await group();
+  const refused = "only whoever added this can change it";
+  // Olivia's dinner: Bob can't touch it, though he's in it.
+  assert.equal((await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 1) })).reason, refused);
+  assert.equal((await b.push("expense.remove", { id: expenseId })).reason, refused);
+  // Bob enters a taxi Olivia paid for: his to change, not hers, though she's the owner.
+  const taxi = randomUUID();
+  assert.ok((await b.push("expense.add", dinner(taxi, owner.memberId, 1200, "Taxi"), { id: taxi })).ok);
+  assert.equal((await o.push("expense.edit", { id: taxi, ...dinner(taxi, owner.memberId, 1300, "Taxi") })).reason, refused);
+  assert.equal((await o.push("expense.remove", { id: taxi })).reason, refused);
+  assert.ok((await b.push("expense.edit", { id: taxi, ...dinner(taxi, owner.memberId, 1300, "Taxi") })).ok);
+  // A payment: whoever recorded it takes it back, not whoever got the money.
+  const paid = await b.push("payment.add", { from: bob.memberId, to: owner.memberId, amount: 500, date: "2026-11-30" });
+  assert.ok(paid.ok);
+  assert.equal((await o.push("payment.remove", { id: paid.id })).reason, refused);
+  assert.ok((await b.push("payment.remove", { id: paid.id })).ok);
+  // Her own: as before.
+  assert.ok((await o.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 5100) })).ok);
+  assert.ok((await o.push("expense.remove", { id: expenseId })).ok);
+  // Nothing refused is in the log.
+  const log = ns.db(id).prepare("SELECT kind, author FROM kit_ops WHERE kind LIKE 'expense.%' OR kind LIKE 'payment.%' ORDER BY seq").all().map((r) => ({ ...r }));
+  assert.deepEqual(log, [
+    { kind: "expense.add", author: owner.memberId },
+    { kind: "expense.add", author: bob.memberId },
+    { kind: "expense.edit", author: bob.memberId },
+    { kind: "payment.add", author: bob.memberId },
+    { kind: "payment.remove", author: bob.memberId },
+    { kind: "expense.edit", author: owner.memberId },
+    { kind: "expense.remove", author: owner.memberId },
+  ]);
+});
+
+test("who added an expense is the same member after a new device or coming back; nobody may change what someone removed added", async () => {
+  const { id, owner, bob, o, b } = await group();
+  const refused = "only whoever added this can change it";
+  const mine = randomUUID();
+  assert.ok((await b.push("expense.add", dinner(mine, bob.memberId, 800, "Bread"), { id: mine })).ok);
+  b.close();
+  // Bob's new phone, through Olivia's link: the same member, so the bread is still his.
+  const link = async () => (await req("POST", `/api/spaces/${id}/invites`, { kind: "personal", memberId: bob.memberId }, owner)).data.token as string;
+  const phone = newAuth();
+  const claimed = await req("POST", `/api/spaces/${id}/join`, { token: await link(), ...phone });
+  assert.equal(claimed.data.memberId, bob.memberId);
+  const b2 = (await Sock.open(id, key({ memberId: bob.memberId, key: phone.key })))!;
+  assert.ok((await b2.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 900, "Bread") })).ok, "after a new device");
+  // He leaves, and comes back through a claim link: himself again.
+  assert.equal((await req("POST", `/api/spaces/${id}/leave`, undefined, { memberId: bob.memberId, key: phone.key })).status, 200);
+  const back = newAuth();
+  assert.equal((await req("POST", `/api/spaces/${id}/join`, { token: await link(), ...back })).data.memberId, bob.memberId);
+  const b3 = (await Sock.open(id, key({ memberId: bob.memberId, key: back.key })))!;
+  assert.ok((await b3.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1000, "Bread") })).ok, "after coming back");
+  // Olivia removes him: his bread stays as it is, hers to look at but not to change.
+  assert.ok((await o.push("member.remove", { memberId: bob.memberId })).ok);
+  assert.equal((await o.push("expense.edit", { id: mine, ...dinner(mine, bob.memberId, 1, "Bread") })).reason, refused);
+  assert.equal((await o.push("expense.remove", { id: mine })).reason, refused);
+});
+
+test("a group from before keeps its history: an edit someone else made then stays in the log, and the rule reads who added what from the log", async () => {
+  const { id, owner, bob, o, expenseId } = await group();
+  editFromBefore(id, bob.memberId, { id: expenseId, ...dinner(expenseId, owner.memberId, 6000, "Dinner, Bob's numbers") });
+  ns.restart(id);
+  const fresh = (await Sock.open(id, key(owner as Auth)))!;
+  const edits = fresh.ops().filter((op) => op.kind === "expense.edit");
+  assert.deepEqual(edits.map((op) => [op.author, op.body.amount]), [[bob.memberId, 6000]], "still there, as it was");
+  // The dinner is still Olivia's to change, and still not Bob's.
+  assert.ok((await fresh.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 5000) })).ok);
+  const b = (await Sock.open(id, key(bob as Auth)))!;
+  assert.equal((await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) })).reason, "only whoever added this can change it");
+  assert.ok(o);
 });
 
 test("the currency can't change once there's an expense, and has to be a real one", async () => {
@@ -78,8 +162,7 @@ test("once every expense is deleted, the currency can change again", async () =>
 test("a group from before learns who last changed each expense from its log", async () => {
   const { id, owner, bob, o, b, expenseId } = await group();
   await b.wait((m) => m.t === "ops" && m.ops.some((op: { id: string }) => op.id === expenseId));
-  const bobsEdit = await b.push("expense.edit", { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) });
-  assert.ok(bobsEdit.ok);
+  const bobsEdit = editFromBefore(id, bob.memberId, { id: expenseId, ...dinner(expenseId, owner.memberId, 6000) });
   const other = randomUUID();
   assert.ok((await o.push("expense.add", dinner(other, owner.memberId, 1000, "Taxi"), { id: other })).ok);
   // Put the tables back the way the deployed version left them: one migration, no columns for who changed what.
@@ -97,7 +180,7 @@ test("a group from before learns who last changed each expense from its log", as
     after.map((r) => ({ ...r })),
     [
       { id: other, changed_seq: seqOf(o, other), changed_by: owner.memberId },
-      { id: expenseId, changed_seq: seqOf(o, bobsEdit.id), changed_by: bob.memberId },
+      { id: expenseId, changed_seq: bobsEdit.seq, changed_by: bob.memberId },
     ].sort((x, y) => x.changed_seq - y.changed_seq),
   );
   // And the rule works on it: Olivia's edit from before Bob's is refused.

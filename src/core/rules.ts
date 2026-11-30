@@ -9,11 +9,21 @@ export interface RuleContext {
   /** Any member by id: placeholders and people who left included. */
   member(id: string): unknown;
   /**
-   * An expense or payment that was added before, and whether it has been removed since. For an expense,
-   * also the seq and author of the op that last added or changed it, where the server knows them.
+   * An expense or payment that was added before, and whether it has been removed since; who added it
+   * (the author of its add op, read from the log); and for an expense, the seq and author of the op that
+   * last added or changed it, where the server knows them.
    */
-  entry(id: string): { type: "expense" | "payment"; removed: boolean; changedSeq?: number; changedBy?: string } | undefined;
+  entry(id: string): { type: "expense" | "payment"; removed: boolean; createdBy?: string; changedSeq?: number; changedBy?: string } | undefined;
 }
+
+/**
+ * Whether `me` may change or delete an entry: only whoever added it, which is the author of its add op,
+ * not whoever paid. Someone who claimed a spot or came back keeps their member id, and with it their own
+ * entries; entries by someone who left or was removed stay as they are. Not knowing who added it means no.
+ * (Owner, 2026-11-30: "only their own added expenses, for now".) The server's `canApply` and the app's
+ * screens both ask this.
+ */
+export const mayChange = (entry: { createdBy?: string } | undefined, me: string | undefined): boolean => me !== undefined && me !== "" && entry?.createdBy === me;
 
 /**
  * The refusals a person can meet in normal use, by name. The sentences are what goes over the wire (the
@@ -30,6 +40,7 @@ export const REFUSED = {
   noPayment: "there's no such payment",
   deleted: "this expense was deleted in the meantime",
   changed: "someone else changed this expense in the meantime",
+  notYours: "only whoever added this can change it",
   payer: "whoever paid isn't in this group",
   among: "someone in the split isn't in this group",
   between: "a payment is between two people in this group",
@@ -40,7 +51,8 @@ export const REFUSED = {
 /**
  * The server-side check for every app op (the Durable Object's `canApply`): true, or a sentence for
  * whoever wrote it. The web app and the CLI run the same arithmetic before sending, so a refusal here
- * means a stale device (the expense was deleted meanwhile), a viewer, or a client that isn't ours.
+ * means a stale device (the expense was deleted meanwhile), a viewer, a change to someone else's entry
+ * (an older build offered it), or a client that isn't ours.
  */
 export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ctx: RuleContext): true | string {
   if ((op.v ?? 1) !== OP_VERSION) return REFUSED.version;
@@ -58,6 +70,7 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
         const existing = refersTo("expense");
         if (!existing) return REFUSED.noExpense;
         if (existing.removed) return REFUSED.deleted;
+        if (!mayChange(existing, ctx.author.id)) return REFUSED.notYours;
         // Made without having seen a newer change by someone else (offline for days, say): refused,
         // so the newer one isn't silently undone. Without `seen` (an older client) the last edit wins.
         if (op.seen !== undefined && existing.changedSeq !== undefined && existing.changedSeq > op.seen && existing.changedBy !== ctx.author.id) return REFUSED.changed;
@@ -72,7 +85,9 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
     case "expense.remove": {
       const removal = parseRemoval(op.body);
       if (typeof removal === "string") return removal;
-      return refersTo("expense") ? true : REFUSED.noExpense;
+      const existing = refersTo("expense");
+      if (!existing) return REFUSED.noExpense;
+      return mayChange(existing, ctx.author.id) ? true : REFUSED.notYours;
     }
     case "payment.add": {
       const payment = parsePayment(op.body);
@@ -83,7 +98,9 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
     case "payment.remove": {
       const removal = parseRemoval(op.body);
       if (typeof removal === "string") return removal;
-      return refersTo("payment") ? true : REFUSED.noPayment;
+      const existing = refersTo("payment");
+      if (!existing) return REFUSED.noPayment;
+      return mayChange(existing, ctx.author.id) ? true : REFUSED.notYours;
     }
     case "avatar.set": {
       const avatar = parseAvatar(op.body);

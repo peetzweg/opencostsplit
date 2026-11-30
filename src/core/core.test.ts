@@ -11,6 +11,8 @@ import {
   currencyDigits,
   entryChange,
   formatMoney,
+  mayChange,
+  REFUSED,
   groupReducer,
   MAX_EXTENSION_BYTES,
   mergeExtension,
@@ -388,13 +390,13 @@ test("viewers, unknown kinds and unknown versions are refused", () => {
 test("edits and removals need an expense that's still there", () => {
   const body = { id: "expense-0001", ...expense("expense-0001", 1000, ANNA, [ANNA, BOB]) };
   assert.match(String(rule("expense.edit", body, context(anna), "op-edit-01")), /no such expense/);
-  assert.match(String(rule("expense.edit", body, context(anna, { "expense-0001": { type: "expense", removed: true } }), "op-edit-01")), /deleted in the meantime/);
-  assert.equal(rule("expense.edit", body, context(anna, { "expense-0001": { type: "expense", removed: false } }), "op-edit-01"), true);
+  assert.match(String(rule("expense.edit", body, context(anna, { "expense-0001": { type: "expense", removed: true, createdBy: ANNA } }), "op-edit-01")), /deleted in the meantime/);
+  assert.equal(rule("expense.edit", body, context(anna, { "expense-0001": { type: "expense", removed: false, createdBy: ANNA } }), "op-edit-01"), true);
   // The equal split is checked against the expense's id, not the edit op's.
   assert.deepEqual(parseExpense(body, "expense-0001") !== "", true);
-  assert.match(String(rule("expense.remove", { id: "payment-0001" }, context(anna, { "payment-0001": { type: "payment", removed: false } }))), /no such expense/);
-  assert.equal(rule("payment.remove", { id: "payment-0001" }, context(anna, { "payment-0001": { type: "payment", removed: false } })), true);
-  assert.equal(rule("expense.remove", { id: "expense-0001" }, context(anna, { "expense-0001": { type: "expense", removed: true } })), true, "removing twice is harmless");
+  assert.match(String(rule("expense.remove", { id: "payment-0001" }, context(anna, { "payment-0001": { type: "payment", removed: false, createdBy: ANNA } }))), /no such expense/);
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, context(anna, { "payment-0001": { type: "payment", removed: false, createdBy: ANNA } })), true);
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, context(anna, { "expense-0001": { type: "expense", removed: true, createdBy: ANNA } })), true, "removing twice is harmless");
 });
 
 test("an expense may carry the id of a picture, and nothing longer than an id", () => {
@@ -422,13 +424,76 @@ test("the server's table follows adds, edits and removes", () => {
 
 test("an edit made without having seen someone else's newer change is refused; a run of one's own edits isn't", () => {
   const body = { id: "expense-0001", ...expense("expense-0001", 1000, ANNA, [ANNA, BOB]) };
-  const changed = (changedSeq?: number, changedBy?: string) => context(anna, { "expense-0001": { type: "expense", removed: false, changedSeq, changedBy } });
+  const changed = (changedSeq?: number, changedBy?: string) => context(anna, { "expense-0001": { type: "expense", removed: false, createdBy: ANNA, changedSeq, changedBy } });
   const edit = (ctx: RuleContext, seen?: number) => canApply({ id: "op-edit-01", kind: "expense.edit", body, seen }, ctx);
   assert.match(String(edit(changed(7, BOB), 5)), /changed this expense in the meantime/);
   assert.equal(edit(changed(7, BOB), 7), true, "had seen it");
   assert.equal(edit(changed(7, ANNA), 5), true, "her own edit, made after this one but sent before it");
   assert.equal(edit(changed(7, BOB)), true, "a client that doesn't say what it had seen: the last edit wins, as before");
   assert.equal(edit(changed(undefined, undefined), 0), true, "nothing known about the expense's last change");
+});
+
+test("only whoever added an expense or a payment may change or delete it, not whoever paid", () => {
+  // Anna entered a dinner Bob paid for; Bob entered a payment from Carl to Anna.
+  const body = { id: "expense-0001", ...expense("expense-0001", 1000, BOB, [ANNA, BOB]) };
+  const entries = { "expense-0001": { type: "expense" as const, removed: false, createdBy: ANNA }, "payment-0001": { type: "payment" as const, removed: false, createdBy: BOB } };
+  const as = (who: Member) => context(who, entries);
+  assert.equal(rule("expense.edit", body, as(anna), "op-edit-01"), true, "the one who entered it, though Bob paid");
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, as(anna)), true);
+  assert.equal(rule("expense.edit", body, as(member(BOB)), "op-edit-01"), REFUSED.notYours, "Bob paid, but didn't enter it");
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, as(member(BOB))), REFUSED.notYours);
+  assert.equal(rule("expense.edit", body, as(member(CARL, "admin")), "op-edit-01"), REFUSED.notYours, "an admin is no exception");
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, as(member(CARL, "owner"))), REFUSED.notYours, "nor the owner, for now");
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(member(BOB))), true);
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(anna)), REFUSED.notYours, "Anna got the money, but Bob recorded it");
+  assert.equal(rule("payment.remove", { id: "payment-0001" }, as(member(CARL))), REFUSED.notYours, "nor Carl, who gave it");
+  // What doesn't exist is still said as such, and a deleted one as deleted, to anyone.
+  assert.match(String(rule("expense.edit", { ...body, id: "expense-0404" }, as(member(BOB)), "op-edit-01")), /no such expense/);
+  assert.match(String(rule("expense.edit", body, context(member(BOB), { "expense-0001": { ...entries["expense-0001"], removed: true } }), "op-edit-01")), /deleted in the meantime/);
+  // Nobody can change what nobody is known to have added.
+  assert.equal(rule("expense.remove", { id: "expense-0001" }, context(anna, { "expense-0001": { type: "expense", removed: false } })), REFUSED.notYours);
+  assert.equal(mayChange({ createdBy: ANNA }, ANNA), true);
+  assert.equal(mayChange({ createdBy: ANNA }, BOB), false);
+  assert.equal(mayChange({ createdBy: "" }, ""), false, "a view link has no member id");
+  assert.equal(mayChange({}, undefined), false);
+});
+
+test("who added what is folded from the log from the start: claims and comebacks keep it, old edits by others stay, new ones are refused", () => {
+  // A group from before the rule, its whole log. Anna adds Bob by name; Bob claims his spot (same member id); Bob adds a
+  // taxi Anna paid for; Carl, back then, changed Anna's dinner (confirmed: it stays); Bob moves to a new phone; Carl
+  // leaves, comes back through a claim link, and his own expense is his again; Dana adds one and is removed.
+  const dinner = addExpense(3000, ANNA, [ANNA, BOB, CARL]);
+  const taxiId = `op-${String(n + 1).padStart(5, "0")}`;
+  const taxi = op("expense.add", expense(taxiId, 1200, ANNA, [ANNA, BOB], { description: "Taxi" }), BOB);
+  const carlsOld = op("expense.edit", { id: dinner.id, ...expense(dinner.id, 3300, ANNA, [ANNA, BOB, CARL]) }, CARL);
+  const carls = addExpense(900, CARL, [CARL, ANNA]);
+  const danas = addExpense(500, DANA, [DANA, ANNA]);
+  const log = [
+    op("member.add", { name: "Bob" }, ANNA, { id: BOB }),
+    dinner,
+    op("member.join", { by: ANNA, was: "placeholder" }, BOB),
+    taxi,
+    carlsOld,
+    op("member.claim", { by: ANNA }, BOB),
+    carls,
+    op("member.remove", { memberId: CARL }, CARL),
+    op("member.join", { by: ANNA, was: "left" }, CARL),
+    danas,
+    op("member.remove", { memberId: DANA }, ANNA),
+  ];
+  const state = fold(log);
+  assert.equal(state.expenses.find((e) => e.id === dinner.id)!.amount, 3300, "Carl's old edit of Anna's dinner is history, and stays");
+  assert.equal(state.expenses.find((e) => e.id === dinner.id)!.editedBy, CARL);
+  // The rules, asked with what the fold knows (the server reads the same from its log).
+  const ctx = (who: Member): RuleContext => ({ ...context(who), entry: (id) => { const e = state.expenses.find((x) => x.id === id); return e && { type: "expense", removed: false, createdBy: e.createdBy }; } });
+  const edit = (who: Member, e: (typeof state.expenses)[number]) => canApply({ id: "op-new-0001", kind: "expense.edit", body: { id: e.id, ...expense(e.id, e.amount + 100, e.payer, Object.keys(e.owed)) } }, ctx(who));
+  const [d, t, c, x] = [dinner.id, taxiId, carls.id, danas.id].map((id) => state.expenses.find((e) => e.id === id)!) as [typeof state.expenses[number], typeof state.expenses[number], typeof state.expenses[number], typeof state.expenses[number]];
+  assert.equal(edit(anna, d), true, "Anna's dinner is still Anna's after Carl's edit");
+  assert.equal(edit(member(CARL), d), REFUSED.notYours, "Carl can't do again what he did before the rule");
+  assert.equal(edit(member(BOB), t), true, "Bob entered the taxi after claiming his spot: his, though Anna paid");
+  assert.equal(edit(anna, t), REFUSED.notYours, "Anna paid for the taxi, but didn't enter it");
+  assert.equal(edit(member(CARL), c), true, "Carl came back as himself: his expense is his again");
+  for (const who of [anna, member(BOB), member(CARL, "admin")]) assert.equal(edit(who, x), REFUSED.notYours, "Dana was removed: nobody changes hers, for now");
 });
 
 test("a group's currency is a real code, and stays what it is once anything has been added", () => {
@@ -511,7 +576,7 @@ test("a body has the fields the app knows, and nothing else", () => {
   assert.match(String(parseExpense({ ...body, split: { mode: "equal", blob: "x".repeat(9000) } }, "expense-0001")), /a split has no field/);
   assert.match(String(parsePayment({ from: ANNA, to: BOB, amount: 100, date: "2026-11-26", memo: "x" })), /a payment has no field "memo"/);
   assert.match(String(rule("expense.add", { ...body, padding: "y".repeat(5000) })), /no field "padding"/);
-  const there = context(anna, { "expense-0001": { type: "expense", removed: false }, "payment-0001": { type: "payment", removed: false } });
+  const there = context(anna, { "expense-0001": { type: "expense", removed: false, createdBy: ANNA }, "payment-0001": { type: "payment", removed: false, createdBy: ANNA } });
   assert.match(String(rule("expense.remove", { id: "expense-0001", why: "x".repeat(5000) }, there)), /a removal has no field "why"/);
   assert.match(String(rule("payment.remove", { id: "payment-0001", why: "x" }, there)), /a removal has no field "why"/);
   assert.equal(rule("expense.remove", { id: "expense-0001" }, there), true);

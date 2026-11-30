@@ -142,6 +142,7 @@ export const en = {
   "reason.viewer": "You can look, but not change anything here.",
   "reason.update": "This version of the app is too old for it. Update the app.",
   "reason.notMember": "Someone in it isn't in this group.",
+  "reason.notYours": "Only whoever added it can change it.",
 
   // ---- an expense ----
   "expense.new": "New expense",
@@ -153,6 +154,7 @@ export const en = {
   "expense.gone.title": "Gone",
   "expense.gone.text": "Someone deleted this one.",
   "expense.paidOn": "{who, select, you {You paid} other {{name} paid}} · {day}",
+  "entry.addedBy": "Added by {name}",
   "expense.picture": "Choose a picture",
   "expense.what": "What for?",
   "chip.paid": "{who, select, you {You paid} other {{name} paid}}",

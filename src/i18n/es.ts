@@ -130,6 +130,7 @@ export const es: Messages = {
   "reason.viewer": "Aquí puedes mirar, pero no cambiar nada.",
   "reason.update": "Esta versión de la app es demasiado antigua para eso. Actualízala.",
   "reason.notMember": "Alguien que aparece ahí no está en este grupo.",
+  "reason.notYours": "Solo quien lo añadió puede cambiarlo.",
 
   "expense.new": "Nuevo gasto",
   "expense.edit": "Editar gasto",
@@ -140,6 +141,7 @@ export const es: Messages = {
   "expense.gone.title": "Ya no está",
   "expense.gone.text": "Alguien eliminó este gasto.",
   "expense.paidOn": "{who, select, you {Pagaste tú} other {Pagó {name}}} · {day}",
+  "entry.addedBy": "Lo añadió {name}",
   "expense.picture": "Elegir una imagen",
   "expense.what": "¿En qué?",
   "chip.paid": "{who, select, you {Pagas tú} other {Paga {name}}}",

@@ -23,7 +23,8 @@ export class ExpenseGroup extends SpaceDO<Env> {
   };
 
   /**
-   * Which expenses and payments exist, so an edit of something deleted meanwhile can be refused; and for
+   * Which expenses and payments exist, so an edit of something deleted meanwhile can be refused (who added
+   * one isn't kept here: that's the author of its add op, which the kit looks up by id); and for
    * an expense, the op that last added or changed it, so an edit made without having seen that can be.
    */
   protected override migrations() {
@@ -36,7 +37,8 @@ export class ExpenseGroup extends SpaceDO<Env> {
       member: ctx.member,
       entry: (id) => {
         const row = this.sql.exec<EntryRow>("SELECT type, removed, changed_seq, changed_by FROM entries WHERE id = ?", id).toArray()[0];
-        return row && { type: row.type, removed: row.removed === 1, changedSeq: row.changed_seq ?? undefined, changedBy: row.changed_by ?? undefined };
+        // Who added it is the author of its add op, whose id is the entry's: read from the log, so it holds for groups from before the rule too.
+        return row && { type: row.type, removed: row.removed === 1, createdBy: ctx.authorOf(id), changedSeq: row.changed_seq ?? undefined, changedBy: row.changed_by ?? undefined };
       },
     });
   }
