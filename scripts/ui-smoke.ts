@@ -982,8 +982,10 @@ const wrappedLines = async (page: Page) =>
     await dee.getByRole("combobox").waitFor();
     await dee.keyboard.type("yen");
     await dee.keyboard.press("Escape");
-    await dee.waitForTimeout(400);
-    check(`currency (${engine}): Escape goes back without changing it, to the row`, (await dee.locator("[data-currency-choice]").getAttribute("data-currency-choice")) === "CHF" && (await dee.evaluate(() => document.activeElement?.hasAttribute("data-currency-choice"))) && (await dee.getByRole("combobox").count()) === 0);
+    // (The step leaves with a short fade: on a slow machine it's still in the page a moment later.)
+    await dee.getByRole("combobox").waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+    const back = { chosen: await dee.locator("[data-currency-choice]").getAttribute("data-currency-choice"), onRow: await dee.evaluate(() => document.activeElement?.hasAttribute("data-currency-choice")), pickers: await dee.getByRole("combobox").count() };
+    check(`currency (${engine}): Escape goes back without changing it, to the row`, back.chosen === "CHF" && back.onRow && back.pickers === 0, back);
     await dee.getByLabel("What's it for?").fill("Paris");
     await dee.getByLabel("Your name").fill("Dee");
     await dee.getByRole("button", { name: "Create group" }).click();
