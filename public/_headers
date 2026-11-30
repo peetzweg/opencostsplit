@@ -21,3 +21,7 @@
   Cache-Control: public, max-age=3600
 /favicon.ico
   Cache-Control: public, max-age=3600
+
+# The link preview picture (pnpm og): its address carries its hash (index.html), so it may be kept a day.
+/og.jpg
+  Cache-Control: public, max-age=86400

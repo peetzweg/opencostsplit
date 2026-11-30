@@ -3,7 +3,9 @@ import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE, THEME } from "./app.config";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE, OG_IMAGE, SITE_URL, THEME } from "./app.config";
 import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
 
 /** Short commit of the build, shown under Settings so you can tell which version a phone runs. */
@@ -14,6 +16,9 @@ const commit = (() => {
     return "dev";
   }
 })();
+
+/** The link preview picture's hash, in its address: a messenger that kept the old one fetches the new one. */
+const ogHash = () => createHash("sha256").update(readFileSync(new URL(`./public${OG_IMAGE.file}`, import.meta.url))).digest("hex").slice(0, 10);
 
 /** One manifest per icon, the same app in each: only the icons differ. */
 const manifest = (id: IconId) => {
@@ -125,7 +130,18 @@ export default defineConfig({
       name: "app-name",
       transformIndexHtml: {
         order: "pre",
-        handler: (html) => html.replaceAll("%APP_NAME%", APP_NAME).replaceAll("%APP_DESCRIPTION%", APP_DESCRIPTION).replaceAll("%THEME_LIGHT%", THEME.light).replaceAll("%THEME_DARK%", THEME.dark),
+        handler: (html) =>
+          html
+            .replaceAll("%APP_NAME%", APP_NAME)
+            .replaceAll("%APP_DESCRIPTION%", APP_DESCRIPTION)
+            .replaceAll("%THEME_LIGHT%", THEME.light)
+            .replaceAll("%THEME_DARK%", THEME.dark)
+            .replaceAll("%SITE_URL%", SITE_URL)
+            .replaceAll("%OG_IMAGE%", `${SITE_URL}${OG_IMAGE.file}?v=${ogHash()}`)
+            .replaceAll("%OG_IMAGE_TYPE%", OG_IMAGE.type)
+            .replaceAll("%OG_IMAGE_WIDTH%", String(OG_IMAGE.width))
+            .replaceAll("%OG_IMAGE_HEIGHT%", String(OG_IMAGE.height))
+            .replaceAll("%OG_IMAGE_ALT%", OG_IMAGE.alt),
       },
     },
     icons(),

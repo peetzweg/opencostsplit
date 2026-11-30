@@ -19,6 +19,7 @@
     "perf": "tsx scripts/perf/run.ts",
     "motion": "tsx scripts/motion-audit.ts",
     "icons": "tsx scripts/icons.ts",
+    "og": "tsx scripts/og.ts",
     "objects": "tsx scripts/objects.ts"
   },
   "dependencies": {

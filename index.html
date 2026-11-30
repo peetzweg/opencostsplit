@@ -32,6 +32,22 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />
     <title>%APP_NAME%</title>
+    <!-- Link previews (messengers, X, Slack, Discord). The same for every address, /join/… included: this page
+         is static, and an invite's secret is after the #, which is never sent, so nothing about a group can
+         be in a preview. og:url is the app itself, so every link shares one preview. The picture is made by
+         `pnpm og` and carries its hash, so a new one is fetched again. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="%APP_NAME%" />
+    <meta property="og:title" content="%APP_NAME%" />
+    <meta property="og:description" content="%APP_DESCRIPTION%" />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%OG_IMAGE%" />
+    <meta property="og:image:type" content="%OG_IMAGE_TYPE%" />
+    <meta property="og:image:width" content="%OG_IMAGE_WIDTH%" />
+    <meta property="og:image:height" content="%OG_IMAGE_HEIGHT%" />
+    <meta property="og:image:alt" content="%OG_IMAGE_ALT%" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image:alt" content="%OG_IMAGE_ALT%" />
     <!-- The manifest, the icons and the launch screens (vite.config.ts, icons()), and the icon this device chose. -->
     <!-- %ICONS% -->
   </head>
