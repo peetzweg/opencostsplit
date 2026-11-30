@@ -375,25 +375,62 @@ await bob.context().setOffline(false);
 check("back online, it reaches alice", await seen(expenseRow(alice, "Coffee").waitFor({ timeout: 20_000 })));
 check("…and nothing is waiting on bob's phone any more", (await statusIs(bob, "live", 0)) && (await seen(waiting(bob).first().waitFor({ state: "detached", timeout: 8000 }))) && (await statusText(bob)) === "");
 
-// 9. A change the server refuses is shown, not dropped -----------------------------------------------
+// 9. Only whoever added an expense changes it; a change the server refuses is shown, not dropped -------
+// Bob's taxi, on alice's phone: hers to look at, not to change (core/rules.ts).
+await expenseRow(alice, "Taxi").click();
+const readOnly = async (page: Page) => ({
+  field: await tray(page).getByLabel("What for?").count(),
+  keypad: await tray(page).locator(".keypad").count(),
+  buttons: await tray(page).locator(".button, .chip, .text-button").count(),
+  note: await tray(page).locator(".footnote").allInnerTexts(),
+});
+check("someone else's expense opens to look at: no field, no keys, no delete, nothing to press but Close, and one quiet line saying who added it", (await seen(tray(alice).getByText("Added by Bob").waitFor({ timeout: 5000 }))) && JSON.stringify(await readOnly(alice)) === JSON.stringify({ field: 0, keypad: 0, buttons: 0, note: ["Added by Bob"] }) && (await tray(alice).getByRole("button").allInnerTexts()).length === 1, await readOnly(alice));
+await shot(alice, "someone-elses-expense");
+await tray(alice).getByRole("button", { name: "Close" }).click();
+await alice.locator(".tray-layer").waitFor({ state: "detached" });
+await expenseRow(bob, "Taxi").click();
+check("…and on bob's, who added it, it opens for editing as before, with Delete", (await seen(tray(bob).getByLabel("What for?").waitFor({ timeout: 5000 }))) && (await tray(bob).getByRole("button", { name: "Delete", exact: true }).count()) === 1 && (await tray(bob).locator(".footnote").count()) === 0);
+await tray(bob).getByRole("button", { name: "Close" }).click();
+await bob.locator(".tray-layer").waitFor({ state: "detached" });
+// An older build offered to change anyone's: its edit of alice's dinner, waiting on bob's phone while he's offline.
+await bob.context().setOffline(true);
+await statusIs(bob, "offline");
+await bob.evaluate(async () => {
+  const req = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, no) => ((r.onsuccess = () => ok(r.result)), (r.onerror = () => no(r.error))));
+  const db = await req(indexedDB.open("spaces-kit"));
+  const all = (await req(db.transaction("ops").objectStore("ops").getAll())) as { spaceId: string; id: string; kind: string; body: any; seq?: number }[];
+  const add = all.find((op) => op.kind === "expense.add" && op.body?.description === "Dinner")!;
+  const latest = all.filter((op) => op.spaceId === add.spaceId && (op.id === add.id || op.body?.id === add.id)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)).at(-1)!;
+  const space = (await req(db.transaction("spaces").objectStore("spaces").get(add.spaceId))) as { me: string };
+  const { id: _id, ...body } = latest.body;
+  const tx = db.transaction(["ops", "meta"], "readwrite");
+  const n = (((await req(tx.objectStore("meta").get("n"))) as number | undefined) ?? 0) + 1;
+  tx.objectStore("meta").put(n, "n");
+  tx.objectStore("ops").put({ spaceId: add.spaceId, id: crypto.randomUUID(), kind: "expense.edit", body: { id: add.id, ...body, description: "Dinner for two" }, at: Date.now(), author: space.me, pending: 1, n });
+  await new Promise((ok) => (tx.oncomplete = ok));
+  db.close();
+});
+await bob.reload();
+check("offline, the old build's edit shows on bob's phone, waiting", (await seen(expenseRow(bob, "Dinner for two").waitFor({ timeout: 8000 }))) && (await expenseRow(bob, "Dinner for two").locator(".waiting").count()) === 1);
+await bob.context().setOffline(false);
+check("back online, bob is told his edit didn't go through, and why", (await visible(bob, /Changing "Dinner for two" didn't go through/, 20_000)) && (await visible(bob, /Only whoever added it can change it/)));
+check("…and alice's dinner is as she left it, on both phones", (await seen(expenseRow(bob, "Dinner for two").waitFor({ state: "detached", timeout: 8000 }))) && (await seen(expenseRow(bob, "Dinner").waitFor())) && (await expenseRow(alice, "Dinner for two").count()) === 0);
+await bob.reload();
+check("the notice survives a reload", await visible(bob, /didn't go through/));
+await bob.getByRole("button", { name: "Dismiss" }).click();
+check("…until it's dismissed", await gone(bob, /didn't go through/));
+// Bob's own taxi, changed offline, goes through when he's back.
 await bob.context().setOffline(true);
 await statusIs(bob, "offline");
 await expenseRow(bob, "Taxi").click();
 await tray(bob).getByLabel("What for?").fill("Taxi home");
 await save(bob, "Save");
-await expenseRow(alice, "Taxi").click();
-await tray(alice).getByRole("button", { name: "Delete", exact: true }).click();
-await tray(alice).getByRole("button", { name: "Delete expense" }).click();
-check("alice deletes the taxi while bob, offline, edits it", (await gone(alice, "Taxi")) && (await seen(expenseRow(bob, "Taxi home").waitFor())));
-// The delete shows on alice's phone before the server has it: wait for the server, or bob's edit may get there first and win.
-await statusIs(alice, "live", 0);
 await bob.context().setOffline(false);
-check("bob is told his edit didn't go through, and why", await visible(bob, /Changing "Taxi home" didn't go through/, 20_000) && (await visible(bob, /deleted in the meantime/)));
-check("…and the taxi is gone for him too", await seen(expenseRow(bob, "Taxi").waitFor({ state: "detached", timeout: 8000 })));
-await bob.reload();
-check("the notice survives a reload", await visible(bob, /didn't go through/));
-await bob.getByRole("button", { name: "Dismiss" }).click();
-check("…until it's dismissed", await gone(bob, /didn't go through/));
+check("bob's own taxi, changed offline, reaches alice", (await seen(expenseRow(alice, "Taxi home").waitFor({ timeout: 20_000 }))) && (await statusIs(bob, "live", 0)));
+await expenseRow(bob, "Taxi home").click();
+await tray(bob).getByRole("button", { name: "Delete", exact: true }).click();
+await tray(bob).getByRole("button", { name: "Delete expense" }).click();
+check("…and so does deleting it", await gone(alice, "Taxi home", 10_000));
 
 // 10. Settle up ----------------------------------------------------------------------------------------
 // Dinner 90 (alice, for alice and carol), wine 10 (alice; alice 1 share, bob 2), coffee 6 (bob, three ways).
@@ -417,6 +454,14 @@ check("the activity list says who did what", (await visible(alice, /Bob paid you
 await shot(alice, "activity");
 await tab(alice, "Expenses");
 check("the payment is in the list too", await seen(alice.locator(".expenses li", { hasText: "Bob paid you" }).waitFor()));
+await alice.locator(".expenses li", { hasText: "Bob paid you" }).click();
+check("bob's payment opens on alice's phone with who recorded it, and nothing to take it back", (await seen(tray(alice).getByText("Added by Bob").waitFor({ timeout: 5000 }))) && (await tray(alice).getByRole("button", { name: "Take it back" }).count()) === 0 && (await tray(alice).locator(".button").count()) === 0);
+await tray(alice).getByRole("button", { name: "Close" }).click();
+await alice.locator(".tray-layer").waitFor({ state: "detached" });
+await bob.locator(".expenses li", { hasText: "You paid Alice" }).click();
+check("…and on bob's, who recorded it, he can take it back", (await seen(tray(bob).getByRole("button", { name: "Take it back" }).waitFor({ timeout: 5000 }))) && (await tray(bob).locator(".footnote").count()) === 0);
+await tray(bob).getByRole("button", { name: "Close" }).click();
+await bob.locator(".tray-layer").waitFor({ state: "detached" });
 
 // 11. Editing ---------------------------------------------------------------------------------------------
 await expenseRow(alice, "Dinner").click();

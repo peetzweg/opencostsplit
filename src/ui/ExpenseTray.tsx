@@ -2,7 +2,7 @@ import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { currencyDigits, draftExpense, isDate, parseAmount, plainAmount, sum, today, trim, type Expense, type ExpenseDraft } from "../core/index.ts";
+import { currencyDigits, draftExpense, isDate, mayChange, parseAmount, plainAmount, sum, today, trim, type Expense, type ExpenseDraft } from "../core/index.ts";
 import { language, rich, shortDay, t } from "../i18n";
 import { back } from "../platform/router";
 import { useKeyboardUp } from "../platform/viewport";
@@ -41,13 +41,14 @@ export function ExpenseTray({ id, expenseId }: { id: string; expenseId?: string 
         <p className="tray-text">{t("expense.gone.text")}</p>
       </Tray>
     );
-  if (existing && !group.canEdit) return <ExpenseDetails group={group} expense={existing} onClose={close} />;
+  // Only whoever added it changes it (core/rules.ts): anyone else's opens to look at, with nothing to press.
+  if (existing && !(group.canEdit && mayChange(existing, group.me))) return <ExpenseDetails group={group} expense={existing} onClose={close} />;
   return <ExpenseFlow group={group} id={id} existing={existing} />;
 }
 
-/** For someone who can look but not change: what it was, who paid, who owes what. */
+/** For someone who can look but not change (a viewer, or it's someone else's): what it was, who paid, who owes what, and who added it. */
 function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Expense; onClose: () => void }) {
-  const { money, name, who, currency } = group;
+  const { money, name, who, currency, me } = group;
   const picture = pictureOf(expense, useLearned(group.state.expenses));
   return (
     <Tray title={expense.description} onClose={onClose}>
@@ -65,6 +66,7 @@ function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Ex
           </li>
         ))}
       </ul>
+      {expense.createdBy && expense.createdBy !== me && <p className="footnote center">{t("entry.addedBy", { name: name(expense.createdBy) })}</p>}
     </Tray>
   );
 }

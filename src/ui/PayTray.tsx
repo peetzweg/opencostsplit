@@ -1,7 +1,7 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
-import { currencyDigits, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
+import { currencyDigits, mayChange, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
 import { rich, shortDay, t } from "../i18n";
 import { back } from "../platform/router";
 import { Avatar } from "./Avatar";
@@ -19,7 +19,7 @@ import { Morph } from "./Morph";
 /** Record that someone handed someone money, outside the app: a settle-up. Or take such a record back. A tray over the group. */
 export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?: string; to?: string; amount?: number; paymentId?: string }) {
   const group = useGroup(id);
-  const { client, name, pair, state, canEdit, currency } = group;
+  const { client, name, pair, state, canEdit, currency, me } = group;
   const present = useIsPresent();
   const found = paymentId ? state.payments.find((p) => p.id === paymentId) : undefined;
   // Taken back a moment ago: the tray still shows it while it leaves.
@@ -39,10 +39,13 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
               <Money className="figure" minor={payment.amount} currency={currency} />
               <p className="tray-text">{t("pay.detail", { pair: pair(payment.from, payment.to), from: name(payment.from), to: name(payment.to), day: dayLabel(payment.date) })}</p>
             </div>
-            {canEdit && (
+            {/* Only whoever recorded it takes it back (core/rules.ts); anyone else sees who did. */}
+            {canEdit && mayChange(payment, me) ? (
               <button className="button danger big" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(() => (haptic(), close()))}>
                 {t("pay.takeBack")}
               </button>
+            ) : (
+              payment.createdBy && payment.createdBy !== me && <p className="footnote center">{t("entry.addedBy", { name: name(payment.createdBy) })}</p>
             )}
           </>
         ) : (

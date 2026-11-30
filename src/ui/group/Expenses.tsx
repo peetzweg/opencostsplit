@@ -85,7 +85,7 @@ export function Expenses({ group, id, stepFrom }: { group: Group; id: string; st
               if ("payment" in r) {
                 const p = r.payment;
                 const title = t("row.payment", { pair: pair(p.from, p.to), from: name(p.from), to: name(p.to) });
-                return <PaymentRow key={p.id} group={id} id={p.id} title={title} waiting={p.pending && shared} amount={money(p.amount)} canEdit={canEdit} landing={awaited(p.id)} step={step(r)} locale={locale} {...place} />;
+                return <PaymentRow key={p.id} group={id} id={p.id} title={title} waiting={p.pending && shared} amount={money(p.amount)} landing={awaited(p.id)} step={step(r)} locale={locale} {...place} />;
               }
               const e = r.expense;
               const effect = effectOn(e, me);
@@ -132,11 +132,11 @@ const ExpenseRow = memo(function ExpenseRow(props: RowProps & { concept: string;
   );
 });
 
-const PaymentRow = memo(function PaymentRow(props: RowProps & { amount: string; canEdit: boolean }) {
-  const { group, id, title, waiting, amount, canEdit } = props;
+const PaymentRow = memo(function PaymentRow(props: RowProps & { amount: string }) {
+  const { group, id, title, waiting, amount } = props;
   return (
     <li {...rowAttributes(props)}>
-      <button className="row-link" onClick={() => canEdit && go(`/g/${group}/pay?edit=${id}`)}>
+      <button className="row-link" onClick={() => go(`/g/${group}/pay?edit=${id}`)}>
         <RowThing id={id} concept={PAYMENT_OBJECT} variant={1} />
         <div className="grow">
           <div className="row-title">{title}</div>
