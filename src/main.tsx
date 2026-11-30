@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./platform/viewport";
+import "./platform/system-bars";
 import "./platform/tier";
 import "./platform/keys";
 import { arrive } from "./platform/handover";

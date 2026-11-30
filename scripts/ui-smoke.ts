@@ -1895,6 +1895,83 @@ const NAMED = "window.__name = (f) => f";
   }
 }
 
+// 18d (Android). Installed on Android: the status bar is the colour of what's under it ------------------------------
+// Chrome keeps an installed app out of its bars and colours the status bar from the theme-color meta
+// (src/platform/system-bars.ts). With a tray up that is the dimmed page, frame by frame with the scrim;
+// under the handover's cover the page again. In a tab, the meta is the page's own whatever is open.
+{
+  const PIXEL = "Mozilla/5.0 (Linux; Android 17; Pixel 10a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36";
+  for (const scheme of ["light", "dark"] as const) {
+    for (const installed of [true, false]) {
+      const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: PIXEL });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(NAMED);
+      // Installed, Chrome on Android matches (display-mode: standalone); its emulation over CDP doesn't reach matchMedia.
+      if (installed) await page.addInitScript(() => {
+        const real = window.matchMedia.bind(window);
+        const installed = (media: string) => ({ matches: true, media, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }) as MediaQueryList;
+        window.matchMedia = (query: string) => (/display-mode:\s*standalone/.test(query) ? installed(query) : real(query));
+      });
+      await page.goto(BASE);
+      await page.getByRole("button", { name: "New group" }).click();
+      await page.getByLabel("What's it for?").fill("Malta");
+      await page.getByLabel("Your name").fill("Phil");
+      await page.getByRole("button", { name: "Create group" }).click();
+      await page.locator(".dock .button").waitFor();
+      await page.locator(".tray-layer").first().waitFor({ state: "detached" });
+      await page.waitForTimeout(100);
+      const bar = () => page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].find((m) => matchMedia(m.media).matches)!.content);
+      const pageColour = scheme === "light" ? "#ffffff" : "#000000";
+      const where = `Android, ${installed ? "installed" : "in a tab"}, ${scheme}`;
+      check(`${where}: at rest the status bar is the page's colour`, (await bar()) === pageColour, await bar());
+      // Every frame of the scrim's fade: what it is at, and what the bar was told.
+      await page.evaluate(() => {
+        const w = window as unknown as { frames_: { op: number; bar: string }[] };
+        w.frames_ = [];
+        const meta = () => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].find((m) => matchMedia(m.media).matches)!.content;
+        const loop = () => {
+          const scrim = document.querySelector(".tray-layer:not([data-leaving]) .tray-scrim");
+          if (scrim) w.frames_.push({ op: Number(getComputedStyle(scrim).opacity), bar: meta() });
+          if (w.frames_.length < 90) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      });
+      await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+      await page.waitForTimeout(900);
+      const frames = await page.evaluate(() => (window as unknown as { frames_: { op: number; bar: string }[] }).frames_);
+      // The scrim is black at 32% (trays.css): over white #adadad, over black still black.
+      const dimmed = scheme === "light" ? "#adadad" : "#000000";
+      check(`${where}: with a tray up the status bar is ${installed ? `the dimmed page (${dimmed})` : "still the page's colour"}`, (await bar()) === (installed ? dimmed : pageColour), await bar());
+      if (installed && scheme === "light") {
+        const grey = (h: string) => parseInt(h.slice(1, 3), 16);
+        // What the bar should be over the scrim at an opacity; it may be told a frame late, never later.
+        const over = (op: number) => 255 - 0.32 * op * 255;
+        const off = frames.map((f, i) => Math.min(Math.abs(grey(f.bar) - over(f.op)), Math.abs(grey(f.bar) - over(frames[Math.max(0, i - 1)]!.op))));
+        check(`${where}: the bar fades with the scrim, never more than a frame behind it`, new Set(frames.map((f) => f.bar)).size >= 5 && Math.max(...off) <= 1.5, { frames: frames.length, worst: Math.max(...off), steps: new Set(frames.map((f) => f.bar)).size });
+        // The handover's cover over the tray (src/platform/handover.ts): the plain page colour again.
+        await page.evaluate(() => {
+          const el = document.createElement("div");
+          el.className = "handover";
+          document.body.appendChild(el);
+          void el.offsetWidth;
+          el.dataset.on = "";
+        });
+        await page.waitForTimeout(400);
+        check(`${where}: under the handover's cover the status bar is the page's colour again`, (await bar()) === pageColour, await bar());
+        await page.evaluate(() => document.querySelector(".handover")!.remove());
+        await page.waitForTimeout(100);
+      }
+      await tray(page).getByRole("button", { name: "Close" }).click();
+      await page.locator(".tray-layer").first().waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(100);
+      check(`${where}: the tray gone, the status bar is the page's colour`, (await bar()) === pageColour, await bar());
+      await context.close();
+      contexts.splice(contexts.indexOf(context), 1);
+    }
+  }
+}
+
 // 18e. A ring for the keyboard, never for a finger ------------------------------------------------------------------
 {
   const page = await device("ring", "light", "de-DE");
