@@ -9,6 +9,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 
+// The browsers run in UTC wherever the suite runs, as on CI: a new group's currency follows the time zone
+// where the language doesn't say (an "en-US" phone in Berlin starts in euros, core/currencies.ts).
+process.env.TZ = "UTC";
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
 const SHOTS = process.env.SHOTS ? join(import.meta.dirname, "../docs/screens") : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -127,6 +130,13 @@ async function linkStatus(url: string) {
   return ((await res.json()) as { preview?: { status?: string } }).preview?.status;
 }
 const backButton = (page: Page) => page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();
+/** Choose the currency in the app's own picker (ui/CurrencyPicker.tsx): open it from its row, type the code, Enter. */
+async function pickCurrency(page: Page, code: string) {
+  await page.locator("[data-currency-choice]").first().click();
+  await page.getByRole("combobox").fill(code);
+  await page.keyboard.press("Enter");
+  await page.locator(`[data-currency-choice="${code}"]`).waitFor({ timeout: 5000 });
+}
 
 const alice = await device("alice");
 const bob = await device("bob");
@@ -171,7 +181,7 @@ check("nothing scrolls sideways at 390 px", (await alice.evaluate(() => document
 // 2. A group made on this device only ----------------------------------------------------------------
 await alice.getByRole("button", { name: "New group" }).click();
 await alice.getByLabel("What's it for?").fill("Lisbon trip");
-await alice.getByLabel("Currency").selectOption("EUR");
+await pickCurrency(alice, "EUR");
 await alice.getByLabel("Your name").fill("Alice");
 check("inputs are 16 px, so iOS doesn't zoom the page on focus", await alice.evaluate(() => [...document.querySelectorAll("input, select")].every((el) => parseFloat(getComputedStyle(el).fontSize) >= 16)));
 await alice.getByRole("button", { name: "Create group" }).click();
@@ -615,7 +625,7 @@ check("…and the owner's delete goes through: it's gone from bob's phone too, a
 await backButton(alice);
 await alice.getByRole("button", { name: "New group" }).click();
 await alice.getByLabel("What's it for?").fill("Flat");
-await alice.getByLabel("Currency").selectOption("CHF");
+await pickCurrency(alice, "CHF");
 await alice.getByRole("button", { name: "Create group" }).click();
 await startExpense(alice, "Internet", "49.90");
 await save(alice);
@@ -745,7 +755,7 @@ await closeSheet(alice);
   check("a German phone gets German, without being asked", (await visible(hans, "Rechnung teilen")) && (await hans.evaluate(() => document.documentElement.lang)) === "de");
   await hans.getByRole("button", { name: "Neue Gruppe" }).click();
   await hans.getByLabel("Wofür ist die Gruppe?").fill("Berlin");
-  await hans.getByLabel("Währung").selectOption("USD");
+  await pickCurrency(hans, "USD");
   await hans.getByLabel("Dein Name").fill("Hans");
   await hans.getByRole("button", { name: "Gruppe anlegen" }).click();
   await hans.locator(".dock").getByRole("button", { name: "Ausgabe hinzufügen" }).click();
@@ -788,7 +798,7 @@ await closeSheet(alice);
   check("a Spanish phone gets Spanish", (await visible(lucia, "Divide la cuenta")) && (await lucia.getByRole("button", { name: "Nuevo grupo" }).count()) === 1 && (await lucia.evaluate(() => document.documentElement.lang)) === "es");
   await lucia.getByRole("button", { name: "Nuevo grupo" }).click();
   await lucia.getByLabel("¿Para qué es?").fill("Madrid");
-  await lucia.getByLabel("Moneda").selectOption("EUR");
+  await pickCurrency(lucia, "EUR");
   await lucia.getByLabel("Tu nombre").fill("Lucía");
   await lucia.getByRole("button", { name: "Crear grupo" }).click();
   await lucia.locator(".dock").getByRole("button", { name: "Añadir gasto" }).click();
@@ -805,7 +815,7 @@ await closeSheet(alice);
   check("a language the app doesn't speak falls back to English", (await visible(fleur, "Split the bill")) && (await fleur.evaluate(() => document.documentElement.lang)) === "en");
   await fleur.getByRole("button", { name: "New group" }).click();
   await fleur.getByLabel("What's it for?").fill("Paris");
-  await fleur.getByLabel("Currency").selectOption("EUR");
+  await pickCurrency(fleur, "EUR");
   await fleur.getByLabel("Your name").fill("Fleur");
   await fleur.getByRole("button", { name: "Create group" }).click();
   await startExpense(fleur, "Vin", "7.5");
@@ -854,6 +864,143 @@ const wrappedLines = async (page: Page) =>
     return out;
   }));
 
+// 17b2. The currency: the app's own picker, searchable, never the browser's menu -----------------------------------------
+// On an iPhone the browser's menu was a popover far from its row, and couldn't be searched (owner, 2026-11-30).
+// A step of the tray instead: a search field with the caret, the list filling the tray; type, tap or Enter.
+{
+  const opened = (page: Page) =>
+    page.evaluate(() => {
+      const card = document.querySelector(".tray-layer:not([data-leaving]) .tray")!.getBoundingClientRect();
+      const list = document.querySelector(".currency-list")!;
+      const field = document.activeElement;
+      const listbox = document.getElementById(field?.getAttribute("aria-controls") ?? "");
+      return {
+        caret: field?.getAttribute("role") === "combobox" && field.getAttribute("aria-expanded") === "true" && listbox?.getAttribute("role") === "listbox" && !!field.getAttribute("aria-label"),
+        tall: Math.round(card.height),
+        list: Math.round(list.getBoundingClientRect().height),
+        pageScrolls: document.scrollingElement!.scrollTop !== 0,
+        first: document.querySelector('[role="option"]')?.getAttribute("aria-label"),
+        chosen: document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute("data-code"),
+      };
+    });
+  const firstCode = (page: Page) => page.locator('[role="option"]').first().getAttribute("data-code");
+
+  // A phone: German, in Berlin.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "de-DE", timezoneId: "Europe/Berlin" });
+  contexts.push(context);
+  await context.addInitScript("window.__name = (f) => f");
+  const greta = await context.newPage();
+  await greta.goto(BASE);
+  await greta.getByRole("button", { name: "Neue Gruppe" }).click();
+  check("currency: a new group on a German phone in Berlin starts in euros, said with its name", (await greta.locator("[data-currency-choice]").getAttribute("data-currency-choice")) === "EUR" && /Währung\s*EUR · Euro/.test(await greta.locator("[data-currency-choice]").innerText()));
+  check("currency: …and it's a row that opens the app's own picker, not the browser's menu", (await tray(greta).locator("select").count()) === 0 && (await greta.locator("[data-currency-choice]").getAttribute("aria-haspopup")) === "dialog");
+  await greta.locator("[data-currency-choice]").click();
+  await greta.waitForTimeout(500);
+  let o = await opened(greta);
+  check("currency: tapped, the tray is the picker: the search field has the caret (a combobox over a listbox, labelled), the tray fills the screen, the page doesn't move", o.caret && o.tall > 844 * 0.85 && !o.pageScrolls && (await tray(greta).getByRole("heading", { name: "Währung" }).count()) === 1, o);
+  check("currency: with nothing typed, the chosen one first, ticked, read out with its code and name", o.first === "EUR, Euro" && o.chosen === "EUR", o);
+  const names = await greta.locator('[role="group"]').nth(1).locator('[role="option"] .currency-name').allInnerTexts();
+  check("currency: …then all of them by their German name", names.length > 140 && names.join() === [...names].sort(new Intl.Collator("de").compare).join(), names.slice(0, 5));
+  await greta.getByRole("combobox").fill("schweiz");
+  check("currency: a country finds its currency: \"schweiz\" → CHF", (await firstCode(greta)) === "CHF");
+  const still = (await opened(greta)).tall;
+  await greta.getByRole("combobox").fill("Dollar");
+  const dollars = await greta.locator('[role="option"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-code")));
+  check("currency: so does a word: \"Dollar\" → the dollars, and the tray stays the same height as the list changes", dollars.includes("USD") && dollars.includes("CAD") && !dollars.includes("EUR") && (await opened(greta)).tall === still, dollars);
+  await greta.getByRole("combobox").fill("€");
+  check("currency: …and a sign: \"€\" → EUR", (await firstCode(greta)) === "EUR");
+  await greta.getByRole("combobox").fill("qqq");
+  check("currency: nothing found is one quiet line", (await greta.locator('[role="option"]').count()) === 0 && (await visible(greta, "Keine Währung mit diesem Namen.")));
+  await greta.getByRole("combobox").fill("yen");
+  await greta.locator('[role="option"][data-code="JPY"]').click();
+  check("currency: a tap picks it and goes back to the group, which says so", await seen(greta.locator('[data-currency-choice="JPY"]', { hasText: "JPY · Japanischer Yen" }).waitFor({ timeout: 3000 })));
+  await greta.getByLabel("Wofür ist die Gruppe?").fill("Tokio");
+  await greta.getByLabel("Dein Name").fill("Greta");
+  await greta.getByRole("button", { name: "Gruppe anlegen" }).click();
+  await greta.locator(".dock").waitFor();
+  await greta.goto(`${BASE}/?new`);
+  await greta.waitForTimeout(600);
+  check("currency: the next new group starts with the one used last", (await greta.locator("[data-currency-choice]").getAttribute("data-currency-choice")) === "JPY");
+  await greta.locator("[data-currency-choice]").click();
+  const suggested = await greta.locator('[role="group"]').first().locator('[role="option"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-code")));
+  check("currency: …and the picker suggests it, then the one around here", suggested.join() === "JPY,EUR", suggested);
+  await context.close();
+  contexts.splice(contexts.indexOf(context), 1);
+
+  // The currency a new group starts with, by where the phone is. English on an iPhone is US English the world
+  // over, so there the time zone has the last word (core/currencies.ts).
+  for (const [locale, timezoneId, currency] of [
+    ["de-DE", "Europe/Berlin", "EUR"],
+    ["es-ES", "Europe/Madrid", "EUR"],
+    ["en-US", "America/New_York", "USD"],
+    ["en-GB", "Europe/London", "GBP"],
+    ["de-CH", "Europe/Zurich", "CHF"],
+    ["en-US", "Europe/Berlin", "EUR"],
+  ] as const) {
+    const here = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale, timezoneId });
+    const page = await here.newPage();
+    await page.goto(BASE);
+    await page.getByRole("button", { name: /^(New group|Neue Gruppe|Nuevo grupo)$/ }).first().click();
+    const got = await page.locator("[data-currency-choice]").getAttribute("data-currency-choice");
+    check(`currency: a new group on a phone in ${locale}, ${timezoneId}, starts in ${currency}`, got === currency, got);
+    await here.close();
+  }
+
+  // A computer: the keyboard all the way, in a dialog. In Chrome, Firefox and Safari's engine (where installed).
+  for (const engine of ["Chrome", "Firefox", "WebKit"] as const) {
+    let own: Browser | undefined;
+    try {
+      own = engine === "Chrome" ? undefined : await (engine === "Firefox" ? firefox : webkit).launch();
+    } catch {
+      console.log(`– ${engine} isn't installed here: its currency checks are skipped.`);
+      continue;
+    }
+    const desk = await (own ?? browser).newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", timezoneId: "America/New_York" });
+    contexts.push(desk);
+    await desk.addInitScript("window.__name = (f) => f");
+    const dee = await desk.newPage();
+    await dee.goto(BASE);
+    await dee.getByRole("button", { name: "New group" }).first().click();
+    await dee.keyboard.type("Paris");
+    await dee.locator("[data-currency-choice]").focus();
+    await dee.keyboard.press("Enter");
+    await dee.waitForTimeout(400);
+    o = await opened(dee);
+    check(`currency (${engine}): Enter on the row opens it in the dialog, the caret in the search, the list a list's height`, o.caret && o.list <= 440 && o.list >= 300 && o.first === "USD, US Dollar", o);
+    await dee.keyboard.type("fr");
+    const active = () => dee.evaluate(() => document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "")?.getAttribute("data-code"));
+    const francs = await dee.locator('[role="option"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-code")));
+    const first = await active();
+    await dee.keyboard.press("ArrowDown");
+    const second = await active();
+    check(`currency (${engine}): typing filters ("fr": the francs), the best match is the one Enter would take, and the arrows move from it`, francs.includes("CHF") && francs.includes("XOF") && first === francs[0] && second === francs[1] && (await dee.locator('[role="option"][data-active]').getAttribute("data-code")) === second, [francs, first, second]);
+    await dee.getByRole("combobox").fill("chf");
+    await dee.keyboard.press("Enter");
+    await dee.waitForTimeout(400);
+    check(`currency (${engine}): Enter picks it and the focus is back on the row that opened it`, (await dee.locator("[data-currency-choice]").getAttribute("data-currency-choice")) === "CHF" && (await dee.evaluate(() => document.activeElement?.hasAttribute("data-currency-choice"))));
+    await dee.keyboard.press("Enter");
+    await dee.getByRole("combobox").waitFor();
+    await dee.keyboard.type("yen");
+    await dee.keyboard.press("Escape");
+    await dee.waitForTimeout(400);
+    check(`currency (${engine}): Escape goes back without changing it, to the row`, (await dee.locator("[data-currency-choice]").getAttribute("data-currency-choice")) === "CHF" && (await dee.evaluate(() => document.activeElement?.hasAttribute("data-currency-choice"))) && (await dee.getByRole("combobox").count()) === 0);
+    await dee.getByLabel("What's it for?").fill("Paris");
+    await dee.getByLabel("Your name").fill("Dee");
+    await dee.getByRole("button", { name: "Create group" }).click();
+    // While nothing is in the group, its currency can still change: with the same picker, from People.
+    await dee.getByRole("button", { name: "People and sharing" }).click();
+    await dee.locator("[data-currency-choice]").click();
+    await dee.getByRole("combobox").waitFor();
+    check(`currency (${engine}): a group with nothing in it changes its currency with the same picker`, (await opened(dee)).caret && (await dee.locator('[role="option"][aria-selected="true"]').getAttribute("data-code")) === "CHF");
+    await dee.keyboard.type("eur");
+    await dee.keyboard.press("Enter");
+    check(`currency (${engine}): …picked, the group has it`, await seen(dee.locator('[data-currency-choice="EUR"]').waitFor({ timeout: 5000 })));
+    await desk.close();
+    contexts.splice(contexts.indexOf(desk), 1);
+    await own?.close();
+  }
+}
+
 // 17c. A wide window, a mouse and a keyboard: Chrome, Firefox and Safari's engine ------------------------------
 async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   let own: Browser | undefined;
@@ -862,7 +1009,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   } catch {
     return console.log(`– ${engine} isn't installed here (pnpm exec playwright-core install firefox webkit): its desktop checks are skipped.`);
   }
-  const context = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
+  const context = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", timezoneId: "UTC" });
   if (!own) contexts.push(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`  [${engine} page error] ${e.message}`));
@@ -1107,7 +1254,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.setViewportSize({ width: 390, height: 844 });
   say("made narrow, it's one column again, with the way back to the list", (await seen(page.locator(".panes").waitFor({ state: "detached", timeout: 3000 }))) && (await page.locator("#root").getByRole("button", { name: "Back", exact: true }).isVisible()));
   if (shots) {
-    const dark = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "de-DE", colorScheme: "dark", storageState: await context.storageState({ indexedDB: true }) });
+    const dark = await (own ?? browser).newContext({ viewport: { width: 1440, height: 900 }, locale: "de-DE", timezoneId: "UTC", colorScheme: "dark", storageState: await context.storageState({ indexedDB: true }) });
     contexts.push(dark);
     const night = await dark.newPage();
     await night.goto(BASE);
@@ -1384,7 +1531,7 @@ await desktop("WebKit");
   const make = async (title: string, payments: ["bea" | "bob", string][], expense?: string) => {
     await bea.getByRole("button", { name: "New group" }).click();
     await bea.getByLabel("What's it for?").fill(title);
-    await bea.getByLabel("Currency").selectOption("EUR");
+    await pickCurrency(bea, "EUR");
     await bea.getByLabel("Your name").fill("Bea");
     await bea.getByRole("button", { name: "Create group" }).click();
     await bea.getByRole("button", { name: "Add people" }).click();
@@ -1743,6 +1890,19 @@ const NAMED = "window.__name = (f) => f";
     await settle(page);
     let f = await fits(page);
     check(`${name}: naming a group with the keyboard up, the fields and "Create group" are all in view`, ok(f) && (await page.evaluate(() => document.documentElement.classList.contains("keyboard-up"))), f);
+    // The currency, with the keyboard still up: the search and a few rows above it, only the list scrolling.
+    await page.locator("[data-currency-choice]").click();
+    await settle(page);
+    const picker = await page.evaluate(() => {
+      const layer = document.querySelector(".tray-layer:not([data-leaving])")!;
+      const card = layer.querySelector(".tray")!.getBoundingClientRect();
+      const list = layer.querySelector(".currency-list")!.getBoundingClientRect();
+      const row = layer.querySelector(".currency-option")!.getBoundingClientRect();
+      const size = layer.querySelector(".tray-size")!;
+      return { caret: document.activeElement?.getAttribute("role") === "combobox", card: card.top >= -0.5 && card.bottom <= innerHeight + 0.5, rows: +(list.height / row.height).toFixed(1), trayScrolls: size.scrollHeight > size.clientHeight + 1 };
+    });
+    check(`${name}: choosing the currency with the keyboard up, the search has the caret and three rows or more show above the keyboard; only the list scrolls`, picker.caret && picker.card && picker.rows >= 3 && !picker.trayScrolls, picker);
+    await trayBack(page);
     await page.getByLabel("What's it for?").blur();
     await page.setViewportSize({ width, height });
     await page.getByRole("button", { name: "Create group" }).click();
@@ -2034,7 +2194,7 @@ const NAMED = "window.__name = (f) => f";
   await onePrimary(anna, "home, empty", 1);
   await anna.getByRole("button", { name: "New group" }).click();
   await anna.getByLabel("What's it for?").fill("Malta");
-  await anna.getByLabel("Currency").selectOption("EUR");
+  await pickCurrency(anna, "EUR");
   await anna.getByLabel("Your name").fill("Anna");
   await onePrimary(anna, "new group tray", 1);
   await anna.getByRole("button", { name: "Create group" }).click();
@@ -2114,7 +2274,7 @@ const NAMED = "window.__name = (f) => f";
   check("turned off, it's gone from the list, and the link says so", (await seen(chatRow.waitFor({ state: "detached", timeout: 8000 }))) && (await linkStatus(chat)) === "revoked");
   await closeSheet(anna);
   await trayGone(anna);
-  check("with expenses in the group, its currency is shown and can't be changed", (await anna.locator("[data-currency-fixed]").innerText()) === "EUR" && (await anna.getByLabel("Currency").count()) === 0);
+  check("with expenses in the group, its currency is shown and can't be changed", (await anna.locator("[data-currency-fixed]").innerText()) === "EUR" && (await anna.locator("[data-currency-choice]").count()) === 0);
   await backButton(anna);
 
   // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.

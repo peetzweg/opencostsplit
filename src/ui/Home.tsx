@@ -1,38 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { createLocalSpace, lastName, openSpace, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { openSpace, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
 import { APP_NAME } from "../../app.config";
 import { money, t } from "../i18n";
-import { currencyOf, groupReducer, isCurrency } from "../core/index.ts";
+import { currencyOf, groupReducer } from "../core/index.ts";
 import { headlineOf, summaryOf, type Summary } from "../view/summary";
 import { balanceOf } from "../view/balance";
-import { readLocal, writeLocal } from "../platform/local";
 import { back, go } from "../platform/router";
-import { CurrencySelect, FormRow } from "./controls";
 import { installLabel, InstallHint, InstallSteps } from "./install";
 import { Screen, useSettled } from "./Screen";
 import { Thing } from "./Thing";
-import { haptic } from "../platform/haptics";
 import { GearIcon, PlusIcon } from "./icons";
-import { setMyName } from "../identity/me";
 import { PasteLink } from "./PasteLink";
 import { Later, later } from "./later";
 import { Tray, Trays } from "./trays";
 
 const SettingsTray = later(() => import("./Settings").then((m) => m.SettingsTray));
-
-/** The currency people around here most likely use, from the browser's region. */
-function localCurrency(): string {
-  const region = (() => {
-    try {
-      return new Intl.Locale(navigator.language).maximize().region;
-    } catch {
-      return undefined;
-    }
-  })();
-  const byRegion: Record<string, string> = { US: "USD", GB: "GBP", CH: "CHF", JP: "JPY", SE: "SEK", NO: "NOK", DK: "DKK", PL: "PLN", CZ: "CZK", HU: "HUF", CA: "CAD", AU: "AUD", NZ: "NZD", TR: "TRY", TH: "THB", IN: "INR", KR: "KRW", CN: "CNY", MX: "MXN", BR: "BRL" };
-  return (region && byRegion[region]) || "EUR";
-}
+const NewGroup = later(() => import("./NewGroup").then((m) => m.NewGroup));
 
 /** What the list showed last time, so coming back to it shows the balances at once rather than a moment later. */
 let lastSummaries: Record<string, Summary> = {};
@@ -227,7 +211,11 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
       )}
       {spaces && !empty && <InstallHint onOpen={() => setTray("install")} />}
       <Trays>
-        {tray === "new" && <NewGroup key="new" onClose={close} />}
+        {tray === "new" && (
+          <Later key="new">
+            <NewGroup onClose={close} />
+          </Later>
+        )}
         {tray === "paste" && (
           <Tray key="paste" title={t("paste.title")} onClose={close}>
             <PasteLink onDone={close} />
@@ -247,44 +235,5 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
         )}
       </Trays>
     </Screen>
-  );
-}
-
-function NewGroup({ onClose }: { onClose: () => void }) {
-  const [title, setTitle] = useState("");
-  const [name, setName] = useState(lastName.get);
-  const [currency, setCurrency] = useState(() => {
-    const last = readLocal("split.currency");
-    return isCurrency(last) ? last : localCurrency();
-  });
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || !name.trim()) return;
-    writeLocal("split.currency", currency);
-    // On this device only. Nothing reaches the server until the group is shared.
-    const space = await createLocalSpace(title.trim().slice(0, 120), { info: { currency }, name: name.trim() });
-    // The name you gave is your name in the groups you already have, too.
-    void setMyName(name);
-    haptic();
-    onClose();
-    go(`/g/${space.id}`, { replace: new URLSearchParams(location.search).has("new") });
-  }
-  return (
-    <Tray title={t("home.newGroup")} onClose={onClose}>
-      <form onSubmit={(e) => void create(e)} className="stack">
-        <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("newGroup.placeholder")} aria-label={t("newGroup.what")} maxLength={120} data-autofocus enterKeyHint="next" />
-        <ul className="list">
-          <FormRow label={t("field.yourName")}>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("field.namePlaceholder")} maxLength={40} autoComplete="given-name" enterKeyHint="done" />
-          </FormRow>
-          <FormRow label={t("field.currency")}>
-            <CurrencySelect value={currency} onChange={setCurrency} />
-          </FormRow>
-        </ul>
-        <button className="button primary big" disabled={!title.trim() || !name.trim()}>
-          {t("newGroup.create")}
-        </button>
-      </form>
-    </Tray>
   );
 }

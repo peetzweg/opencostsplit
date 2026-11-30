@@ -33,6 +33,8 @@ addEventListener("pointerdown", (e) => (pressed = e.target instanceof Element ? 
 const STEPS = 5;
 /** A list in a tray never gets shorter than this: a row and most of the next. */
 const MIN_LIST = 96;
+/** A list that fills a tray (`tray-fill`) shows at least this much before the rest stops giving way: three rows and a half. */
+const FILL_ROWS = 176;
 const GLIDE = "tray-fit";
 /** What changes size when it gives way, and so glides by scaling. */
 const SCALES = ".figure, .entry-thing, h2";
@@ -148,11 +150,18 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
       });
       // The fewest steps that fit. Each is tried in the page itself, with nothing drawn in between.
       el.style.removeProperty("--tray-scroll-max");
+      // A step that fills the tray (a long list to search, ui/CurrencyPicker.tsx): its list takes whatever
+      // room the rest leaves, so the tray is as tall as it can be, and its height doesn't change as you type.
+      // The rest gives way until the list shows a few rows (an iPhone SE in Safari has 271 px above the keyboard).
+      const fill = showing(box)?.querySelector<HTMLElement>(".tray-fill");
+      const fills = fill && room !== Infinity;
+      if (fills) fill.style.height = "0px";
       let step = 0;
       for (; ; step++) {
         for (let i = 1; i <= STEPS; i++) el.classList.toggle(`tight-${i}`, i <= step);
-        if (box.offsetHeight <= room || step === STEPS) break;
+        if ((fills ? room - box.offsetHeight >= FILL_ROWS : box.offsetHeight <= room) || step === STEPS) break;
       }
+      if (fills) fill.style.height = `${Math.max(MIN_LIST, room - box.offsetHeight)}px`;
       // Still too tall: a list in it gets shorter and scrolls on its own, so the button under it stays in view.
       const list = showing(box)?.querySelector<HTMLElement>(".tray-scroll");
       if (list && box.offsetHeight > room) el.style.setProperty("--tray-scroll-max", `${Math.max(MIN_LIST, list.offsetHeight - (box.offsetHeight - room))}px`);

@@ -71,7 +71,7 @@ function icons(): Plugin {
  * there when the first tray is opened. Only fetched here, not run: that still happens after the paint.
  */
 function preloadTrays(): Plugin {
-  const WANTED = ["/src/ui/tray.tsx", "/src/ui/ExpenseTray.tsx"];
+  const WANTED = ["/src/ui/tray.tsx", "/src/ui/ExpenseTray.tsx", "/src/ui/NewGroup.tsx"];
   return {
     name: "preload-trays",
     apply: "build",

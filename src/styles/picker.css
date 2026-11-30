@@ -1,0 +1,118 @@
+/* ---------- Choosing from a long list: the currency ---------- */
+
+/* A row that opens a picker (src/ui/controls.tsx, CurrencyRow): the label, what's chosen, an arrow. */
+.form-choice {
+  min-height: 54px;
+  color: inherit;
+}
+
+.form-choice-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--label-2);
+}
+
+.form-choice-arrow {
+  flex: none;
+  margin-right: -2px;
+  color: var(--label-3);
+}
+
+.form-choice:active {
+  opacity: 0.6;
+  transition-duration: 0s;
+}
+
+/* The list fills the tray (its height is set in src/ui/tray.tsx, `tray-fill`) and scrolls on its own;
+   on a computer it stops at a height that reads as a list, not a page. */
+.tray-scroll.tray-fill {
+  max-height: var(--tray-scroll-max, none);
+  margin: 0 -8px;
+  padding: 0 8px;
+  scroll-padding: 8px 0;
+}
+
+@media (min-width: 700px) {
+  .tray-scroll.tray-fill {
+    max-height: min(440px, var(--tray-scroll-max, 440px));
+  }
+}
+
+.currency-group + .currency-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+/* A row: the code, the name in the app's language, the sign, and a check on the chosen one. */
+.currency-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 12px;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 200ms var(--ease-out);
+}
+
+.currency-code {
+  flex: none;
+  width: 3.1em;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.currency-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.currency-sign {
+  flex: none;
+  max-width: 5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--label-2);
+}
+
+.currency-check {
+  flex: none;
+  display: inline-flex;
+  width: 18px;
+}
+
+/* Little room (a small phone with its keyboard up): the rows get lower, never under a finger's width. */
+.tight-5 .currency-option {
+  min-height: 46px;
+}
+
+.tight-4 .search {
+  min-height: 42px;
+}
+
+.currency-option:active {
+  background: var(--fill);
+  transition-duration: 0s;
+}
+
+/* With a mouse the row under it is the one Enter would pick; with the keys, the one they moved to. */
+@media (hover: hover) and (pointer: fine) {
+  .currency-option[data-active] {
+    background: var(--fill);
+  }
+}
+
+[data-keys] .currency-option[data-active] {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--label);
+}

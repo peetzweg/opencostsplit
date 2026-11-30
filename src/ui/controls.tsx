@@ -1,4 +1,5 @@
-import { type KeyboardEvent, type ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { ChevronIcon } from "./icons";
 import { t, wordLocale } from "../i18n";
 
 /** A segmented control: the highlight slides to the choice instead of jumping. */
@@ -50,18 +51,23 @@ export function Confirm({ question, yes, onYes, error }: { question: ReactNode; 
   );
 }
 
-export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "CAD", "AUD", "NZD", "TRY", "THB", "VND", "IDR", "INR", "KRW", "CNY", "HKD", "SGD", "MXN", "BRL", "ZAR", "AED", "ILS", "MAD", "EGP"];
-
-export function CurrencySelect({ value, onChange }: { value: string; onChange: (currency: string) => void }) {
-  const names = new Intl.DisplayNames(wordLocale(), { type: "currency" });
-  const options = CURRENCIES.includes(value) ? CURRENCIES : [value, ...CURRENCIES];
+/** A form row that opens the currency picker (ui/CurrencyPicker.tsx): the label, what's chosen ("EUR · Euro"), an arrow. */
+export function CurrencyRow({ value, onOpen, ref }: { value: string; onOpen: () => void; ref?: Ref<HTMLButtonElement> }) {
+  let name = value;
+  try {
+    const named = new Intl.DisplayNames(wordLocale(), { type: "currency" }).of(value) ?? value;
+    // As a label, with a capital: Spanish writes "dólar" in a sentence.
+    name = named.charAt(0).toLocaleUpperCase(wordLocale()) + named.slice(1);
+  } catch {
+    // A code Intl can't name: the code alone.
+  }
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t("field.currency")}>
-      {options.map((c) => (
-        <option key={c} value={c}>
-          {c} · {names.of(c)}
-        </option>
-      ))}
-    </select>
+    <li>
+      <button ref={ref} type="button" className="row-static form-row form-choice" aria-haspopup="dialog" data-currency-choice={value} onClick={onOpen}>
+        <span className="form-label">{t("field.currency")}</span>
+        <span className="form-choice-value">{name === value ? value : `${value} · ${name}`}</span>
+        <ChevronIcon className="form-choice-arrow" />
+      </button>
+    </li>
   );
 }

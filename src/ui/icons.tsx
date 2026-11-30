@@ -11,6 +11,7 @@ const Svg = ({ children, size = 24, width = 1.9, className }: IconProps & { chil
 
 export const BackIcon = (p: IconProps) => <Svg width={2.3} {...p}><path d="M14.5 4.5L7 12l7.5 7.5" /></Svg>;
 export const ChevronIcon = (p: IconProps) => <Svg size={16} width={2.4} {...p}><path d="M9 5l7 7-7 7" /></Svg>;
+export const CheckIcon = (p: IconProps) => <Svg size={18} width={2.4} {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
 export const PlusIcon = (p: IconProps) => <Svg width={2.2} {...p}><path d="M12 5v14M5 12h14" /></Svg>;
 export const CloseIcon = (p: IconProps) => <Svg width={2.4} {...p}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></Svg>;
 export const ArrowIcon = (p: IconProps) => <Svg width={2.2} {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>;
