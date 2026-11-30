@@ -12,6 +12,11 @@ import { Screen, useSettled } from "./Screen";
 import { Thing } from "./Thing";
 import { GearIcon, PlusIcon } from "./icons";
 import { PasteLink } from "./PasteLink";
+import { CopyForApp, FromSafari, installedOnIos } from "./FromSafari";
+import { arriving } from "../platform/handoff";
+import { isIosSafari, usePwa } from "../platform/pwa";
+import { useStore } from "../platform/store";
+import { toast } from "./toast";
 import { Later, later } from "./later";
 import { Tray, Trays } from "./trays";
 
@@ -130,7 +135,14 @@ function useCurrentMark(current: string | undefined, spaces: LocalSpace[] | unde
 export function Home({ settings = false, current }: { settings?: boolean; current?: string }) {
   const { spaces } = useSpaces();
   const summaries = useSummaries(spaces);
-  const [tray, setTray] = useState<"new" | "paste" | "install" | undefined>(() => (new URLSearchParams(location.search).has("new") ? "new" : undefined));
+  // `?new` from the Home Screen's quick action; `?bring` when the app on the Home Screen sent someone here to copy their groups across.
+  const [tray, setTray] = useState<"new" | "paste" | "install" | "safari" | "copy" | undefined>(() => {
+    const asked = new URLSearchParams(location.search);
+    return asked.has("new") ? "new" : asked.has("bring") && isIosSafari ? "copy" : undefined;
+  });
+  const installed = usePwa((s) => s.installed);
+  // The groups from Safari on their way into the app just added to the Home Screen (platform/handoff.ts).
+  const taking = useStore(arriving, (s) => s.phase === "taking");
   const settled = useSettled();
   const close = () => setTray(undefined);
   const empty = spaces?.length === 0;
@@ -147,7 +159,13 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
         </button>
       }
     >
-      {empty && (
+      {empty && taking && (
+        <section className="empty" aria-busy="true">
+          <Thing id="luggage" size={96} />
+          <h2>{t("safari.arriving")}</h2>
+        </section>
+      )}
+      {empty && !taking && (
         <section className="empty">
           <Thing id="pizza" size={96} />
           <h2>{t("home.empty.title")}</h2>
@@ -158,6 +176,12 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
           <button className="text-button" onClick={() => setTray("paste")}>
             {t("home.haveLink")}
           </button>
+          {/* On the Home Screen on iOS the app has storage of its own: the groups made in Safari are there, not here. */}
+          {installedOnIos(installed) && (
+            <button className="text-button" onClick={() => setTray("safari")}>
+              {t("safari.button")}
+            </button>
+          )}
         </section>
       )}
       {spaces && !empty && (
@@ -219,6 +243,16 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
         {tray === "paste" && (
           <Tray key="paste" title={t("paste.title")} onClose={close}>
             <PasteLink onDone={close} />
+          </Tray>
+        )}
+        {tray === "safari" && (
+          <Tray key="safari" title={t("safari.title")} onClose={close}>
+            <FromSafari onDone={(n) => (toast(t("arrive.added", { n })), close())} />
+          </Tray>
+        )}
+        {tray === "copy" && (
+          <Tray key="copy" title={t("safari.title")} onClose={() => (close(), history.replaceState(history.state, "", "/"))}>
+            <CopyForApp />
           </Tray>
         )}
         {tray === "install" && (

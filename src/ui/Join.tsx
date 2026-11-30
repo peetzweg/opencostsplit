@@ -12,10 +12,17 @@ import { Thing } from "./Thing";
 import { setMyAnimal, setMyName } from "../identity/me";
 import { Tray, Trays } from "./trays";
 import { haptic } from "../platform/haptics";
+import { appHere } from "../platform/handoff";
+import { isIosSafari, usePwa } from "../platform/pwa";
+import { ForTheApp } from "./FromSafari";
+
+/** In a Safari tab on an iPhone: a link opened here could be meant for the app on the Home Screen, which keeps its own groups. */
+const useInSafari = () => isIosSafari && !usePwa((s) => s.installed);
 
 /** What an invite link opens: what it's for, a name to pick, and a button. Nothing joins by itself. */
 export function Join({ spaceId, token }: { spaceId: string; token: string }) {
   const { preview, loading, accept } = useInvite(spaceId, token);
+  const inSafari = useInSafari();
   const [name, setName] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [joining, setJoining] = useState(false);
@@ -123,6 +130,7 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
             </button>
           )}
         </form>
+        {inSafari && <ForTheApp lead={false} />}
       </section>
       <Trays>
         {picking && (
@@ -149,6 +157,9 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
   const [result, setResult] = useState<{ added: number; failed: number }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // In Safari, once the app on this phone has had groups from here: it's there, and the link is most likely meant for it.
+  const inSafari = useInSafari();
+  const forApp = inSafari && appHere();
   return (
     <Screen backTo="/" busy={!result}>
       <section className="empty">
@@ -167,17 +178,19 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
         ) : (
           <>
             <p>{t("arrive.text", { n: passes.length })}</p>
+            {forApp && <ForTheApp lead />}
             <button
-              className="button primary"
+              className={forApp ? "text-button" : "button primary"}
               disabled={busy}
               onClick={() => {
                 setBusy(true);
                 acceptTransfer(passes).then((r) => (r.added > 0 && acceptArrivingRules(), setResult(r)), (e: Error) => (setError(e.message), setBusy(false)));
               }}
             >
-              {busy ? t("arrive.adding") : t("arrive.add", { n: passes.length })}
+              {busy ? t("arrive.adding") : forApp ? t("safari.addHere") : t("arrive.add", { n: passes.length })}
             </button>
             {error && <p className="error-text">{error}</p>}
+            {inSafari && !forApp && <ForTheApp lead={false} />}
           </>
         )}
       </section>

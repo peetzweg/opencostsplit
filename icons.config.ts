@@ -34,13 +34,15 @@ export const iconFiles = (id: IconId) => ({
 });
 
 /**
- * The few lines in index.html's <head>, right after the <link>s: they point the manifest, the favicon and
- * the touch icon at this device's choice before the page is drawn (and before "Add to Home Screen" can
- * read them). Plain ES5, no imports: it runs before the app's code has loaded.
+ * The few lines in index.html's <head>, right after the <link>s: they point the favicon and the touch
+ * icon at this device's choice before the page is drawn (and before "Add to Home Screen" can read them),
+ * and name its manifest (`data-manifest` on <html>) for the script after them, which adds the manifest
+ * link: Safari reads only the first one it sees, so there's no other to point. Plain ES5, no imports:
+ * it runs before the app's code has loaded.
  */
 export function prePaintScript() {
   const chosen = Object.fromEntries(ICONS.filter((id) => id !== DEFAULT_ICON).map((id) => [id, (({ touch, favicon, manifest }) => ({ touch, favicon, manifest }))(iconFiles(id))]));
-  return `(function(){try{var f=${JSON.stringify(chosen)}[localStorage.getItem(${JSON.stringify(ICON_KEY)})];if(!f||!f.touch)return;document.querySelector('link[rel="manifest"]').href=f.manifest;document.querySelector('link[rel="icon"]').href=f.favicon;document.querySelector('link[rel="apple-touch-icon"]').href=f.touch}catch(e){}})()`;
+  return `(function(){try{var f=${JSON.stringify(chosen)}[localStorage.getItem(${JSON.stringify(ICON_KEY)})];if(!f||!f.touch)return;document.documentElement.setAttribute("data-manifest",f.manifest);document.querySelector('link[rel="icon"]').href=f.favicon;document.querySelector('link[rel="apple-touch-icon"]').href=f.touch}catch(e){}})()`;
 }
 
 /**

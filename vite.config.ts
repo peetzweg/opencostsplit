@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { APP_DESCRIPTION, APP_NAME, OG_IMAGE, SITE_URL, THEME } from "./app.config";
 import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
 import { webManifest } from "./manifest.config";
+import { handoffHeadScript } from "@peetzweg/spaces-kit/handoff";
 
 /** Short commit of the build, shown under Settings so you can tell which version a phone runs. */
 const commit = (() => {
@@ -41,10 +42,14 @@ function icons(): Plugin {
     ),
   );
   const head = [
-    `<link rel="manifest" href="${files.manifest}">`,
     `<link rel="icon" href="${files.favicon}" type="image/png" sizes="64x64">`,
     `<link rel="apple-touch-icon" href="${files.touch}">`,
     `<script>${prePaintScript()}</script>`,
+    // The manifest <link>, added by a script and not written here: in a Safari tab on iOS its start_url carries a
+    // secret, so the app added to the Home Screen can take this tab's groups (src/platform/handoff.ts). Safari takes
+    // the first manifest link it sees, at once: one in the HTML can't be swapped afterwards. After the icon's script,
+    // which names the manifest of the icon chosen here (data-manifest).
+    `<script>${handoffHeadScript({ manifests: Object.fromEntries(ICONS.map((id) => [iconFiles(id).manifest, webManifest(id)])), href: files.manifest })}</script>`,
     ...splash,
   ].join("\n    ");
   return {

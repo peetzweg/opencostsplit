@@ -14,6 +14,8 @@ import { Later } from "./later";
 import { DeviceLink } from "./share";
 import { Thing } from "./Thing";
 import { PasteLink } from "./PasteLink";
+import { FromSafari, installedOnIos } from "./FromSafari";
+import { toast } from "./toast";
 import { haptic } from "../platform/haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
@@ -26,9 +28,9 @@ import { finePointer } from "../platform/wide";
 let persistedBefore: boolean | undefined;
 void navigator.storage?.persisted?.().then((yes) => (persistedBefore = yes));
 
-type Step = "main" | "device" | "paste" | "install" | "icon" | "pictures" | "about";
+type Step = "main" | "device" | "paste" | "safari" | "install" | "icon" | "pictures" | "about";
 const title = (step: Step) =>
-  step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "install" ? installLabel() : step === "icon" ? t("settings.icon") : step === "pictures" ? t("settings.pictures") : t("settings.about", { app: APP_NAME });
+  step === "main" ? t("settings.title") : step === "device" ? t("settings.device") : step === "paste" ? t("paste.title") : step === "safari" ? t("safari.title") : step === "install" ? installLabel() : step === "icon" ? t("settings.icon") : step === "pictures" ? t("settings.pictures") : t("settings.about", { app: APP_NAME });
 
 /** The app itself, as a tray over the list of groups: your name, moving to another device, installing it, updates. */
 export function SettingsTray({ onClose }: { onClose: () => void }) {
@@ -97,6 +99,8 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           {rules.length > 0 && <ul className="list">{row(t("settings.pictures"), () => setStep("pictures"))}</ul>}
           <ul className="list">
             {canMove && row(t("settings.useOther"), () => setStep("device"))}
+            {/* On a Home Screen on iOS, Safari is another browser with groups of its own. */}
+            {installedOnIos(installed) && row(t("safari.button"), () => setStep("safari"))}
             {row(t("settings.openInvite"), () => setStep("paste"))}
             {!installed && row(installLabel(), () => (canPrompt ? void promptInstall() : setStep("install")))}
             {persisted === false && typeof navigator.storage?.persist === "function" && row(t("settings.keep"), () => void navigator.storage.persist().then(refreshStorage), "")}
@@ -107,6 +111,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
       )}
       {step === "device" && <DeviceLink />}
       {step === "paste" && <PasteLink onDone={onClose} />}
+      {step === "safari" && <FromSafari onDone={(n) => (toast(t("arrive.added", { n })), onClose())} />}
       {step === "install" && (
         <Later>
           <InstallSteps />

@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { createTransferLink } from "@peetzweg/spaces-kit/client";
 import { renderSVG } from "uqr";
 import { APP_NAME } from "../../app.config";
 import { rich, t } from "../i18n";
-import { taught } from "../pictures/pictures";
-import { rulesToLink } from "../pictures/taught";
 import { haptic } from "../platform/haptics";
+import { makeTransferLink } from "./FromSafari";
 import { ShareIcon } from "./icons";
 import { toast } from "./toast";
 
@@ -48,7 +46,7 @@ export function LinkCard({ url, title, text, note }: { url: string; title: strin
  * apart from Safari's), or the CLI: a link that works once, for an hour. The inside of a sheet.
  */
 export function DeviceLink({ spaceId }: { spaceId?: string }) {
-  const [made, setMade] = useState<Awaited<ReturnType<typeof createTransferLink>>>();
+  const [made, setMade] = useState<Awaited<ReturnType<typeof makeTransferLink>>>();
   const [error, setError] = useState<string>();
   const [working, setWorking] = useState(false);
   if (made)
@@ -74,9 +72,10 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
         onClick={() => {
           setWorking(true);
           setError(undefined);
-          createTransferLink({ spaceId })
-            // Your taught pictures go along, as one more part the kit leaves alone (taught.ts). Not with a link for one group.
-            .then((link) => setMade(spaceId ? link : { ...link, url: [link.url, rulesToLink(taught.get().rules)].filter(Boolean).join(",") }), (e: Error) => setError(navigator.onLine ? e.message : t("error.offline"))).finally(() => setWorking(false));
+          // Your taught pictures go along, as one more part the kit leaves alone (taught.ts). Not with a link for one group.
+          makeTransferLink({ spaceId })
+            .then(setMade, (e: Error) => setError(navigator.onLine ? e.message : t("error.offline")))
+            .finally(() => setWorking(false));
         }}
       >
         {working ? t("invite.making") : t("device.make")}

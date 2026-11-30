@@ -14,8 +14,11 @@ function head() {
   links.manifest!.href = files.manifest;
   links.icon!.href = files.favicon;
   links["apple-touch-icon"]!.href = files.touch;
-  const doc = { querySelector: (selector: string) => links[/rel="([^"]+)"/.exec(selector)![1]!] ?? null };
-  const hrefs = () => ({ manifest: links.manifest!.href, favicon: links.icon!.href, touch: links["apple-touch-icon"]!.href });
+  // Before the page has its manifest link, the head's script names the one for the icon chosen (the next script adds the link).
+  const named: Record<string, string> = {};
+  const documentElement = { setAttribute: (n: string, v: string) => void (named[n] = v), getAttribute: (n: string) => named[n] ?? null };
+  const doc = { documentElement, querySelector: (selector: string) => links[/rel="([^"]+)"/.exec(selector)![1]!] ?? null };
+  const hrefs = () => ({ manifest: named["data-manifest"] ?? links.manifest!.href, favicon: links.icon!.href, touch: links["apple-touch-icon"]!.href });
   return { doc, hrefs };
 }
 const storage = (value: string | null) => ({ getItem: (key: string) => (key === ICON_KEY ? value : null) });

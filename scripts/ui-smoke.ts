@@ -1739,9 +1739,13 @@ if (sw) {
   const gone = await fetch(`${BASE}/assets/index-0nlyBefore.js`);
   check("a file under /assets/ that isn't there is a 404 kept nowhere, not the app's page", gone.status === 404 && !(gone.headers.get("content-type") ?? "").includes("html") && /no-store/.test(gone.headers.get("cache-control") ?? ""), { status: gone.status, type: gone.headers.get("content-type"), cache: gone.headers.get("cache-control") });
   const html = await (await fetch(BASE)).text();
-  check("the page links the manifest, the touch icon and the launch screens, and allows zooming", /rel="manifest"/.test(html) && /apple-touch-icon/.test(html) && /apple-touch-startup-image/.test(html) && /viewport-fit=cover/.test(html) && !/maximum-scale|user-scalable/.test(html));
+  // The manifest's <link> is added by a script in the head, never written in the HTML: Safari takes the first one it
+  // sees, at once, so one written there could never carry the handoff to the app added to the Home Screen (20b).
+  check("the page links the touch icon and the launch screens, adds its manifest from the head (no <link> of its own), and allows zooming", !/<link rel="manifest"/.test(html) && /l\.rel='manifest'/.test(html) && /apple-touch-icon/.test(html) && /apple-touch-startup-image/.test(html) && /viewport-fit=cover/.test(html) && !/maximum-scale|user-scalable/.test(html));
   const pwa = await device("pwa");
   await pwa.goto(BASE);
+  const manifestLinks = await pwa.evaluate(() => [...document.querySelectorAll('link[rel="manifest"]')].map((l) => l.getAttribute("href")));
+  check("…in Chrome that's one link, to the plain manifest", JSON.stringify(manifestLinks) === JSON.stringify(["/manifest.webmanifest"]), manifestLinks);
   const controlled = await seen(pwa.waitForFunction(async () => (await navigator.serviceWorker.ready) && navigator.serviceWorker.controller !== null, undefined, { timeout: 20_000 }));
   check("a service worker takes control", controlled);
   check("…caches the app's files, and doesn't make an announcement of it", (await seen(pwa.waitForFunction(async () => (await caches.keys()).length > 0, undefined, { timeout: 10_000 }))) && (await pwa.getByText(/offline/i).count()) === 0);
@@ -2766,6 +2770,95 @@ check("bob is told it was deleted, and keeps his copy until he removes it", awai
   check("install, less motion: six numbered still frames, and nothing moves", calm.state === "guide" && calm.frames === 6 && calm.running === 0 && calm.inside, calm);
   const other = await install(agents.firefox, "en-US", "no-preference");
   check("install, a browser there is no picture for: the line of text, and nothing else", other.state === "fallback" && other.fallback && !other.why, other);
+}
+
+// 20b. On iOS the app added to the Home Screen gets Safari's groups, and takes links in (kit handoff) ------------------
+{
+  /** An iPhone: a Safari tab, or the app on the Home Screen, each with storage of its own (as iOS has them). */
+  const iphone = async (name: string, installed: boolean) => {
+    const context = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ["clipboard-read", "clipboard-write"] });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.addInitScript(NAMED);
+    await page.addInitScript((value) => Object.defineProperty(Navigator.prototype, "standalone", { get: () => value, configurable: true }), installed);
+    if (installed) await (await context.newCDPSession(page)).send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
+    page.on("pageerror", (e) => console.log(`  [${name} page error] ${e.message}`));
+    return page;
+  };
+  /** What "Add to Home Screen" would take: the manifest the page links, and the secret this tab keeps. */
+  const manifestOf = (page: Page) =>
+    page.evaluate(async () => {
+      const href = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href;
+      const manifest = (await (await fetch(href)).json()) as { start_url: string; id: string };
+      return { href, startUrl: manifest.start_url, id: manifest.id, secret: localStorage.getItem("spaces.handoff") };
+    });
+
+  const safari = await iphone("dana-safari", false);
+  await safari.goto(BASE);
+  await safari.getByRole("button", { name: "New group" }).click();
+  await safari.getByLabel("What's it for?").fill("Gozo");
+  await safari.getByLabel("Your name").fill("Dana");
+  await safari.getByRole("button", { name: "Create group" }).click();
+  await safari.locator(".dock .button").waitFor();
+  await people(safari);
+  await inviteWith(safari, "One person");
+  await linkFromSheet(safari);
+  await closeSheet(safari);
+  const before = await manifestOf(safari);
+  check("Safari on an iPhone: Add to Home Screen takes a manifest whose start_url carries this tab's secret, after the #", before.href.startsWith("blob:") && !!before.secret && before.startUrl === `${BASE}/#handoff=${before.secret}` && before.id === `${BASE}/`, before);
+  const posted = await seen(safari.waitForFunction(() => localStorage.getItem("split.handoff.posted"), undefined, { timeout: 10_000 }));
+  check("Safari on an iPhone: once a group is shared, the tab leaves its groups with the server for the app", posted);
+
+  // Added to the Home Screen: the app opens at that start_url, with storage of its own.
+  const app = await iphone("dana-app", true);
+  await app.goto(before.startUrl);
+  check("the app added from Safari opens with Safari's group, and says where it came from", (await visible(app, "Gozo", 15_000)) && (await visible(app, "Your group from Safari is here.")));
+  check("…the secret is gone from its address", !(await app.evaluate(() => location.href)).includes("handoff"));
+  await app.getByText("Gozo").click();
+  await people(app);
+  check("…and it's Dana there, the same person (another device of hers, not a new member)", (await app.locator(".members li", { hasText: "(you)" }).innerText()).includes("Dana") && (await app.locator(".members li", { hasText: "Dana" }).count()) === 1);
+  await app.goto(before.startUrl);
+  check("opened from its icon again, it adds nothing twice and asks for nothing", (await visible(app, "Gozo")) && (await app.locator(".groups li").count()) === 1);
+
+  // Safari learns the app took them: the next secret is a new one, and a link opened in Safari is offered to the app first.
+  await safari.evaluate(() => localStorage.removeItem("split.handoff.posted"));
+  await safari.goto(BASE);
+  const learned = await seen(safari.waitForFunction(() => localStorage.getItem("split.handoff.appHere"), undefined, { timeout: 10_000 }));
+  await safari.goto(BASE);
+  const after = await manifestOf(safari);
+  check("Safari learns the app on the Home Screen has its groups, and its next manifest carries a new secret", learned && !!after.secret && after.secret !== before.secret && after.startUrl.endsWith(after.secret!), { learned, after });
+  await safari.getByRole("button", { name: "Settings" }).click();
+  await safari.getByRole("button", { name: "Use on another device" }).click();
+  await safari.getByRole("button", { name: "Make a link" }).click();
+  const transferLink = await linkFromSheet(safari);
+  await safari.goto(transferLink);
+  check("a transfer link opened in Safari, with the app on the Home Screen: copying it for the app comes first, adding it here is the quiet choice", (await seen(safari.locator("button.primary", { hasText: "Copy for the app" }).waitFor({ timeout: 8000 }))) && (await visible(safari, "Add here in Safari")));
+  await safari.getByRole("button", { name: "Copy for the app" }).click();
+  check("…and copies the link itself, unused", (await safari.evaluate(() => navigator.clipboard.readText())) === transferLink && (await visible(safari, /Copied\. Open Open Cost Split on your Home Screen/)));
+
+  // Added from the Safari menu with no groups to bring, or too late: the empty app shows the way, and a pasted link does it.
+  const empty = await iphone("dana-app-2", true);
+  await empty.goto(BASE);
+  await empty.getByRole("button", { name: "Bring your groups from Safari" }).click();
+  check("an empty app on the Home Screen: 'Bring your groups from Safari' opens the two steps", (await seen(tray(empty).getByRole("button", { name: "Open Safari" }).waitFor())) && (await seen(tray(empty).getByRole("button", { name: "Paste it here" }).waitFor())));
+  await empty.evaluate((text) => navigator.clipboard.writeText(text), "nothing yet");
+  await tray(empty).getByRole("button", { name: "Paste it here" }).click();
+  check("…pasting before copying says what to do first", await visible(empty, /There's no link to paste yet/));
+  await empty.evaluate((text) => navigator.clipboard.writeText(text), transferLink);
+  await tray(empty).getByRole("button", { name: "Paste it here" }).click();
+  check("…and with the link from Safari, the group is there", (await visible(empty, "Gozo", 15_000)) && (await visible(empty, "Added 1 group.")));
+  await empty.getByRole("button", { name: "Settings" }).click();
+  check("…the same two steps are in Settings", await visible(empty, "Bring your groups from Safari"));
+
+  // Elsewhere nothing changes: Chrome (Android, a computer) shares its storage with the installed app.
+  const chrome = await device("dana-chrome");
+  await chrome.goto(BASE);
+  const plain = await chrome.evaluate(() => document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.getAttribute("href"));
+  check("in Chrome the manifest is the plain one, with no secret", plain === "/manifest.webmanifest", plain);
+  const android = await device("dana-android");
+  await (await android.context().newCDPSession(android)).send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
+  await android.goto(BASE);
+  check("installed on Android, the empty app doesn't offer Safari", (await visible(android, "Split the bill")) && (await android.getByRole("button", { name: "Bring your groups from Safari" }).count()) === 0);
 }
 
 await browser.close();

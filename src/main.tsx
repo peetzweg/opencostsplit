@@ -4,6 +4,8 @@ import "./platform/viewport";
 import "./platform/system-bars";
 import "./platform/tier";
 import "./platform/keys";
+// Before the router reads the address: the installed app's first one carries the handoff's secret.
+import { keepHandoff, takeHandoffs } from "./platform/handoff";
 import { arrive } from "./platform/handover";
 import { swapAtBoot } from "./platform/pwa";
 import "./icon";
@@ -11,6 +13,11 @@ import "./identity/me";
 import "./styles/index.css";
 import { App } from "./ui/App";
 import { preloadLater } from "./ui/later";
+import { acceptTransferLink } from "./ui/FromSafari";
+import { taught } from "./pictures/pictures";
+import { rulesToLink } from "./pictures/taught";
+import { toast } from "./ui/toast";
+import { t } from "./i18n";
 
 // iOS only applies :active to what you touch once the page listens for touches at all.
 document.addEventListener("touchstart", () => {}, { passive: true });
@@ -26,4 +33,7 @@ if (!(await swapAtBoot())) {
   );
   // The trays, People, Settings, the install guide: fetched once the first screen is up and the page has a moment.
   preloadLater();
+  // The groups go along when the app is added to the Home Screen on iOS: Safari keeps them ready, the app takes them.
+  keepHandoff(() => rulesToLink(taught.get().rules));
+  takeHandoffs(acceptTransferLink, (n) => toast(t("safari.arrived", { n })));
 }

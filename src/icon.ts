@@ -30,14 +30,18 @@ export const iconImage = (id: IconId) => iconFiles(id).app;
 /** The full-bleed square, for something that applies its own mask (the install guide). */
 export const iconSquare = (id: IconId) => iconFiles(id).touch;
 
-/** Points the page's manifest, favicon and touch icon at an icon. */
-export function applyIcon(id: IconId, doc: Document = document) {
+/**
+ * Points the page's manifest, favicon and touch icon at an icon. At start (`atStart`), a manifest the
+ * head script made for "Add to Home Screen" stays: a copy of this icon's with the handoff in its
+ * start_url (platform/handoff.ts), and Safari reads it only while the page loads.
+ */
+export function applyIcon(id: IconId, doc: Document = document, atStart = false) {
   const files = iconFiles(id);
   const set = (selector: string, href: string) => {
     const link = doc.querySelector<HTMLLinkElement>(selector);
     if (link && link.getAttribute("href") !== href) link.setAttribute("href", href);
   };
-  set('link[rel="manifest"]', files.manifest);
+  if (!(atStart && doc.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href")?.startsWith("blob:"))) set('link[rel="manifest"]', files.manifest);
   set('link[rel="icon"]', files.favicon);
   set('link[rel="apple-touch-icon"]', files.touch);
 }
@@ -65,7 +69,7 @@ function warm(id: IconId) {
 }
 
 if (typeof window !== "undefined") {
-  applyIcon(icon());
+  applyIcon(icon(), document, true);
   addEventListener("load", () => setTimeout(() => warm(icon()), 2000), { once: true });
   // Changed in another tab of the app.
   addEventListener("storage", (e) => {
