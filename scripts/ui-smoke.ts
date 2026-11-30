@@ -368,7 +368,7 @@ check("the phone knows at once that it's offline, and with nothing waiting says 
 await startExpense(bob, "Coffee", "6");
 await save(bob);
 check("offline, bob still adds an expense, marked as waiting", (await seen(expenseRow(bob, "Coffee").waitFor())) && (await expenseRow(bob, "Coffee").locator(".waiting").count()) === 1);
-check("now it says what's waiting", (await statusIs(bob, "offline", 1)) && (await statusText(bob)) === "1 change waiting to sync");
+check("the clock on the entry says it isn't sent yet, and nothing under the figure counts it", (await statusIs(bob, "offline", 1)) && (await statusText(bob)) === "" && (await expenseRow(bob, "Coffee").locator(".waiting").getAttribute("aria-label")) === "Not sent yet" && (await bob.locator(".status:visible, .hero p:has-text('sent'), .hero p:has-text('sync')").count()) === 0);
 check("alice doesn't have it yet", (await expenseRow(alice, "Coffee").count()) === 0);
 await shot(bob, "offline");
 await bob.context().setOffline(false);
@@ -2058,7 +2058,7 @@ const NAMED = "window.__name = (f) => f";
   await tray(ben).getByRole("button", { name: /^10,00\s€ zurückgezahlt$/ }).click();
   check("his own is asked first; the next is someone else's, and he can leave it there", (await seen(tray(ben).locator('.settle:not([data-from="Ben"])').waitFor({ timeout: 5000 }))) && (await ben.waitForTimeout(400), await tray(ben).locator(".settle-count").innerText()) === "2 von 3");
   await tray(ben).getByRole("button", { name: "Schließen" }).click();
-  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await ben.getByRole("tab", { name: "Ausgaben" }).click(), await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "1 Änderung noch nicht gesendet", await statusText(ben));
+  check("offline, the payment is recorded and waits, like an expense", (await trayGone(ben)) && (await ben.getByRole("tab", { name: "Ausgaben" }).click(), await seen(ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").waitFor({ timeout: 5000 }))) && (await balanceIs(ben, "12,50")) && (await statusText(ben)) === "" && (await ben.locator(".expenses li", { hasText: "Du hast Anna bezahlt" }).locator(".waiting").getAttribute("aria-label")) === "Noch nicht gesendet", await statusText(ben));
   check("…and Anna doesn't have it yet", await balanceIs(anna, "€67.50"));
   await ben.context().setOffline(false);
   check("back online it reaches her", (await balanceIs(anna, "€57.50")) && (await seen(anna.locator(".expenses li", { hasText: "Ben paid you" }).waitFor({ timeout: 10_000 }))));

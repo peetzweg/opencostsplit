@@ -85,7 +85,6 @@ export const es: Messages = {
   "transfer.line": "{pair, select, youTo {Pagas a {to}} toYou {{from} te paga} other {{from} paga a {to}}}",
   "balances.record": "Otro pago",
   "sync.denied": "Sin acceso",
-  "sync.waiting": "{n, plural, one {# cambio sin enviar} other {# cambios sin enviar}}",
   "sync.view": "Solo lectura",
   "group.newer": "Algunas entradas necesitan una versión más nueva",
 

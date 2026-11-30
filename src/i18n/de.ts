@@ -85,7 +85,6 @@ export const de: Messages = {
   "transfer.line": "{pair, select, youTo {Du zahlst an {to}} toYou {{from} zahlt an dich} other {{from} zahlt an {to}}}",
   "balances.record": "Andere Zahlung",
   "sync.denied": "Kein Zugriff",
-  "sync.waiting": "{n, plural, one {# Änderung} other {# Änderungen}} noch nicht gesendet",
   "sync.view": "Nur ansehen",
   "group.newer": "Ein paar Einträge brauchen eine neuere Version",
 

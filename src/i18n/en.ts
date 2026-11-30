@@ -87,7 +87,7 @@ export const en = {
   "row.paid": "{who, select, you {You paid {amount}} other {{name} paid {amount}}}",
   "row.payment": "{pair, select, youTo {You paid {to}} toYou {{from} paid you} other {{from} paid {to}}}",
   "row.settling": "Settling up",
-  "waiting": "Waiting to sync",
+  "waiting": "Not sent yet",
   "balances.paidShare": "Paid {paid} · share {share}",
   "balances.total": "{amount} spent in total",
   "balances.settled": "settled",
@@ -95,7 +95,6 @@ export const en = {
   "transfer.line": "{pair, select, youTo {You pay {to}} toYou {{from} pays you} other {{from} pays {to}}}",
   "balances.record": "Another payment",
   "sync.denied": "No access",
-  "sync.waiting": "{n, plural, one {# change} other {# changes}} waiting to sync",
   "sync.view": "View only",
   "group.newer": "A few entries need a newer version",
 
