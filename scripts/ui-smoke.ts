@@ -2849,6 +2849,13 @@ check("bob is told it was deleted, and keeps his copy until he removes it", awai
   check("…and with the link from Safari, the group is there", (await visible(empty, "Gozo", 15_000)) && (await visible(empty, "Added 1 group.")));
   await empty.getByRole("button", { name: "Settings" }).click();
   check("…the same two steps are in Settings", await visible(empty, "Bring your groups from Safari"));
+  // The owner's case: an old link brought into an app that has nothing yet. It can't work, so it says where a new one comes from.
+  const late = await iphone("dana-app-3", true);
+  await late.goto(BASE);
+  await late.getByRole("button", { name: "I have an invite link" }).click();
+  await tray(late).getByLabel("Invite link").fill(transferLink);
+  await tray(late).getByRole("button", { name: "Open" }).click();
+  check("an empty app on the Home Screen given a link that was used already: it says so, and to copy a new one in Safari", (await visible(late, /already used, or is over an hour old\. Copy a new one in Safari\./)) && (await late.getByRole("button", { name: "Bring your groups from Safari" }).count()) === 1);
 
   // Elsewhere nothing changes: Chrome (Android, a computer) shares its storage with the installed app.
   const chrome = await device("dana-chrome");

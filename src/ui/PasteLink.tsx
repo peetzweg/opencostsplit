@@ -3,7 +3,8 @@ import { parseLink } from "@peetzweg/spaces-kit/client";
 import { t } from "../i18n";
 import { haptic } from "../platform/haptics";
 import { go } from "../platform/router";
-import { acceptTransferLink } from "./FromSafari";
+import { usePwa } from "../platform/pwa";
+import { acceptTransferLink, installedOnIos } from "./FromSafari";
 import { toast } from "./toast";
 
 /**
@@ -16,6 +17,7 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const installed = usePwa((s) => s.installed);
   async function open(value: string) {
     const link = parseLink(value);
     if (!link) return setError(t("paste.notLink"));
@@ -23,7 +25,8 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
       setBusy(true);
       const { added, failed } = await acceptTransferLink(value.trim()).catch(() => ({ added: 0, failed: link.passes.length }));
       setBusy(false);
-      if (!added) return setError(navigator.onLine ? t("arrive.failed", { n: failed }) : t("error.offline"));
+      // Used, or over an hour old: on a Home Screen on iOS, the way out is a new one from Safari, which has the groups.
+      if (!added) return setError(!navigator.onLine ? t("error.offline") : installedOnIos(installed) ? t("safari.stale", { n: failed }) : t("arrive.failed", { n: failed }));
       haptic();
       toast(t("arrive.added", { n: added }));
       onDone();

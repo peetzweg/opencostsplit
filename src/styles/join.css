@@ -42,7 +42,7 @@ blockquote {
   flex-direction: column;
   gap: 14px;
   list-style: none;
-  counter-reset: step;
+  padding: 0;
 }
 
 .steps li {
