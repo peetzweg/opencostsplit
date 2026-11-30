@@ -19,13 +19,19 @@ const PUBLIC = join(ROOT, "public");
 const out = (url: string) => join(PUBLIC, url);
 
 /**
- * How big the art sits on the maskable icon, on its own background. W3C promises only a circle of 80% of
- * the icon; Android 16's launcher showed the middle two thirds (seen in the emulator, 2026-11-27). The
- * cake runs off the art's top and left, so padding shows a straight cut wherever the padding is seen: at
- * 0.69 that cut sits just outside Android's circle, and the wedge reaches about 0.4 from the middle.
- * The catch: Chrome on macOS builds the Dock icon from this image whole, so there the cut shows.
+ * The maskable icon (Android's launcher, Chrome's installed apps). The cake runs off the art's top and left,
+ * so the art is made smaller about its top-left corner: the cake still runs off those two edges, and the
+ * room it gives up at the right and the bottom is the art's own background, carried on to the edge. No
+ * straight cut anywhere, whatever mask the platform draws, the Mac's whole-square Dock tile included.
+ * It's made only as small as the wedge needs to sit inside the W3C safe circle (80% of the icon): Chrome on
+ * Android shows a bit more than that (it pads a maskable icon by 15.5% per side, then Android shows the
+ * middle 72 of 108 dp: 87% of the icon, WebappsIconUtils.java), so the wedge is never cut and the cake is
+ * as big as it can be. Before (2026-11-30) the whole art sat at 0.69 in the middle, and that 87% showed a
+ * pale ring and the cut around a small cake.
  */
-const MASKABLE_SCALE = 0.69;
+const SAFE_RADIUS = 0.39;
+/** Over how much of the icon (at the right and the bottom) the art fades into its background colour. */
+const FADE = 0.05;
 
 const has = (bin: string) => {
   try {
@@ -50,20 +56,97 @@ function squeeze(file: string, { quantise }: { quantise: boolean }) {
   if (OXIPNG) execFileSync("oxipng", ["-o", "4", "--strip", "safe", "-q", file]);
 }
 
-/** The background the art sits on: the corners that aren't cake (the cake runs off the top left). */
+/**
+ * The background the maskable icon is carried on with: the median of the art's right column and bottom
+ * row, which is where the art fades into it (the cake runs off the top left; a shadow may touch the bottom).
+ */
 async function background(master: string) {
   const { data, info } = await sharp(master).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const w = info.width;
-  const patch = (x0: number, y0: number) => {
-    const sum: [number, number, number] = [0, 0, 0];
-    for (let y = y0; y < y0 + 24; y++) for (let x = x0; x < x0 + 24; x++) for (let c = 0; c < 3; c++) sum[c as 0 | 1 | 2] += data[(y * w + x) * 3 + c]!;
-    return sum.map((v) => Math.round(v / 576)) as [number, number, number];
+  const edge = Array.from({ length: w }, (_, i) => [(i * w + w - 1) * 3, ((w - 1) * w + i) * 3]).flat();
+  const median = (c: number) => {
+    const v = edge.map((o) => data[o + c]!).sort((a, b) => a - b);
+    return v[v.length >> 1]!;
   };
-  const corners = [patch(0, 0), patch(w - 24, 0), patch(0, w - 24), patch(w - 24, w - 24)];
-  // The lightest three: one corner may be cake.
-  const light = corners.sort((a, b) => b[0] + b[1] + b[2] - (a[0] + a[1] + a[2])).slice(0, 3);
-  const mean = (c: 0 | 1 | 2) => Math.round(light.reduce((s, p) => s + p[c], 0) / light.length);
-  return { r: mean(0), g: mean(1), b: mean(2) };
+  return { r: median(0), g: median(1), b: median(2) };
+}
+
+/**
+ * The wedge: the pieces of cake that don't touch the art's top or left edge. Cake is told from the
+ * background and the shadows by its colour (they're grey); the bar goes up until the wedge comes apart
+ * from the cake (on Basque the warm shadow joins them at first).
+ */
+async function wedge(master: string) {
+  const { data, info } = await sharp(master).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const w = info.width;
+  for (let chroma = 18; chroma <= 60; chroma += 6) {
+    const label = new Int32Array(w * w);
+    const pieces: number[][] = [];
+    for (let i = 0; i < w * w; i++) {
+      if (label[i] || !isCake(data, i, chroma)) continue;
+      const id = pieces.length + 1;
+      const px: number[] = [];
+      let edge = false;
+      const stack = [i];
+      label[i] = id;
+      while (stack.length) {
+        const j = stack.pop()!;
+        px.push(j);
+        const x = j % w;
+        const y = (j - x) / w;
+        if (x === 0 || y === 0) edge = true;
+        for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < w - 1 ? j + w : -1])
+          if (k >= 0 && !label[k] && isCake(data, k, chroma)) {
+            label[k] = id;
+            stack.push(k);
+          }
+      }
+      pieces.push(edge ? [] : px);
+    }
+    const loose = pieces.filter((p) => p.length > w * w * 0.02);
+    if (loose.length) return { size: w, px: loose.flat() };
+  }
+  throw new Error(`${master}: no wedge apart from the cake`);
+}
+const isCake = (data: Buffer, i: number, chroma: number) => {
+  const r = data[i * 3]!, g = data[i * 3 + 1]!, b = data[i * 3 + 2]!;
+  return Math.max(r, g, b) - Math.min(r, g, b) > chroma;
+};
+
+/** The biggest scale (about the top-left corner) at which every pixel of the wedge is inside the safe circle. */
+function maskableScale({ size, px }: { size: number; px: number[] }) {
+  // A point p scaled by s lands at s·p; it's inside when |s·p − ½| ≤ r. Find the s where the first one leaves.
+  const fits = (s: number) => px.every((j) => {
+    const x = (((j % size) + 0.5) / size) * s - 0.5;
+    const y = ((Math.floor(j / size) + 0.5) / size) * s - 0.5;
+    return x * x + y * y <= SAFE_RADIUS * SAFE_RADIUS;
+  });
+  let lo = 0.5, hi = 1;
+  if (fits(1)) return 1;
+  for (let k = 0; k < 24; k++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The art, made smaller about its top-left corner, carried on to the edge in its own background colour. */
+async function maskable(master: string, size: number, bg: { r: number; g: number; b: number }) {
+  const scale = maskableScale(await wedge(master));
+  const inner = Math.round(size * scale);
+  const fade = Math.max(1, Math.round(size * FADE));
+  // Opaque art, its last `fade` pixels at the right and the bottom going over into the background.
+  const alpha = Buffer.alloc(inner * inner);
+  for (let y = 0; y < inner; y++)
+    for (let x = 0; x < inner; x++) {
+      const t = (d: number) => (inner === size ? 1 : Math.min(1, (d + 0.5) / fade));
+      const a = t(inner - 1 - x) * t(inner - 1 - y);
+      alpha[y * inner + x] = Math.round(255 * a * a * (3 - 2 * a));
+    }
+  // One resample from the master, then a light sharpen: Chrome and the launcher each resample it again.
+  const art = await sharp(master).resize(inner, inner, { kernel: "lanczos3" }).sharpen({ sigma: 0.6 }).removeAlpha().joinChannel(alpha, { raw: { width: inner, height: inner, channels: 1 } }).png().toBuffer();
+  return { scale, image: sharp({ create: { width: size, height: size, channels: 3, background: bg } }).composite([{ input: art, left: 0, top: 0 }]).removeAlpha() };
 }
 
 const square = (master: string, size: number) => sharp(master).resize(size, size, { kernel: "lanczos3" }).removeAlpha();
@@ -104,12 +187,8 @@ async function icon(id: IconId) {
   await square(master, 180).png().toFile(out(files.touch));
   await square(master, 192).png().toFile(out(files.any192));
   await square(master, 512).png().toFile(out(files.any512));
-  const inner = Math.round(512 * MASKABLE_SCALE);
-  const offset = Math.round((512 - inner) / 2);
-  await sharp({ create: { width: 512, height: 512, channels: 3, background: bg } })
-    .composite([{ input: await square(master, inner).png().toBuffer(), left: offset, top: offset }])
-    .png()
-    .toFile(out(files.maskable));
+  const { scale, image } = await maskable(master, 512, bg);
+  await image.png().toFile(out(files.maskable));
   // The small ones are fetched all the time and their dither can't be seen; the 512s are what an install
   // dialog and the Dock show large, so they keep every colour.
   for (const url of [files.touch, files.any192]) squeeze(out(url), { quantise: true });
@@ -128,7 +207,7 @@ async function icon(id: IconId) {
     writeFileSync(out("/favicon.ico"), ico(pngs));
   }
   const kb = (url: string) => `${(statSync(out(url)).size / 1024).toFixed(1)} KB`;
-  console.log(`${id}: bg rgb(${bg.r} ${bg.g} ${bg.b}) · touch ${kb(files.touch)} · 192 ${kb(files.any192)} · 512 ${kb(files.any512)} · maskable ${kb(files.maskable)} · favicon ${kb(files.favicon)} · app ${kb(files.app)}`);
+  console.log(`${id}: bg rgb(${bg.r} ${bg.g} ${bg.b}) · maskable at ${scale.toFixed(3)} · touch ${kb(files.touch)} · 192 ${kb(files.any192)} · 512 ${kb(files.any512)} · maskable ${kb(files.maskable)} · favicon ${kb(files.favicon)} · app ${kb(files.app)}`);
 }
 
 async function splashes() {
