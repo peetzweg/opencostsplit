@@ -251,14 +251,19 @@ check("none of that reached the log or the other device", a1.state().expenses.le
 const bobsJoin = a1.ops().find((o) => o.kind === "member.join");
 check("bob's joining is in the log, written by the server: as him, with who made the link", bobsJoin?.author === B && JSON.stringify(bobsJoin.body) === JSON.stringify({ by: A }), bobsJoin);
 
-// 4. Editing and deleting need an expense that's still there ---------------------------------------
-const edit = await b1.push("expense.edit", { id: dinner.id, ...expense("Dinner and dessert", 10000, A, { mode: "equal", among: [A, B] }, dinner.id) });
-check("anyone in the group can edit an expense", edit.ok && (await a1.got(edit.id)) && a1.state().expenses.find((e) => e.id === dinner.id)?.amount === 10000, edit);
-check("an edit is checked like a new expense", !(await b1.push("expense.edit", { id: dinner.id, ...good(), owed: { [A]: 1, [B]: 1 } })).ok);
+// 4. Only whoever added an expense edits or deletes it, and only while it's still there --------------
+const notHis = await b1.push("expense.edit", { id: dinner.id, ...expense("Dinner and dessert", 10000, A, { mode: "equal", among: [A, B] }, dinner.id) });
+check("bob can't edit alice's dinner, though he's in it", !notHis.ok && notHis.reason === "only whoever added this can change it", notHis);
+const notHisToDelete = await b1.push("expense.remove", { id: dinner.id });
+check("…or delete it", !notHisToDelete.ok && notHisToDelete.reason === "only whoever added this can change it", notHisToDelete);
+const edit = await a1.push("expense.edit", { id: dinner.id, ...expense("Dinner and dessert", 10000, A, { mode: "equal", among: [A, B] }, dinner.id) });
+check("alice, who added it, can", edit.ok && (await b1.got(edit.id)) && b1.state().expenses.find((e) => e.id === dinner.id)?.amount === 10000, edit);
+check("an edit is checked like a new expense", !(await a1.push("expense.edit", { id: dinner.id, ...good(), owed: { [A]: 1, [B]: 1 } })).ok);
 const noSuch = await b1.push("expense.edit", { id: randomUUID(), ...good() });
 check("editing an expense that never existed is refused", !noSuch.ok && /no such expense/.test(noSuch.reason ?? ""), noSuch);
-const removed = await a1.push("expense.remove", { id: taxi.id });
-check("an expense can be deleted", removed.ok && (await b1.got(removed.id)) && b1.state().expenses.length === 2);
+check("alice can't delete bob's taxi, though she's in it", (await a1.push("expense.remove", { id: taxi.id })).reason === "only whoever added this can change it");
+const removed = await b1.push("expense.remove", { id: taxi.id });
+check("bob, who added it, deletes it", removed.ok && (await a1.got(removed.id)) && a1.state().expenses.length === 2);
 const stale = await b1.push("expense.edit", { id: taxi.id, ...expense("Taxi", 3000, B, { mode: "equal", among: [A, B] }, taxi.id) });
 check("editing one that was deleted meanwhile is refused, with the reason", !stale.ok && /deleted in the meantime/.test(stale.reason ?? ""), stale);
 check("deleting it a second time (another device was offline) is harmless", (await b1.push("expense.remove", { id: taxi.id })).ok);
@@ -274,8 +279,9 @@ check("a payment to yourself is refused", !(await b1.push("payment.add", { from:
 check("a payment to someone outside the group is refused", !(await b1.push("payment.add", { from: B, to: ghost, amount: 100, date: DAY })).ok);
 check("a payment of nothing is refused", !(await b1.push("payment.add", { from: B, to: A, amount: 0, date: DAY })).ok);
 check("an expense can't be deleted as if it were a payment", !(await b1.push("payment.remove", { id: dinner.id })).ok);
-const undo = await a1.push("payment.remove", { id: partPay.id });
-check("a payment can be taken back", undo.ok && (await b1.got(undo.id)) && balances(b1.state()).get(B) === -5667);
+check("alice, who got it, can't take bob's payment back", (await a1.push("payment.remove", { id: partPay.id })).reason === "only whoever added this can change it");
+const undo = await b1.push("payment.remove", { id: partPay.id });
+check("bob, who recorded it, takes it back", undo.ok && (await a1.got(undo.id)) && balances(a1.state()).get(B) === -5667);
 const paid = await b1.push("payment.add", { from: B, to: A, amount: 5667, date: DAY });
 await a1.got(paid.id);
 check("paying the suggested amount settles the group", paid.ok && settle(balances(a1.state())).length === 0 && plain(balances(a1.state())) && Object.keys(plain(balances(a1.state()))).length === 0);
@@ -445,8 +451,9 @@ const cleanup: (() => Promise<unknown>)[] = [];
 {
   const tagged = await b1.push("expense.add", { ...expense("Museum", 2400, B, { mode: "equal", among: [A, B] }, "m".repeat(12)), x: { "acme.category": "culture", "other.receipt": { id: 7 } } }, { id: "m".repeat(12) });
   check("an expense may carry a client's own fields in `x`", tagged.ok && (await a1.got(tagged.id)) && JSON.stringify(a1.state().expenses.find((e) => e.id === tagged.id)?.x) === JSON.stringify({ "acme.category": "culture", "other.receipt": { id: 7 } }), tagged);
-  const plain = await a1.push("expense.edit", { id: tagged.id, ...expense("Museum and coffee", 3000, B, { mode: "equal", among: [A, B] }, tagged.id) });
-  const afterPlain = (await b1.got(plain.id)) && b1.state().expenses.find((e) => e.id === tagged.id);
+  // Bob again, from a client that doesn't know `x` (only whoever added an expense edits it).
+  const plain = await b1.push("expense.edit", { id: tagged.id, ...expense("Museum and coffee", 3000, B, { mode: "equal", among: [A, B] }, tagged.id) });
+  const afterPlain = (await a1.got(plain.id)) && a1.state().expenses.find((e) => e.id === tagged.id);
   check("an edit that never mentions `x` (ours) leaves it as it was", plain.ok && afterPlain && afterPlain.amount === 3000 && JSON.stringify(afterPlain.x) === JSON.stringify({ "acme.category": "culture", "other.receipt": { id: 7 } }), afterPlain);
   const own = await b1.push("expense.edit", { id: tagged.id, ...expense("Museum and coffee", 3000, B, { mode: "equal", among: [A, B] }, tagged.id), x: { "acme.category": null, "acme.rating": 5 } });
   const afterOwn = (await a1.got(own.id)) && a1.state().expenses.find((e) => e.id === tagged.id);
