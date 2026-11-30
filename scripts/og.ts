@@ -22,13 +22,21 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const OG = OG_IMAGE;
 
-/** How big the cake is drawn (px of the 1200 × 630): its wedge ends above the bottom edge. Not over 1024. */
+/**
+ * How big the cake is drawn (px of the 1200 × 630), never over the master's 1024. Its wedge ends above X's
+ * 2:1 crop (15 px off the bottom) and inside the middle 630 × 630, which a square thumbnail would show. The
+ * name sits beside it, in the wide picture every app here shows large (handbook pwa/link-previews.md).
+ */
 const ART = 640;
+const ART_LEFT = 0;
+const NAME_LEFT = 676;
 /** Over how many px the art's right and bottom edges go over into the background. */
 const FADE = 32;
 const INK = "#0a0a0a";
 
 const master = join(ROOT, "icons", `${DEFAULT_ICON}.png`);
+const { width: masterSize = 0 } = await sharp(master).metadata();
+if (ART > masterSize) throw new Error(`${master} is ${masterSize} px: the cake would be made bigger than it is, and soft`);
 
 /** The art's background where it ends (its right column and bottom row): the picture's background. */
 async function edgeColour() {
@@ -58,8 +66,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; src: url(data:font/woff2;base64,${font}) format("woff2-variations"); }
 html, body { margin: 0; }
 body { width: ${OG.width}px; height: ${OG.height}px; overflow: hidden; position: relative; background: ${await edgeColour()}; }
-img { position: absolute; left: 0; top: 0; width: ${ART}px; height: ${ART}px; }
-h1 { position: absolute; left: 676px; right: 56px; bottom: 58px; margin: 0; color: ${INK};
+img { position: absolute; left: ${ART_LEFT}px; top: 0; width: ${ART}px; height: ${ART}px; }
+h1 { position: absolute; left: ${NAME_LEFT}px; bottom: 60px; white-space: nowrap; margin: 0; color: ${INK};
   font: 800 132px/0.86 "Bricolage Grotesque"; letter-spacing: -0.045em; }
 </style></head><body><img src="${await art()}" alt=""><h1>${[first, ...rest].join("<br>")}</h1></body></html>`;
 
@@ -69,8 +77,10 @@ try {
   await page.setContent(html);
   await page.evaluate(() => document.fonts.ready);
   const fits = await page.evaluate(() => {
-    const h = document.querySelector("h1")!.getBoundingClientRect();
-    return h.top >= 40 && h.right <= innerWidth - 40;
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector("h1")!);
+    const h = range.getBoundingClientRect();
+    return h.top >= 40 && h.bottom <= innerHeight - 24 && h.right <= innerWidth - 40;
   });
   if (!fits) throw new Error("The name doesn't fit beside the cake");
   const shot = await page.screenshot({ type: "png" });

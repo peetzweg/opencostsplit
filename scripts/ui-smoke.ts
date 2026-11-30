@@ -1411,6 +1411,21 @@ if (sw) {
   check("the icons exist", icon.ok && icon.headers.get("content-type") === "image/png");
   const worker = await (await fetch(`${BASE}/sw.js`)).text();
   check("the service worker doesn't fetch the four icon sets up front: they're kept as they're used", !/icons\/(basque|mandarin|new-york|no-bake)\//.test(worker) && /\/icons\//.test(worker));
+  // Link previews: what a messenger's fetcher reads, for the app and for an invite link. The same page for both.
+  const preview = async (path: string, ua: string) => {
+    const html = await (await fetch(`${BASE}${path}`, { headers: { "User-Agent": ua } })).text();
+    const meta = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[a-z:_]+)" content="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
+    return meta;
+  };
+  const home = await preview("/", "WhatsApp/2.23.20.0 A");
+  const invite = await preview("/join/0123456789abcdef0123456789abcdef", "TelegramBot (like TwitterBot)");
+  check("the page has a link preview: a large picture at an absolute https address with its size, type and alt, a title, a description", /^https:\/\/[^/]+\/og\.jpg\?v=[0-9a-f]+$/.test(home["og:image"] ?? "") && home["og:image:width"] === "1200" && home["og:image:height"] === "630" && home["og:image:type"] === "image/jpeg" && !!home["og:image:alt"] && home["twitter:card"] === "summary_large_image" && home["og:title"] === "Open Cost Split" && !!home["og:description"], home);
+  check("…and an invite link has the very same preview, nothing of the group in it", JSON.stringify(invite) === JSON.stringify(home) && !JSON.stringify(invite).includes("0123456789abcdef"), invite);
+  const og = await fetch(`${BASE}${new URL(home["og:image"] ?? "https://x/og.jpg").pathname}`);
+  const ogBytes = Buffer.from(await og.arrayBuffer());
+  const ogMeta = await (await import("sharp")).default(ogBytes).metadata().catch(() => undefined);
+  check("the preview picture is a 1200 × 630 JPEG under 300 KB", og.ok && og.headers.get("content-type") === "image/jpeg" && ogMeta?.width === 1200 && ogMeta.height === 630 && ogBytes.length < 300 * 1024, { type: og.headers.get("content-type"), width: ogMeta?.width, height: ogMeta?.height, bytes: ogBytes.length });
+  check("…and isn't kept for offline: nobody needs it there", !/og\.jpg/.test(worker));
   // After a deploy, a page from before asking for one of its old chunks gets a 404, not the app's page kept for a year as that script.
   const gone = await fetch(`${BASE}/assets/index-0nlyBefore.js`);
   check("a file under /assets/ that isn't there is a 404 kept nowhere, not the app's page", gone.status === 404 && !(gone.headers.get("content-type") ?? "").includes("html") && /no-store/.test(gone.headers.get("cache-control") ?? ""), { status: gone.status, type: gone.headers.get("content-type"), cache: gone.headers.get("cache-control") });
