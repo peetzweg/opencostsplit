@@ -351,6 +351,20 @@ The real Mac keyboard could only be driven through the browsers' own input (CDP 
 
 **"We should get the locale number formatting correct."** Money follows the app's language now, not the device: `Intl.NumberFormat` for "en", "de" or "es" (`€117.15`, `117,15 €`, `117,15 €`), through one formatter (`money` in `src/i18n`), including the amount being typed: its sign and the space before it come from the same format (`moneyStyle`). The decimal key shows the language's mark; typing takes `.` and `,` either way. Stored amounts, the protocol and the CSV (`117.15`) don't change. The CLI keeps the system's locale. The one hand-made amount left (`toFixed`, for a currency code Intl doesn't know) is gone too.
 
+## From the owner's phones: the ×, button labels, a stutter, the keyboard tray (2026-11-30)
+
+Four things the owner sent from their phones, and one from the permissions review, fixed in one go. Before and after screenshots and videos are in the session's notes (`notes/ui-polish-2026-11-30/`).
+
+**"The transition on mobile from the groups to the specific group gives a final stutter when in the group. Feels like it's rerendering when the transition finishes?"** It wasn't a render. Frame by frame in the owner's recording, and measured in the iOS 27 simulator (the figure's brightness per frame: 181, then 214 for one frame, then 181), everything arriving showed at about 60 % for one frame, the moment the view transition handed over to the page. Safari draws one stale frame of any animation still running at that handover, and the stagger (the last part 240 ms in, 340 ms long) outlasted the name's 340 ms flight. A 900 ms flight made it go away; the settled timer, the windowed list and the hero had nothing to do with it. The push into a group now holds its transition until the stagger is done (b9b0d49). The stagger itself, and when it plays, are as they were.
+
+**"We can probably go without a hover effect here."** The install banner's × has no circle under a mouse and sits 16 px in, as the picture does on the left; hovering it doesn't light the banner (aece2d1).
+
+**"I sometimes accidentally have the text on the button selectable."** Not reproduced in the iOS 27 simulator or on this Mac: buttons already had `user-select: none`. Labels, a segmented control's radios and anything with a role didn't, so the base stylesheet now makes every control unselectable by what it is, with no callout, and a double tap no longer zooms the page anywhere (on the amount in a tray it did, which put the next tap somewhere else) (99e6402). **Open:** if it happens again, a screenshot of where would tell us what else to look at.
+
+**"This is also looking very tight … maybe one which looks closer to the final entry in the list?"** With the keyboard up, the new expense is its row in the list, a size up: picture, words with a quiet line under them, amount, then the button (b50122d). On the way two things already in production came out: the tray dropped out of sight for three frames whenever the keyboard came or went (it now rides with its layer on one curve), and its glides showed only their last third on a phone (WebKit's compositor and a long first frame).
+
+**Spanish "Todo saldado" on two lines.** Sized to its line like an amount, with a UI check over every screen in Spanish and German at 375 and 360 px (4deabc7).
+
 ## Tests
 
 As of round 7 and the copy pass after it (2026-11-27). Since our own objects (same day): 69 unit tests (13 for the matching and the pictures, 10 for teaching: the Kolo story, typos, precedence, a rule replaced, a rule removed, a reload and an update, offline, the group's picks, the transfer link) and 402 UI checks against a build (the Kolo story across two phones, after a reload and offline, and Settings → Your pictures), all passing.
