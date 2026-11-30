@@ -157,18 +157,19 @@ Checked values, from running the core:
 | Kind | Accepted when |
 | --- | --- |
 | `expense.add` | The body passes 3.1 and 3.2 with the op's id as seed; `payer` and every key of `owed` are members of the space |
-| `expense.edit` | `body.id` names an expense that was added and not removed; the op's `seen`, if present, is not older than the last change to that expense by someone else; then as `expense.add`, with `body.id` as seed |
-| `expense.remove` | The body is `{ id }` and nothing else; `body.id` names an expense that was ever added (removing twice is accepted and does nothing) |
+| `expense.edit` | `body.id` names an expense that was added and not removed; the author added it; the op's `seen`, if present, is not older than the last change to that expense by someone else; then as `expense.add`, with `body.id` as seed |
+| `expense.remove` | The body is `{ id }` and nothing else; `body.id` names an expense that was ever added, by the author (removing twice is accepted and does nothing) |
 | `payment.add` | The body passes 3.3; `from` and `to` are members |
-| `payment.remove` | The body is `{ id }` and nothing else; `body.id` names a payment that was ever added |
+| `payment.remove` | The body is `{ id }` and nothing else; `body.id` names a payment that was ever added, by the author |
 | `avatar.set` | The body is `{ animal }` and nothing else, and `animal` is a short id |
 | anything else | Refused: "unknown op kind; update the app" |
 
 Notes:
 
 - "Member" means any row in the member list: active, placeholder, left or removed. An expense can name someone who has left.
-- There is no ownership of entries. Any editor may edit or remove anyone's expense or payment.
-- To answer "does this id exist, and was it removed, and who changed it last", the server keeps a table `entries (id, type, removed, changed_seq, changed_by)` updated in `onApplied` (`entryChange` in `core/rules.ts`). It is not visible to clients.
+- **Only your own** (rule change, 2026-11-30). An expense or payment is changed or removed only by whoever added it: the member who wrote its `expense.add` or `payment.add`, not whoever paid, and not the group's owner or an admin. Anyone else's `expense.edit`, `expense.remove` or `payment.remove` is refused: "only whoever added this can change it". Member ids never change, so a member on a new device, someone who took over a spot added by name, or someone who left and came back through a claim link still has their own entries. What a member who left or was removed added stays as it is: nobody can change it. Until 2026-11-30 any editor could change anyone's; the edits and removals the server took then stay in the log and are folded as before. Only new ops are refused.
+- To answer "does this id exist, and was it removed, and who changed it last", the server keeps a table `entries (id, type, removed, changed_seq, changed_by)` updated in `onApplied` (`entryChange` in `core/rules.ts`). It is not visible to clients. Who added an entry is not in it: an entry's id is its add op's id, so the server reads the author of that op from the log (the kit's `authorOf`), which holds for every group from its first op.
+- A client SHOULD NOT offer changing or removing anyone else's entry (`mayChange` in `core/rules.ts`), and MUST show a refused one like any refusal: a client built before the rule may have one waiting from offline. The fold keeps `createdBy` on every expense and payment, so a client knows who added each without asking.
 - An edit of an expense that someone deleted in the meantime is refused: "this expense was deleted in the meantime".
 - **Stale edits.** An op may carry `seen`, the highest `seq` its client had when it made it (`docs/protocol.md`, "Conflicts"). An `expense.edit` is refused with "someone else changed this expense in the meantime" when the expense was added or changed after `seen` by another member. The author's own changes don't count, so a run of offline edits goes through. Without `seen` the edit is accepted, and the last edit in `seq` order wins, as before. A client SHOULD send `seen`, and MUST show a refused edit rather than drop it; the newer version stays. Removing is not checked this way.
 - **Settings.** The server checks `space.info` as well (the kit's `canApplySystem`): its fields are `currency` and `x` and nothing else, `currency` is an ISO 4217 code, and it can't change once the group has an expense or payment that isn't removed (section 9).
@@ -382,7 +383,7 @@ Anna: 5000 × 2 / 3 = 3333, remainder 1. Ben: 5000 × 1 / 3 = 1666, remainder 2.
 
 **Settle-up:** `[{ "from": "carl0003", "to": "anna0001", "amount": 1334 }]`. Carl pays Anna 13.34 €.
 
-**Refused by the server:** the same dinner with `owed` of 3334, 3333, 3333 ("that isn't an equal split": the cent is on the wrong person for this id); with `owed` summing to 9999 ("the split doesn't add up to the total"); with `"amount": 100.5`; with a payer who is not in the group; from a viewer.
+**Refused by the server:** the same dinner with `owed` of 3334, 3333, 3333 ("that isn't an equal split": the cent is on the wrong person for this id); with `owed` summing to 9999 ("the split doesn't add up to the total"); with `"amount": 100.5`; with a payer who is not in the group; from a viewer. With Anna as the author of op 1, an `expense.edit` or `expense.remove` of the dinner by Ben or Carl ("only whoever added this can change it"), though both are in it.
 
 ## Open questions, collected
 
@@ -398,7 +399,7 @@ Anna: 5000 × 2 / 3 = 3333, remainder 1. Ben: 5000 × 1 / 3 = 1666, remainder 2.
 | 8 | A link format that names the server separately from the frontend | 12 |
 | 9 | Should `date` have bounds? Today any real day from year 0000 to 9999 passes | 2 |
 | 10 | Should a payment or an expense be allowed to name someone who left? Today yes | 5 |
-| 11 | Entry ownership: may any editor delete anyone's expense? Today yes, and friends are equals, but a public spec should say it on purpose | 5 |
+| 11 | ~~Entry ownership: may any editor delete anyone's expense?~~ **Decided** (owner, 2026-11-30): only whoever added an entry changes or removes it, for now. Still open: may the group's owner change what someone who left or was removed added? | 5 |
 | 12 | `description` is counted in code points before trimming; a client counting graphemes or bytes will disagree at the edge | 3.1 |
 | 13 | ~~Joining is not an op, so "who joined when" cannot be folded from the log~~ **Decided:** the server writes `member.join` and `member.claim` (informational) since 2026-11-28; joins before that are only in the member list | 6 |
 | 14 | Features that would each need a new version or kind: several currencies in one group, categories, receipts, recurring expenses, itemised bills, percentages as a mode of their own | 13 |
