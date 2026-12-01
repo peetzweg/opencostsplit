@@ -348,6 +348,8 @@ export const en = {
   "settings.install": "Add to Home Screen",
   "settings.installApp": "Install {app}",
   "settings.about": "About {app}",
+  "settings.support": "Support {app} ☕︎",
+  "settings.support.note": "Free and open. Donations keep the server running.",
   "settings.useOther": "Use on another device",
   "settings.openInvite": "Open an invite link",
   "settings.keep": "Keep my groups on this device",

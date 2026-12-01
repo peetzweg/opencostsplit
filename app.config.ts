@@ -28,5 +28,7 @@ export const OG_IMAGE = {
   type: "image/jpeg",
   alt: "A Basque cheesecake with one slice pulled out, beside the words Open Cost Split",
 } as const;
+/** Where people can chip in for the server, from the bottom of Settings: outside the app, never anywhere else in it. */
+export const SUPPORT_URL = "https://ko-fi.com/peetzweg";
 /** Black and white. Light and dark page backgrounds (the browser's toolbars and the launch screens take them too), and the icon's own colour. */
 export const THEME = { light: "#ffffff", dark: "#000000", accent: "#000000" };

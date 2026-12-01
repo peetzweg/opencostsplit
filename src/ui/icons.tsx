@@ -14,6 +14,8 @@ export const ChevronIcon = (p: IconProps) => <Svg size={16} width={2.4} {...p}><
 export const CheckIcon = (p: IconProps) => <Svg size={18} width={2.4} {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
 export const PlusIcon = (p: IconProps) => <Svg width={2.2} {...p}><path d="M12 5v14M5 12h14" /></Svg>;
 export const CloseIcon = (p: IconProps) => <Svg width={2.4} {...p}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></Svg>;
+/** Leaves the app: a link that opens in the browser. */
+export const OutsideIcon = (p: IconProps) => <Svg size={16} width={2.4} {...p}><path d="M8 16L16.5 7.5M9.5 7.5h7v7" /></Svg>;
 export const ArrowIcon = (p: IconProps) => <Svg width={2.2} {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>;
 export const MinusIcon = (p: IconProps) => <Svg width={2.2} {...p}><path d="M6 12h12" /></Svg>;
 export const PeopleIcon = (p: IconProps) => (

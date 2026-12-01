@@ -58,6 +58,11 @@
   color: var(--label-2);
 }
 
+/* Settings' last row, which leaves for the browser: its quiet line under it. */
+.support .row-sub {
+  display: block;
+}
+
 .row-value {
   flex: none;
   color: var(--label-2);

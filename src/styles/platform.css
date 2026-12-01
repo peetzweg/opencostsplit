@@ -97,7 +97,7 @@ body {
    inside a control can't be dragged out of it either. Fields, and what's meant to be copied (the build,
    a link: they're fields), stay selectable, in our colours. Checked by the UI suite on a phone and on a
    computer ("controls are never text"). */
-:where(button, select, label, summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"]) {
+:where(button, select, label, summary, a.row-link, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"]) {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;

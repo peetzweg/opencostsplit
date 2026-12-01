@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { store } from "@peetzweg/spaces-kit/client";
 import { setMyName } from "../identity/me";
 import { useSpaces } from "@peetzweg/spaces-kit/react";
-import { APP_NAME } from "../../app.config";
+import { APP_NAME, SUPPORT_URL } from "../../app.config";
 import { ICONS, SQUIRCLE, type IconId } from "../../icons.config";
 import { iconImage, setIcon, useIcon } from "../icon";
 import { LANGUAGES, languageChoice, rich, setLanguage, t, type LanguageChoice } from "../i18n";
@@ -18,7 +18,7 @@ import { FromSafari, installedOnIos } from "./FromSafari";
 import { onOldOrigin } from "../platform/move";
 import { toast } from "./toast";
 import { haptic } from "../platform/haptics";
-import { ChevronIcon, MinusIcon } from "./icons";
+import { ChevronIcon, MinusIcon, OutsideIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
 import { taught, useTaught } from "../pictures/pictures";
 import { language } from "../i18n";
@@ -107,6 +107,19 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
             {persisted === false && typeof navigator.storage?.persist === "function" && row(t("settings.keep"), () => void navigator.storage.persist().then(refreshStorage), "")}
             {row(t(update === "ready" ? "settings.restart" : "settings.check"), () => (update === "ready" ? applyUpdate() : void checkForUpdate()), update === "checking" ? t("update.checking") : update === "current" ? t("update.current") : update === "failed" ? t("update.failed") : update === "ready" ? t("update.ready") : "")}
             {row(t("settings.about", { app: APP_NAME }), () => setStep("about"))}
+          </ul>
+          {/* Last, and quiet: a row like the others, leaving the app for the browser. On a Home Screen on iOS that's
+              Safari itself (x-safari-https:), not a sheet inside the app; elsewhere a new tab. */}
+          <ul className="list support">
+            <li>
+              <a className="row-link" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" onClick={(e) => installedOnIos(installed) && (e.preventDefault(), (location.href = `x-safari-${SUPPORT_URL}`))}>
+                <span className="grow">
+                  <span>{t("settings.support", { app: APP_NAME })}</span>
+                  <span className="row-sub">{t("settings.support.note")}</span>
+                </span>
+                <OutsideIcon />
+              </a>
+            </li>
           </ul>
         </>
       )}

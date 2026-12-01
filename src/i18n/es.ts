@@ -331,6 +331,8 @@ export const es: Messages = {
   "settings.install": "Añadir a la pantalla de inicio",
   "settings.installApp": "Instalar {app}",
   "settings.about": "Acerca de {app}",
+  "settings.support": "Apoya {app} ☕︎",
+  "settings.support.note": "Gratis y abierto. Las donaciones mantienen el servidor en marcha.",
   "settings.useOther": "Usar en otro dispositivo",
   "settings.openInvite": "Abrir un enlace de invitación",
   "settings.keep": "Conservar mis grupos en este dispositivo",

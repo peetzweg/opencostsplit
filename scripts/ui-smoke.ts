@@ -790,8 +790,14 @@ await closeSheet(alice);
   check("Settings can override the language, and the app changes at once", (await seen(tray(hans).getByRole("button", { name: "Check for updates" }).waitFor({ timeout: 3000 }))) && (await hans.evaluate(() => document.documentElement.lang)) === "en" && (await visible(hans, "New group")));
   await hans.reload();
   check("…the choice is kept", (await seen(tray(hans).getByLabel("Language").waitFor())) && (await tray(hans).getByLabel("Language").inputValue()) === "en");
+  // At the very bottom of Settings, and nowhere else: a quiet row to support the app, leaving for Ko-fi in a new tab.
+  const support = tray(hans).getByRole("link", { name: /Support Open Cost Split/ });
+  const supportLink = { count: await support.count(), href: await support.getAttribute("href"), target: await support.getAttribute("target"), rel: await support.getAttribute("rel"), text: await support.innerText(), last: await support.evaluate((a) => { const lists = [...a.closest(".tray")!.querySelectorAll("ul.list")]; return lists.at(-1)!.contains(a); }) };
+  check("Settings ends with 'Support Open Cost Split', its quiet line under it, a link to Ko-fi that opens outside the app", supportLink.count === 1 && supportLink.href === "https://ko-fi.com/peetzweg" && supportLink.target === "_blank" && /noopener/.test(supportLink.rel ?? "") && supportLink.text.includes("Free and open. Donations keep the server running.") && supportLink.last, supportLink);
+  check("…and the app mentions it nowhere else", (await hans.locator('#root a[href*="ko-fi.com"]').count()) === 0);
   await tray(hans).getByLabel("Language").selectOption("auto");
   check("…and Automatic goes back to the phone's own", await seen(tray(hans).getByLabel("Sprache").waitFor({ timeout: 3000 })));
+  check("…'{app} unterstützen' in German, with its line", (await tray(hans).getByRole("link", { name: /Open Cost Split unterstützen/ }).getAttribute("href")) === "https://ko-fi.com/peetzweg" && (await visible(hans, "Kostenlos und offen. Spenden halten den Server am Laufen.")));
 
   const lucia = await device("lucia", "light", "es-ES");
   await lucia.goto(BASE);
