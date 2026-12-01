@@ -3,8 +3,8 @@
 The scripts behind the numbers in `docs/review-2026-11-28.md`, so they can be taken again after a change and compared. Nothing here is a check: `pnpm budget` (`scripts/budget.ts`) is the one that fails a build, and CI runs it.
 
 ```sh
-pnpm -F costsplit perf                 # everything, about 10 minutes
-pnpm -F costsplit perf bench bundle    # just the parts named
+pnpm perf                 # everything, about 10 minutes
+pnpm perf bench bundle    # just the parts named
 ```
 
 | Part | What it prints | Script |

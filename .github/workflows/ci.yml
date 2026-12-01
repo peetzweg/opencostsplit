@@ -1,0 +1,132 @@
+# Every push and pull request: the typecheck, the unit tests, the landing page's build and checks, the
+# end-to-end suites (protocol and rules, the CLI from source and as a compiled binary) against the Worker
+# running here (vite dev: the real Durable Object, in workerd), and the UI suite against a production build,
+# service worker and all, in headless Chrome and WebKit. Every step blocks. Releases are release.yml, the
+# landing page is pages.yml.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Typecheck, unit tests, landing page
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Unit tests (core, translations, the CLI, the Worker)
+        run: pnpm test
+      - name: Landing page (typecheck, build, its checks)
+        run: pnpm site:build && pnpm site:check
+
+  suites:
+    name: End-to-end suites and the CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: pnpm install --frozen-lockfile
+      - name: Start the app (vite dev, the Worker in workerd)
+        run: |
+          (pnpm exec vite --port 5181 --strictPort > /tmp/costsplit.log 2>&1 &)
+          for _ in $(seq 1 90); do curl -sf -o /dev/null "http://localhost:5181/" && break; sleep 1; done
+          curl -sf -o /dev/null "http://localhost:5181/" || { cat /tmp/costsplit.log; exit 1; }
+      - name: Protocol and rules, then the CLI from source
+        run: pnpm e2e
+        env:
+          BASE: http://localhost:5181
+      # The same CLI suite against the single executable a release ships (docs/cli.md, "A single executable").
+      - name: The CLI as a compiled binary
+        run: |
+          pnpm cli:compile
+          test "$(cli/build/costsplit --version)" = "$(node -p "require('./package.json').version")"
+          CLI_BIN="$PWD/cli/build/costsplit" pnpm exec tsx scripts/e2e-cli.ts
+        env:
+          BASE: http://localhost:5181
+      - name: Server log
+        if: failure()
+        run: tail -n 200 /tmp/costsplit.log
+
+  build:
+    name: Built, in headless Chrome and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Body text is the system's font (styles.css, --sans), and some checks measure text: on the runner
+      # that's whatever fontconfig picks. Inter is the closest free match to San Francisco, so the measured
+      # checks see type of about a phone's width, the same on every run. The app is unchanged. (The run on a
+      # Mac before a deploy stays the check with the real system font.)
+      - name: Text in Inter
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-inter > /dev/null
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+            <alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f
+          fc-match system-ui
+          fc-match sans-serif
+      # Chrome comes with the runner; WebKit doesn't, and without it its desktop checks are skipped.
+      - name: WebKit
+        run: pnpm exec playwright-core install --with-deps webkit
+      - name: Build
+        run: pnpm exec vite build
+      # What a first visit loads before the first paint, and what's kept for offline, against their budgets.
+      - name: Size budget
+        run: pnpm budget
+      # Started after the build, never before: a preview server doesn't see a rebuild.
+      - name: Serve the build
+        run: |
+          (pnpm exec vite preview --port 5181 --strictPort > /tmp/preview.log 2>&1 &)
+          for _ in $(seq 1 90); do curl -sf -o /dev/null "http://localhost:5181/" && break; sleep 1; done
+          curl -sf -o /dev/null "http://localhost:5181/" || { cat /tmp/preview.log; exit 1; }
+      - name: The UI suite, with the service worker
+        run: pnpm ui
+        env:
+          BASE: http://localhost:5181
+      # The move from the old address to app.opencostsplit.app: the same server under another name stands in for the old one.
+      - name: The move to its own domain
+        run: pnpm move
+        env:
+          BASE: http://localhost:5181
+      - name: Server log
+        if: failure()
+        run: tail -n 200 /tmp/preview.log

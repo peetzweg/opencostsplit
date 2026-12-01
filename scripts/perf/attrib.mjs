@@ -43,8 +43,8 @@ const group = (src) => {
   const m = src.match(/node_modules\/\.pnpm\/([^/]+)\//);
   if (m) return "npm:" + m[1].replace(/@[\d.]+.*$/, "").replace("+", "/");
   const p = src.replace(/^(\.\.\/)+/, "");
-  if (p.includes("packages/spaces")) return "kit";
-  if (p.includes("packages/install-guide")) return "install-guide";
+  if (p.includes("packages/spaces") || p.includes("@peetzweg/spaces-kit")) return "kit";
+  if (p.includes("packages/install-guide") || p.includes("@peetzweg/install-guide")) return "install-guide";
   return "app:" + p.replace(/.*apps\/costsplit\//, "").replace(/^src\//, "");
 };
 const g = new Map();

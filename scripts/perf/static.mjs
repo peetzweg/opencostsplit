@@ -1,12 +1,12 @@
-// Dead CSS classes and unused exports in apps/costsplit. Usage: node static.mjs [repo root]. Run by `pnpm perf static`.
+// Dead CSS classes and unused exports in the app. Usage: node static.mjs [repo root]. Run by `pnpm perf static`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-const repo = process.argv[2] ?? join(import.meta.dirname, "../../../..");
-const root = repo + "/apps/costsplit";
-const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f === "dist" || f === "public" ? [] : walk(p)) : [p]; });
+const repo = process.argv[2] ?? join(import.meta.dirname, "../..");
+const root = repo;
+const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f === ".git" || f === "dist" || f === "public" ? [] : walk(p)) : [p]; });
 const files = walk(root).filter((f) => /\.(tsx?|html|mts)$/.test(f));
 const src = Object.fromEntries(files.map((f) => [f, readFileSync(f, "utf8")]));
-const guide = walk(repo + "/packages/install-guide/src").map((f) => readFileSync(f, "utf8")).join("\n");
+const guide = walk(repo + "/node_modules/@peetzweg/install-guide/src").map((f) => readFileSync(f, "utf8")).join("\n");
 const app = Object.entries(src).filter(([f]) => f.includes("/src/") || f.endsWith("index.html")).map(([, s]) => s).join("\n");
 const cssFiles = walk(root + "/src").filter((f) => f.endsWith(".css"));
 const css = cssFiles.map((f) => readFileSync(f, "utf8")).join("\n");

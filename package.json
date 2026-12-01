@@ -1,10 +1,20 @@
 {
-  "name": "costsplit",
+  "name": "opencostsplit",
   "private": true,
-  "version": "0.0.0",
-  "description": "Open Cost Split: shared expenses for groups, offline first. The first real app on spaces-kit.",
+  "version": "1.0.0",
+  "description": "Open Cost Split: shared expenses for groups, offline first, on an open protocol. The app, its server, the costsplit CLI and the landing page.",
+  "license": "MIT",
   "author": "peetzweg <phil.czek@gmail.com>",
+  "homepage": "https://opencostsplit.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peetzweg/opencostsplit.git"
+  },
   "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24"
+  },
   "bin": {
     "costsplit": "./cli/costsplit.mjs",
     "ocs": "./cli/costsplit.mjs"
@@ -37,8 +47,8 @@
     "@clack/prompts": "^1.9.0",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@number-flow/react": "^0.6.2",
-    "@peetzweg/install-guide": "workspace:*",
-    "@peetzweg/spaces-kit": "workspace:*",
+    "@peetzweg/install-guide": "file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz",
+    "@peetzweg/spaces-kit": "file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz",
     "intl-messageformat": "^12.2.1",
     "motion": "^14.14.0",
     "react": "^19.3.1",

@@ -1,11 +1,9 @@
-# The landing page, opencostsplit.app, on GitHub Pages.
-#
-# Not active here: GitHub only runs workflows in .github/workflows/ at a repo's root. When the app moves to
-# github.com/peetzweg/opencostsplit, copy this file to .github/workflows/pages.yml there. It assumes the app
-# is the repo's root (site/ is this folder); if it isn't, change SITE below and the paths under `on`.
+# The landing page, opencostsplit.app, on GitHub Pages, built from site/ (site/README.md).
 #
 # One-time, in the repo's Settings → Pages: Source "GitHub Actions", custom domain opencostsplit.app,
-# Enforce HTTPS (site/README.md, "Hosting").
+# Enforce HTTPS (site/README.md, "Hosting"). Pages needs the repository to be public on this plan, so the
+# build is skipped while it is private; after making it public, run this once by hand (Actions → Pages →
+# Run workflow) or push a change under site/.
 name: Pages
 
 on:
@@ -22,6 +20,7 @@ on:
       - "app.config.ts"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "vendor/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -40,6 +39,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

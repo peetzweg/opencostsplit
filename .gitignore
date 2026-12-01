@@ -6,3 +6,4 @@ dist
 *.local
 cli/build
 __pycache__
+release

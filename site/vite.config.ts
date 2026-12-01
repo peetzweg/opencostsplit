@@ -75,7 +75,7 @@ export default defineConfig({
   base: "/",
   publicDir: join(HERE, "public"),
   plugins: [landing()],
-  server: { port: 5291, strictPort: true, host: true, fs: { allow: [APP, join(APP, "../..")] } },
+  server: { port: 5291, strictPort: true, host: true, fs: { allow: [APP] } },
   preview: { port: 5292, strictPort: true, host: true },
   build: {
     outDir: join(HERE, "dist"),
