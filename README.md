@@ -12,7 +12,9 @@ Who paid, who owes whom, and the fewest payments to settle up. For trips, flats 
 
 Free. In your browser, or on your Home Screen.
 
-<img src="docs/screens/group.png" alt="A group called Lisbon trip: you're owed €41.67, with Wine, Taxi and Dinner listed below and an Add expense button" width="280" align="right">
+<p align="center">
+  <img src="docs/screens/group.png" alt="A group called Lisbon trip: you're owed €41.67, with Wine, Taxi and Dinner listed below and an Add expense button" width="300">
+</p>
 
 ## The idea
 
