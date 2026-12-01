@@ -1,0 +1,71 @@
+# The landing page, opencostsplit.app, on GitHub Pages.
+#
+# Not active here: GitHub only runs workflows in .github/workflows/ at a repo's root. When the app moves to
+# github.com/peetzweg/opencostsplit, copy this file to .github/workflows/pages.yml there. It assumes the app
+# is the repo's root (site/ is this folder); if it isn't, change SITE below and the paths under `on`.
+#
+# One-time, in the repo's Settings → Pages: Source "GitHub Actions", custom domain opencostsplit.app,
+# Enforce HTTPS (site/README.md, "Hosting").
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      # What the page takes from the app: its tokens and type, pictures, icons and preview picture.
+      - "src/styles/tokens.css"
+      - "src/styles/type.css"
+      - "public/objects/**"
+      - "public/icons/**"
+      - "public/og.jpg"
+      - "app.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push waits rather than cancelling one that's publishing.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE: site
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build (typecheck, then vite)
+        run: pnpm site:build
+      - name: Check (link previews, CNAME, 404, analytics, nothing of the app's bundle)
+        run: pnpm site:check
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ env.SITE }}/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

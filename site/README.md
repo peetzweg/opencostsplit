@@ -1,0 +1,103 @@
+# opencostsplit.app, the landing page
+
+A static page for Open Cost Split: what it is, how it works, what "open" means here, how to install it, the idea, and how to support it. It builds to a plain folder (`dist/`) for GitHub Pages at the apex domain. The app itself lives at https://app.opencostsplit.app.
+
+```sh
+pnpm site:dev       # http://localhost:5291 (never 5173 or 5183: those are the app's)
+pnpm site:build     # typecheck, then dist/
+pnpm site:check     # checks dist/: previews, CNAME, 404, analytics, nothing of the app's bundle
+pnpm site:preview   # dist/ on http://localhost:5292
+```
+
+## What's where
+
+| Path | What |
+| --- | --- |
+| `copy/en.ts` | Every word on the page, and `COSTS` for "Support the project". A new language: copy it to `de.ts`, translate, add it to `copy/index.ts` and `SITE.languages` (the page is then built once per language, at `/de/`; `vite.config.ts` needs that loop added when the second language arrives) |
+| `site.config.ts` | Addresses (site, app, repo, protocol, spec, licence, Ko-fi), the CLI's install line and whether it's live yet (`cli.ready`), the analytics tag |
+| `src/page.ts` | The page as HTML, written at build time. The drawn screens are the app's own, in HTML with its tokens, type and pictures |
+| `src/styles.css` | Imports the app's `tokens.css` and `type.css`, so the page follows the app's colours and display face |
+| `src/main.ts` | Motion and presses only: things rising into view, the boop, the typed name, settling up, the install guide (loaded when its section is near), copy |
+| `public/` | `CNAME`, `robots.txt`, `sitemap.xml`, copied as they are |
+| `404.html` | GitHub Pages serves it for any unknown address. A link to the app opened here by mistake (`/join/…#secret`, `/transfer#…`) goes on to the app, secret and all, before anything else runs, and the analytics tag is never added to such an address |
+| `pages.workflow.yml` | The GitHub Actions workflow, to go to `.github/workflows/pages.yml` in the public repo |
+| `scripts/check.ts` | `pnpm site:check` |
+
+Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 3 KB gzipped) and the install guide (`@peetzweg/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`.
+
+## Motion
+
+Off for anyone who asked for less motion. Otherwise, on the app's curves:
+
+- the hero's lines rise one after another, the drawn screen comes up, and the figure rolls in digit by digit, like typed amounts in the app;
+- a picture wobbles when it's pointed at or touched (a boop on the app's spring);
+- step 1 types the group's name with the app's caret;
+- step 3 pays each person, then the list gives way to "All settled" and the mugs clink: the app's one big moment, played once when it's scrolled to, again with "Play it again".
+
+## Claims
+
+Every claim on the page, and why it's true. Change the code, check this table.
+
+| Claim | True because |
+| --- | --- |
+| No accounts; join with a name | The kit: a device makes its own member id and key (`docs/protocol.md`, "Identity") |
+| The server keeps only a fingerprint of your key | The space stores `SHA-256(key)` (protocol, "Identity") |
+| A group starts on your device and nothing is sent until you share it | The kit's README, "Local first": a space reaches the server when it's first shared |
+| Works offline; changes go out when there's a connection | Service worker and IndexedDB; offline is the same code path (README, "Local first") |
+| One person, a group chat, or view only | The kit's link kinds: `personal`, `group`, `view` |
+| The fewest payments, to the cent | `settle()` in `src/core/balances.ts`; integer minor units and a seeded largest-remainder split in `money.ts` |
+| The server reads each group's history; not end-to-end encrypted | `canApply` in `src/core/rules.ts` runs on the Worker and reads every body |
+| Without the link or a member key, nobody gets in | Every request is checked against a member key or a link token (protocol) |
+| The secret sits after the `#` and never ends up in a server's logs | Links are `/join/<id>#<token>`; a fragment is never sent in a request line |
+| Export any group as a CSV | "Export as CSV" under People, for every member (`src/ui/people/PeopleScreen.tsx`); the CLI's `export` |
+| spaces.v1: JSON over HTTPS and one WebSocket, written down for any language | `docs/protocol.md` |
+| A bot, a script, a client of your own opens the same groups | The CLI does (`cli/index.ts`); the protocol ends with a minimal client. Not a web page on another domain: no CORS headers are sent (kit README, "Not in 1.0"), so the page doesn't say "web frontend" |
+| The app has no analytics and sets no cookies | Nothing of the kind in `src/`, `worker/` or `index.html`; the protocol has no cookies |
+| This page counts visits, without cookies | The owner's Plausible tag, cookieless |
+| Records, not money | Nothing in the app moves money |
+| Free | Nothing in the app is paid |
+
+### True only once the app has moved
+
+These are true when the landing page goes live with the move, not today:
+
+- **"Open source, MIT"**, **"See the code"**, and the footer's GitHub, protocol, spec and licence links: they point at `github.com/peetzweg/opencostsplit`, which doesn't exist yet. The protocol (`docs/protocol.md`) and the spec (today `docs/opencostsplit/spec-draft.md`) have to be in that repo at the paths in `site.config.ts`, and a `LICENSE` at its root.
+- **The CLI**: `brew install opencostsplit` and the `ocs` alias are being built. Until `SITE.cli.ready` is `true`, the page puts "Soon" by it.
+- **app.opencostsplit.app**: every "Open the app" goes there.
+
+### Left out, because they aren't true or can't be checked
+
+- **End-to-end encryption**, or "the server can't read your expenses". It can and must, to validate.
+- **"Build your own web frontend"**: a page on another domain can't call the API (no CORS).
+- **Self-hosting**: the kit is private and needs a GitHub Packages token, and the server is Cloudflare-only.
+- **"Your data, only on your device"**: the server keeps each shared group's history.
+- **"No limits"** (the app's manifest description says it): the kit has limits (ops per group, groups per hour per address).
+- **Uptime or retention**: deliberately not promised (`docs/opencostsplit/README.md`, "Never").
+
+## Hosting
+
+GitHub Pages serves the apex, `opencostsplit.app`, from the public repo; the app is at `app.opencostsplit.app` (a Cloudflare Worker, set up with the app's move). Owner's decision, 2026-12-01.
+
+One-time steps:
+
+1. **Verify the domain for the account** (before anything points at Pages, so nobody else can claim it): github.com → your Settings → Pages → "Add a domain" → `opencostsplit.app`. GitHub shows a TXT record: in Cloudflare DNS add `TXT _github-pages-challenge-peetzweg` with the value it gives, then press Verify.
+2. **DNS in Cloudflare**, every record **DNS only (grey cloud)**. Proxied, GitHub can't see the domain or issue its certificate.
+
+   | Type | Name | Content |
+   | --- | --- | --- |
+   | A | `@` | `185.199.108.153` |
+   | A | `@` | `185.199.109.153` |
+   | A | `@` | `185.199.110.153` |
+   | A | `@` | `185.199.111.153` |
+   | AAAA | `@` | `2606:50c0:8000::153` |
+   | AAAA | `@` | `2606:50c0:8001::153` |
+   | AAAA | `@` | `2606:50c0:8002::153` |
+   | AAAA | `@` | `2606:50c0:8003::153` |
+   | CNAME | `www` | `peetzweg.github.io` |
+
+   With `www` pointing at Pages, GitHub redirects `www.opencostsplit.app` to the apex. Leave `app` to the Worker. If there's a CAA record, it must allow `letsencrypt.org`.
+3. **In the public repo**: put `pages.workflow.yml` at `.github/workflows/pages.yml`. Settings → Pages → Source: **GitHub Actions**. Custom domain: `opencostsplit.app` (the build's `CNAME` says the same).
+4. **Enforce HTTPS** in Settings → Pages, once the box can be ticked. `.app` is on the browsers' HSTS preload list: the site only ever opens over https, so it is **unreachable until GitHub has issued its certificate**, usually minutes to an hour after DNS resolves. Plain http doesn't work at any point.
+5. After the first deploy: `curl -sI https://opencostsplit.app/ | head -1`, `curl -s -A 'WhatsApp/2' https://opencostsplit.app/ | grep og:` and `curl -sI https://opencostsplit.app/og.jpg`.
+
+GitHub Pages can't set response headers, so there is no Content-Security-Policy and no `X-Frame-Options` here. A CSP in a `<meta>` would have to allow `analytics.466920160.xyz` for `script-src` and `connect-src`.

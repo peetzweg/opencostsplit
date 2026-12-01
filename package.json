@@ -25,7 +25,11 @@
     "motion": "tsx scripts/motion-audit.ts",
     "icons": "tsx scripts/icons.ts",
     "og": "tsx scripts/og.ts",
-    "objects": "tsx scripts/objects.ts"
+    "objects": "tsx scripts/objects.ts",
+    "site:dev": "vite --config site/vite.config.ts",
+    "site:build": "tsc --noEmit -p site && vite build --config site/vite.config.ts",
+    "site:preview": "vite preview --config site/vite.config.ts",
+    "site:check": "tsx site/scripts/check.ts"
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
