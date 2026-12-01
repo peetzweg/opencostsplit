@@ -384,7 +384,7 @@ export const en = {
   "link.share": "Share",
   "link.copy": "Copy link",
   "link.copied": "Link copied",
-  "device.note": "Works once, for an hour. In a terminal: <code>pnpm cli link \"…\"</code>",
+  "device.note": "Works once, for an hour. In a terminal: <code>costsplit link</code> (or <code>ocs link</code>), then paste it when it asks; or <code>pbpaste | costsplit link -</code>",
   "device.skipped": "{n} left out: never shared, so only on this device.",
   "device.text.one": "Open a link on your other device and this group comes along. You're the same person on both.",
   "device.text.all": "Open a link on your other device and your shared groups come along. You're the same person on both.",

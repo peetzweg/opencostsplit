@@ -367,7 +367,7 @@ export const de: Messages = {
   "link.share": "Teilen",
   "link.copy": "Link kopieren",
   "link.copied": "Link kopiert",
-  "device.note": "Gilt einmal, eine Stunde lang. Im Terminal: <code>pnpm cli link \"…\"</code>",
+  "device.note": "Gilt einmal, eine Stunde lang. Im Terminal: <code>costsplit link</code> (oder <code>ocs link</code>), dann einfügen, wenn es fragt; oder <code>pbpaste | costsplit link -</code>",
   "device.skipped": "{n} ausgelassen: nie geteilt, also nur auf diesem Gerät.",
   "device.text.one": "Öffne einen Link auf deinem anderen Gerät, und diese Gruppe kommt mit. Du bist auf beiden dieselbe Person.",
   "device.text.all": "Öffne einen Link auf deinem anderen Gerät, und deine geteilten Gruppen kommen mit. Du bist auf beiden dieselbe Person.",
