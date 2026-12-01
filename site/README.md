@@ -51,7 +51,7 @@ Every claim on the page, and why it's true. Change the code, check this table.
 | The secret sits after the `#` and never ends up in a server's logs | Links are `/join/<id>#<token>`; a fragment is never sent in a request line |
 | Export any group as a CSV | "Export as CSV" under People, for every member (`src/ui/people/PeopleScreen.tsx`); the CLI's `export` |
 | spaces.v1: JSON over HTTPS and one WebSocket, written down for any language | `docs/protocol.md` |
-| A bot, a script, a client of your own opens the same groups | The CLI does (`cli/index.ts`); the protocol ends with a minimal client. Not a web page on another domain: no CORS headers are sent (kit README, "Not in 1.0"), so the page doesn't say "web frontend" |
+| A web frontend of your own, a bot, a script opens the same groups | The API answers pages on any origin (CORS: `handleSpacesApi`, protocol "Calling from a web page"); `apps/todo/scripts/e2e-cors.ts` creates, joins and syncs from a page on another origin. The CLI does it from a terminal (`cli/index.ts`); the protocol ends with a minimal client |
 | The app has no analytics and sets no cookies | Nothing of the kind in `src/`, `worker/` or `index.html`; the protocol has no cookies |
 | This page counts visits, without cookies | The owner's Plausible tag, cookieless |
 | Records, not money | Nothing in the app moves money |
@@ -64,11 +64,11 @@ These are true when the landing page goes live with the move, not today:
 - **"Open source, MIT"**, **"See the code"**, and the footer's GitHub, protocol, spec and licence links: they point at `github.com/peetzweg/opencostsplit`, which doesn't exist yet. The protocol (`docs/protocol.md`) and the spec (today `docs/opencostsplit/spec-draft.md`) have to be in that repo at the paths in `site.config.ts`, and a `LICENSE` at its root.
 - **The CLI**: `brew install opencostsplit` and the `ocs` alias are being built. Until `SITE.cli.ready` is `true`, the page puts "Soon" by it.
 - **app.opencostsplit.app**: every "Open the app" goes there.
+- **A web frontend of your own**: the kit sends CORS headers since 2026-12-01; the deployed Worker does once it's deployed with that kit (the move's deploy).
 
 ### Left out, because they aren't true or can't be checked
 
 - **End-to-end encryption**, or "the server can't read your expenses". It can and must, to validate.
-- **"Build your own web frontend"**: a page on another domain can't call the API (no CORS).
 - **Self-hosting**: the kit is private and needs a GitHub Packages token, and the server is Cloudflare-only.
 - **"Your data, only on your device"**: the server keeps each shared group's history.
 - **"No limits"** (the app's manifest description says it): the kit has limits (ops per group, groups per hour per address).

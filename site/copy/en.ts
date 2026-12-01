@@ -116,7 +116,7 @@ export const en = {
       {
         key: "protocol",
         title: "An open protocol",
-        text: "Groups speak spaces.v1: plain JSON over HTTPS and one WebSocket, written down for any language. Write a bot for your group chat, a script, or a client of your own, and open the same groups.",
+        text: "Groups speak spaces.v1: plain JSON over HTTPS and one WebSocket, written down for any language. Build a web frontend of your own, a bot for your group chat or a script, and open the same groups.",
         link: "Read the protocol",
       },
       {
