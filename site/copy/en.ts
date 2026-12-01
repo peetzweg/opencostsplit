@@ -150,6 +150,7 @@ export const en = {
         title: "On the server",
         text: "Each group's history: names, amounts, what for. The server reads it to check that every change adds up, so it isn't end-to-end encrypted. Without the group's link or a member's key, nobody gets in.",
       },
+      { title: "Unused groups", text: "A shared group that nobody joins and nobody adds anything to is removed after 30 days. The app says when, while there's time to keep it." },
       { title: "In the link", text: "The secret sits after the #, so it never ends up in a server's logs." },
       { title: "Yours to take", text: "Export any group as a CSV, any time." },
       { title: "Counting", text: "The app has no analytics and sets no cookies. This page counts visits, without cookies." },

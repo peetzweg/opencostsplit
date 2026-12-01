@@ -47,6 +47,7 @@ Every claim on the page, and why it's true. Change the code, check this table.
 | One person, a group chat, or view only | The kit's link kinds: `personal`, `group`, `view` |
 | The fewest payments, to the cent | `settle()` in `src/core/balances.ts`; integer minor units and a seeded largest-remainder split in `money.ts` |
 | The server reads each group's history; not end-to-end encrypted | `canApply` in `src/core/rules.ts` runs on the Worker and reads every body |
+| A shared group that nobody joins and nobody adds anything to is removed after 30 days; the app says when | The kit's unused rule (protocol, "Unused spaces"; `SpaceDO.alarm`, `deleteUnusedAfterMs`), from the first share; the app's line in the group with the date, louder in the last 3 days (`src/ui/group/Unused.tsx`), and the create line. A group only on the device is never removed, hence "shared" |
 | Without the link or a member key, nobody gets in | Every request is checked against a member key or a link token (protocol) |
 | The secret sits after the `#` and never ends up in a server's logs | Links are `/join/<id>#<token>`; a fragment is never sent in a request line |
 | Export any group as a CSV | "Export as CSV" under People, for every member (`src/ui/people/PeopleScreen.tsx`); the CLI's `export` |
@@ -65,6 +66,7 @@ These are true when the landing page goes live with the move, not today:
 - **The CLI**: `brew install opencostsplit` and the `ocs` alias are being built. Until `SITE.cli.ready` is `true`, the page puts "Soon" by it.
 - **app.opencostsplit.app**: every "Open the app" goes there.
 - **A web frontend of your own**: the kit sends CORS headers since 2026-12-01; the deployed Worker does once it's deployed with that kit (the move's deploy).
+- **Unused groups removed after 30 days**: the kit's rule since 2026-12-01, live with the same deploy. Groups shared before it get their 30 days from the first time they're opened after it.
 
 ### Left out, because they aren't true or can't be checked
 
@@ -72,7 +74,7 @@ These are true when the landing page goes live with the move, not today:
 - **Self-hosting**: the kit is private and needs a GitHub Packages token, and the server is Cloudflare-only.
 - **"Your data, only on your device"**: the server keeps each shared group's history.
 - **"No limits"** (the app's manifest description says it): the kit has limits (ops per group, groups per hour per address).
-- **Uptime or retention**: deliberately not promised (`docs/opencostsplit/README.md`, "Never").
+- **Uptime or retention**: deliberately not promised (`docs/opencostsplit/README.md`, "Never"). The unused rule says when a group is removed, not that any other is kept forever.
 
 ## Hosting
 
