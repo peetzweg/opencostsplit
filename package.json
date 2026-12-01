@@ -20,6 +20,7 @@
     "e2e": "tsx scripts/e2e.ts && tsx scripts/e2e-cli.ts",
     "ui": "tsx scripts/ui-smoke.ts",
     "move": "tsx scripts/move-ui.ts",
+    "hosts": "tsx scripts/hosts.ts",
     "handover": "tsx scripts/handover.ts",
     "budget": "tsx scripts/budget.ts",
     "perf": "tsx scripts/perf/run.ts",
