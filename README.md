@@ -94,9 +94,9 @@ Against a production build: `pnpm exec vite build && pnpm exec vite preview`, th
 
 ### Deploying
 
-`pnpm deploy` builds and runs `wrangler deploy` (`wrangler.jsonc`: the Worker `costsplit`, the `ExpenseGroup` Durable Object, the custom domain `app.opencostsplit.app` and its old workers.dev address). Deploying your own copy needs a Cloudflare account and your own domain in `routes`; `app.config.ts` has the app's address.
+`pnpm run deploy` builds and runs `wrangler deploy` (`wrangler.jsonc`: the Worker `costsplit`, the `ExpenseGroup` Durable Object, the custom domain `app.opencostsplit.app` and its old workers.dev address). Deploying your own copy needs a Cloudflare account and your own domain in `routes`; `app.config.ts` has the app's address.
 
-The live app is deployed by hand, from a machine signed in with `wrangler login`. After a deploy, `pnpm hosts` checks that both of its addresses serve the same build and the same groups (it makes one throwaway group and deletes it). Deploying from CI would need a repository secret `CLOUDFLARE_API_TOKEN` (a token with "Edit Cloudflare Workers" on the account) and a workflow running `pnpm deploy`; there isn't one yet.
+The live app is deployed by hand, from a machine signed in with `wrangler login` (`pnpm run deploy`, not `pnpm deploy`: that is a pnpm command of its own). After a deploy, `pnpm hosts` checks that both of its addresses serve the same build and the same groups (it makes one throwaway group and deletes it). Deploying from CI would need a repository secret `CLOUDFLARE_API_TOKEN` (a token with "Edit Cloudflare Workers" on the account) and a workflow running `pnpm run deploy`; there isn't one yet.
 
 ### Releasing the CLI
 
