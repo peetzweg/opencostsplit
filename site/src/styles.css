@@ -263,8 +263,79 @@ html[data-cta-here] .bar .button.small {
   transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s 160ms;
 }
 
-/* Under 380 px the wordmark keeps its name and the bar's button gives way. */
-@media (max-width: 379px) {
+/* Support, always there: the Ko-fi cup and a word; on a phone the cup alone (its name is the link's label). */
+.nav-support {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--label-2);
+  font-weight: 600;
+  font-size: 16px;
+  text-decoration: none;
+  transition: color 140ms ease, transform 140ms var(--ease-out);
+}
+
+.nav-support:active {
+  transform: scale(0.94);
+}
+
+.nav-support > span:last-child {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .nav-support {
+    padding: 0 14px 0 10px;
+  }
+
+  .nav-support > span:last-child {
+    display: inline;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-support:hover {
+    color: var(--label);
+  }
+}
+
+/* On a phone the bar holds the name, the cup and "Open the app" in one row: a little tighter, and the name
+   never gives way. Under 390 px the wordmark keeps its name and the bar's button gives way. */
+.wordmark {
+  flex: none;
+}
+
+@media (max-width: 479px) {
+  .bar {
+    gap: 8px;
+  }
+
+  .bar .wordmark {
+    gap: 8px;
+    font-size: 18px;
+  }
+
+  .bar nav {
+    gap: 2px;
+  }
+
+  .nav-support {
+    min-width: 40px;
+    padding: 0 4px;
+  }
+
+  .bar .button.small {
+    padding: 0 14px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 389px) {
   .bar .button.small {
     display: none;
   }
@@ -280,7 +351,7 @@ main > section,
   padding-right: calc(var(--pad) + var(--safe-right));
 }
 
-main > section + section {
+main > * + section {
   margin-top: clamp(112px, 16vw, 200px);
 }
 
@@ -567,6 +638,110 @@ h1 .line {
 
 .roll .digit {
   display: block;
+}
+
+/* ---------- The nudge: a slim link down to "Support the project", right after the hero ---------- */
+
+/* A quiet pill on a wide screen; on a phone a band across the page between two hairlines. */
+main > .support-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--pad));
+  margin: clamp(64px, 9vw, 104px) auto 0;
+  padding: 10px 22px 10px 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--separator);
+  color: var(--label);
+  font-size: 15px;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background-color 140ms ease, transform 140ms var(--ease-out);
+}
+
+.support-nudge:active {
+  transform: scale(0.98);
+}
+
+.nudge-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.nudge-text {
+  color: var(--label-2);
+}
+
+.nudge-cta {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nudge-arrow {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--label-2);
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .support-nudge:hover {
+    background: var(--fill);
+  }
+
+  .support-nudge:hover .nudge-arrow {
+    transform: translateY(3px);
+  }
+}
+
+@media (max-width: 599px) {
+  main > .support-nudge {
+    gap: 8px 14px;
+    width: auto;
+    max-width: none;
+    padding: 12px calc(var(--pad) + var(--safe-right)) 12px calc(var(--pad) + var(--safe-left));
+    border-radius: 0;
+    box-shadow: inset 0 1px 0 var(--separator), inset 0 -1px 0 var(--separator);
+  }
+
+  .support-nudge:active {
+    transform: none;
+    background: var(--fill);
+  }
+}
+
+/* ---------- Ko-fi's marks ---------- */
+
+/* Unaltered and at their own proportions (page.ts). Both are dark on transparent, so on a dark page they sit
+   on white, like a sticker. Nothing else on the page has colour. */
+.kofi-mark,
+.kofi-logo {
+  display: inline-flex;
+  flex: none;
+}
+
+.kofi-mark img,
+.kofi-logo img {
+  display: block;
+  object-fit: contain;
+}
+
+@media (prefers-color-scheme: dark) {
+  .kofi-mark {
+    padding: 2px 3px;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .kofi-logo {
+    padding: 10px 14px;
+    border-radius: 16px;
+    background: #fff;
+  }
 }
 
 /* ---------- Steps ---------- */
@@ -1035,12 +1210,12 @@ h1 .line {
   text-underline-offset: 4px;
 }
 
-.alias {
+.then {
   margin-top: 10px;
   font-size: 15px;
 }
 
-.alias code,
+.then code,
 .foot code {
   font: 600 14px/1 ui-monospace, "SF Mono", Menlo, monospace;
   color: var(--label);
@@ -1137,7 +1312,8 @@ h3 .soon {
 }
 
 /* On a phone the line needs the room: the button is its icon (its name stays, for assistive tech), the
-   prompt goes, and the tile's padding tightens, so "brew install opencostsplit" fits at 360 px. */
+   prompt goes, and the tile's padding tightens. The tap's line is longer than a phone is wide, so it breaks
+   after "install" rather than hiding its end: the field's corners stay round on two lines. */
 @media (max-width: 479px) {
   .copy span {
     display: none;
@@ -1159,8 +1335,21 @@ h3 .soon {
     display: none;
   }
 
+  .brew {
+    border-radius: 24px;
+  }
+
   .brew code {
     font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .brew-line {
+    padding: 4px 0;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
   }
 
   .tile {
@@ -1385,6 +1574,10 @@ install-guide:not(:defined) {
   background: var(--fill);
 }
 
+.support .kofi-logo {
+  margin-bottom: 24px;
+}
+
 .support h2 {
   font-size: clamp(34px, 5vw, 56px);
 }
@@ -1417,15 +1610,24 @@ install-guide:not(:defined) {
   letter-spacing: -0.03em;
 }
 
+/* White in light and dark, as on opendisplay.app, so the cup reads as it is. */
 .support-button {
+  gap: 12px;
   margin-top: 28px;
-  background: var(--bg);
+  padding-left: 22px;
+  background: #fff;
+  color: #0a0a0a;
+}
+
+.support-button .kofi-mark {
+  padding: 0;
+  background: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .support-button:hover {
-    background: var(--bg);
-    opacity: 0.8;
+    background: #fff;
+    opacity: 0.86;
   }
 }
 

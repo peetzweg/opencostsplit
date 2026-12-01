@@ -28,8 +28,16 @@ const icon = {
   check: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path pathLength="1" d="M5.5 12.5l4.2 4.2 8.8-9.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   copy: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.6"/><path d="M15.5 5.6V5a1.5 1.5 0 0 0-1.5-1.5H6A2.5 2.5 0 0 0 3.5 6v8A1.5 1.5 0 0 0 5 15.5h.6"/></g></svg>`,
   key: `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7L20 3M16.5 6.5l2.5 2.5M14 9l2 2"/></g></svg>`,
-  heart: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20s-7.5-4.4-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.6 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
 };
+
+/**
+ * Ko-fi's own marks (brand/, the ones opendisplay.app uses), unaltered, at their own proportions (the cup is
+ * 161×130, the wordmark 492×135) and never shown above half their size, so they're sharp at 2x. Both are dark on
+ * transparent: styles.css sets them on white where the page is dark. The one bit of colour on the page.
+ */
+const KOFI = { mark: "./brand/kofi-mark.webp", logo: "./brand/kofi-logo.png" };
+const kofiMark = (height: 22 | 24 | 28) =>
+  `<span class="kofi-mark" aria-hidden="true"><img src="${KOFI.mark}" alt="" width="${Math.round((height * 161) / 130)}" height="${height}" decoding="async"></span>`;
 
 /** Two initials, like the app's avatars ("Phil" → "Ph"). */
 const initials = (name: string) => name.slice(0, 2);
@@ -139,12 +147,19 @@ function soon(c: Copy) {
   return SITE.cli.ready || !("soon" in cli) ? "" : ` <span class="soon">${esc(cli.soon)}</span>`;
 }
 
-/** The install line, with its copy button (on a phone the button is how it's copied; with a mouse it can be selected too). */
+/** Under the install line: what to type once it's there ("Then ocs (or costsplit)."). */
+function then(c: Copy) {
+  const cli = c.open.items.find((i) => i.key === "cli")!;
+  if (!("then" in cli)) return "";
+  return `<p class="then">${fill(esc(cli.then), { command: `<code>${SITE.cli.command}</code>`, alias: `<code>${SITE.cli.alias}</code>` })}</p>`;
+}
+
+/** The install line, with its copy button (on a phone the button is how it's copied; with a mouse it can be selected too). On a narrow phone it may break after a "/" (<wbr>), never inside a name. */
 function brew(c: Copy) {
   const cli = c.open.items.find((i) => i.key === "cli")!;
   const words = cli as Extract<typeof cli, { copy: string }>;
   return `<div class="brew">
-    <code><span class="prompt" aria-hidden="true">$</span><span class="brew-line">${esc(SITE.cli.install)}</span></code>
+    <code><span class="prompt" aria-hidden="true">$</span><span class="brew-line">${esc(SITE.cli.install).replace(/\//g, "/<wbr>")}</span></code>
     <button type="button" class="copy" data-copy="${esc(SITE.cli.install)}" data-done="${esc(words.copied)}" aria-label="${esc(words.copy)}">${icon.copy}<span>${esc(words.copy)}</span></button>
   </div>`;
 }
@@ -163,7 +178,7 @@ function openTile(c: Copy, item: Copy["open"]["items"][number], n: number) {
   };
   const href: Record<string, string> = { protocol: SITE.protocol, source: SITE.repo };
   const link = "link" in item && href[item.key] ? `<a class="more" href="${href[item.key]}">${esc(item.link)}${icon.out}</a>` : "";
-  const extra = item.key === "cli" && "alias" in item ? `${brew(c)}<p class="alias">${fill(esc(item.alias), { command: `<code>${SITE.cli.command}</code>`, alias: `<code>${SITE.cli.alias}</code>` })}</p>` : "";
+  const extra = item.key === "cli" ? `${brew(c)}${then(c)}` : "";
   return `<li class="tile tile-${item.key}" data-reveal style="--i:${n}">
     ${art[item.key] ?? ""}
     <h3>${esc(item.title)}${item.key === "cli" ? soon(c) : ""}</h3>
@@ -179,12 +194,13 @@ function support(c: Copy, costs: readonly (readonly [string, string])[]) {
     : `<p>${esc(s.costsIntro)} ${esc(s.costsPlain)}</p>`;
   return `<section class="support" id="support" aria-labelledby="support-title" data-reveal>
     <div class="support-inner">
+      <span class="kofi-logo"><img src="${KOFI.logo}" alt="${esc(s.logo)}" width="146" height="40" loading="lazy" decoding="async"></span>
       <h2 id="support-title">${esc(s.title)}</h2>
       <p class="hook">${esc(s.hook)}</p>
       <p>${esc(s.who)}</p>
       ${list}
       <p>${esc(s.why)} ${esc(s.thanks)}</p>
-      <a class="button support-button" href="${SITE.kofi}">${icon.heart}<span>${esc(s.button)}</span></a>
+      <a class="button support-button" href="${SITE.kofi}">${kofiMark(28)}<span>${esc(s.button)}</span></a>
     </div>
   </section>`;
 }
@@ -225,6 +241,7 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
   <header class="bar">
     <a class="wordmark" href="/" aria-label="${esc(c.nav.home)}"><img src="../public/icons/basque/app.png" alt="" width="32" height="32">Open Cost Split</a>
     <nav>
+      <a class="nav-support" href="#support" aria-label="${esc(c.nav.supportLabel)}">${kofiMark(24)}<span>${esc(c.nav.support)}</span></a>
       <a class="nav-link" href="${SITE.protocol}">${esc(c.nav.protocol)}</a>
       <a class="nav-link" href="${SITE.repo}">${esc(c.nav.github)}</a>
       <a class="button small" href="${SITE.app}">${esc(c.nav.openApp)}</a>
@@ -245,6 +262,11 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
       <div class="hero-art">${groupScreen(c)}</div>
     </section>
 
+    <a class="support-nudge" href="#support">
+      <span class="nudge-left">${kofiMark(24)}<span class="nudge-text">${esc(c.nudge.text)}</span></span>
+      <span class="nudge-cta">${esc(c.nudge.cta)}<span class="nudge-arrow" aria-hidden="true">↓</span></span>
+    </a>
+
     <section class="how" id="how" aria-labelledby="how-title">
       <p class="kicker">${esc(c.how.kicker)}</p>
       <h2 id="how-title">${esc(c.how.title)}</h2>
@@ -259,19 +281,6 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
         </li>`,
         )
         .join("")}</ol>
-    </section>
-
-    <section class="open" id="open" aria-labelledby="open-title">
-      <p class="kicker">${esc(c.open.kicker)}</p>
-      <h2 id="open-title">${esc(c.open.title)}</h2>
-      <ul class="tiles">${c.open.items.map((item, n) => openTile(c, item, n)).join("")}</ul>
-      <p class="hint">${esc(c.open.support)} <a href="#support">${esc(c.open.supportLink)}</a></p>
-    </section>
-
-    <section class="plain" id="plain" aria-labelledby="plain-title">
-      <p class="kicker">${esc(c.plain.kicker)}</p>
-      <h2 id="plain-title">${esc(c.plain.title)}</h2>
-      <dl class="rows" data-reveal>${c.plain.items.map((r) => `<div><dt>${esc(r.title)}</dt><dd>${esc(r.text)}</dd></div>`).join("")}</dl>
     </section>
 
     <section class="install" id="install" aria-labelledby="install-title">
@@ -291,6 +300,7 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
           <h3>${esc(c.install.computer)}</h3>
           <p>${esc(c.install.computerText)}${soon(c)}</p>
           ${brew(c)}
+          ${then(c)}
         </div>
       </div>
       <div class="install-art" id="guide" role="tabpanel" aria-labelledby="tab-ios">
@@ -304,6 +314,20 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
       <div class="idea-text" data-reveal>${c.idea.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
       <p class="close" data-reveal>${esc(c.idea.close)}</p>
     </section>
+
+    <section class="open" id="open" aria-labelledby="open-title">
+      <p class="kicker">${esc(c.open.kicker)}</p>
+      <h2 id="open-title">${esc(c.open.title)}</h2>
+      <ul class="tiles">${c.open.items.map((item, n) => openTile(c, item, n)).join("")}</ul>
+      <p class="hint">${esc(c.open.support)} <a href="#support">${esc(c.open.supportLink)}</a></p>
+    </section>
+
+    <section class="plain" id="plain" aria-labelledby="plain-title">
+      <p class="kicker">${esc(c.plain.kicker)}</p>
+      <h2 id="plain-title">${esc(c.plain.title)}</h2>
+      <dl class="rows" data-reveal>${c.plain.items.map((r) => `<div><dt>${esc(r.title)}</dt><dd>${esc(r.text)}</dd></div>`).join("")}</dl>
+    </section>
+
 
     ${support(c, costs)}
 

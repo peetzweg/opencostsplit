@@ -54,6 +54,53 @@ const anchors = [...index.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]!);
 check("every #link has its target", anchors.every((id) => index.includes(`id="${id}"`)), anchors.join(", "));
 check("no address carries a secret after a #", ![...index.matchAll(/href="(https?:[^"]*#[^"]*)"/g)].length);
 
+// The page's order (owner, 2026-12-01): the hero, how it works, the Home Screen, the idea, then the rest.
+const ORDER = ["hero", "how", "install", "idea", "open", "plain", "support", "end"];
+const order = [...index.matchAll(/<section class="([\w-]+)"/g)].map((m) => m[1]!);
+check("the sections are in the owner's order", order.join(" ") === ORDER.join(" "), order.join(" → "));
+
+// Support: a slim link right after the hero, and one in the bar, always; both go to the section.
+const bar = index.match(/<header class="bar">([\s\S]*?)<\/header>/)?.[1] ?? "";
+const nudge = index.match(/<a class="support-nudge" href="([^"]*)"/);
+check("the nudge comes right after the hero and goes to #support", nudge?.[1] === "#support" && /<\/section>\s*<a class="support-nudge"/.test(index) && index.indexOf("support-nudge") < index.indexOf('<section class="how"'));
+check("the bar has a Support link to #support, with a label for when it's the cup alone", /<a class="nav-support" href="#support" aria-label="[^"]+"/.test(bar));
+check('the bar keeps its "Open the app"', bar.includes(`class="button small" href="${SITE.app}"`));
+
+// The CLI: the owner's tap, and what to type after.
+check("the install line is the owner's tap", SITE.cli.install === "brew install peetzweg/tap/opencostsplit");
+const lines = [...index.matchAll(/class="brew-line">(.*?)<\/span>/g)].map((m) => m[1]!.replace(/<wbr>/g, ""));
+const copies = [...index.matchAll(/data-copy="([^"]*)"/g)].map((m) => m[1]);
+check("both install lines (install section and the CLI tile) and their copy buttons say it", lines.length === 2 && copies.length === 2 && [...lines, ...copies].every((l) => l === SITE.cli.install), lines.join(", "));
+check("no install line without the tap", !/brew install opencostsplit/.test(index));
+check(`each is followed by "then ${SITE.cli.alias} (or ${SITE.cli.command})"`, (index.match(new RegExp(`<p class="then">[^<]*<code>${SITE.cli.alias}</code>[^<]*<code>${SITE.cli.command}</code>`, "g")) ?? []).length === 2);
+
+// Ko-fi's own marks: served from the build, with a width and height (nothing shifts), sharp at 2x, unaltered.
+/** A PNG's or WebP's size in pixels, from its header. */
+function size(file: Buffer): [number, number] | undefined {
+  if (file.subarray(1, 4).toString() === "PNG") return [file.readUInt32BE(16), file.readUInt32BE(20)];
+  if (file.subarray(0, 4).toString() !== "RIFF" || file.subarray(8, 12).toString() !== "WEBP") return;
+  const kind = file.subarray(12, 16).toString();
+  if (kind === "VP8L") {
+    const b = file.readUInt32LE(21);
+    return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1];
+  }
+  if (kind === "VP8X") return [file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1];
+  if (kind === "VP8 ") return [file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff];
+}
+const BRAND = join(dirname(fileURLToPath(import.meta.url)), "..", "brand");
+const kofi = [...index.matchAll(/<img src="(\/assets\/kofi-[^"]+)"([^>]*)>/g)].map((m) => ({
+  src: m[1]!,
+  width: Number(m[2]!.match(/ width="(\d+)"/)?.[1]),
+  height: Number(m[2]!.match(/ height="(\d+)"/)?.[1]),
+}));
+check("the Ko-fi cup is in the bar, the nudge and the button; the wordmark in the support section", kofi.filter((k) => k.src.includes("kofi-mark")).length === 3 && kofi.filter((k) => k.src.includes("kofi-logo")).length === 1, kofi.map((k) => k.src).join(", "));
+for (const k of kofi) {
+  const file = existsSync(join(DIST, k.src)) ? readFileSync(join(DIST, k.src)) : Buffer.alloc(0);
+  const [w, h] = size(file) ?? [0, 0];
+  const original = readFileSync(join(BRAND, k.src.includes("kofi-mark") ? "kofi-mark.webp" : "kofi-logo.png"));
+  check(`${k.src} is served, ${k.width}×${k.height}, sharp at 2x (${w}×${h}), unaltered, at its own proportions`, file.length > 0 && file.equals(original) && k.width > 0 && k.height > 0 && w >= 2 * k.width && h >= 2 * k.height && Math.abs(k.width / k.height - w / h) < 0.03);
+}
+
 // Not the app.
 const files = readdirSync(join(DIST, "assets"));
 check("no service worker, no manifest", !existsSync(join(DIST, "sw.js")) && !/rel="manifest"|serviceWorker/.test(index + files.filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(DIST, "assets", f), "utf8")).join("")));

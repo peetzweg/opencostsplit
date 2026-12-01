@@ -34,6 +34,9 @@ export const en = {
     protocol: "Protocol",
     github: "GitHub",
     openApp: "Open the app",
+    /** The bar's link to "Support the project", always there; on a phone it's the Ko-fi cup alone, named by `supportLabel`. */
+    support: "Support",
+    supportLabel: "Support the project",
   },
 
   hero: {
@@ -42,6 +45,12 @@ export const en = {
     cta: "Open the app",
     secondary: "How it works",
     note: "Free. In your browser, or on your Home Screen.",
+  },
+
+  /** The slim link right after the hero, down to "Support the project". */
+  nudge: {
+    text: "Free, and built by one person.",
+    cta: "Support",
   },
 
   /** The drawn app. What the app itself says, with a made-up group. */
@@ -134,7 +143,8 @@ export const en = {
         copied: "Copied",
         /** {cmd} is the alias (`ocs`). A group is named by its title (or the start of its id), as in cli/index.ts. */
         lines: ["{cmd} link '<link from the app>'", "{cmd} add 'Lisbon trip' 42.50 Dinner", "{cmd} settle 'Lisbon trip'"],
-        alias: "{command} also answers to {alias}.",
+        /** Under the install line, here and in "On a computer". */
+        then: "Then {alias} (or {command}).",
       },
     ],
     support: "It's free. If you'd like to keep it that way, you can chip in.",
@@ -194,6 +204,8 @@ export const en = {
     why: "Support on Ko-fi keeps it running and free for everyone, including the people who can't chip in.",
     thanks: "Thank you.",
     button: "Support on Ko-fi",
+    /** Ko-fi's wordmark, above the heading. */
+    logo: "Ko-fi",
   },
 
   end: {

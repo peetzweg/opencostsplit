@@ -15,15 +15,19 @@ export const SITE = {
   protocol: "https://github.com/peetzweg/opencostsplit/blob/main/docs/protocol.md",
   spec: "https://github.com/peetzweg/opencostsplit/blob/main/docs/spec.md",
   license: "https://github.com/peetzweg/opencostsplit/blob/main/LICENSE",
-  /** Where support goes. A plain link in the site's own style: no Ko-fi widget or script. */
+  /**
+   * Where support goes. A plain link in the site's own style: no Ko-fi widget or script. Ko-fi's own marks
+   * (brand/, as on opendisplay.app) are shown unaltered, at their own proportions.
+   */
   kofi: "https://ko-fi.com/peetzweg",
   /**
-   * The CLI's install line and its commands. `ready: false` puts a quiet "Soon" by the install line until
-   * `brew install` really works; then set it to true.
+   * The CLI's install line and its commands. The formula is in the owner's own tap (github.com/peetzweg/homebrew-tap)
+   * until homebrew-core takes it. `ready: false` puts a quiet "Soon" by the install line until `brew install`
+   * really works; then set it to true.
    */
   cli: {
     ready: false,
-    install: "brew install opencostsplit",
+    install: "brew install peetzweg/tap/opencostsplit",
     command: "costsplit",
     alias: "ocs",
   },

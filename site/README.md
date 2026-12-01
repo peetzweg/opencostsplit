@@ -1,6 +1,6 @@
 # opencostsplit.app, the landing page
 
-A static page for Open Cost Split: what it is, how it works, what "open" means here, how to install it, the idea, and how to support it. It builds to a plain folder (`dist/`) for GitHub Pages at the apex domain. The app itself lives at https://app.opencostsplit.app.
+A static page for Open Cost Split: what it is, how it works, how to put it on your Home Screen, the idea, what "open" means here, what lives where, and how to support it (a slim link right after the hero and one in the bar lead there). It builds to a plain folder (`dist/`) for GitHub Pages at the apex domain. The app itself lives at https://app.opencostsplit.app.
 
 ```sh
 pnpm site:dev       # http://localhost:5291 (never 5173 or 5183: those are the app's)
@@ -19,6 +19,7 @@ pnpm site:preview   # dist/ on http://localhost:5292
 | `src/styles.css` | Imports the app's `tokens.css` and `type.css`, so the page follows the app's colours and display face |
 | `src/main.ts` | Motion and presses only: things rising into view, the boop, the typed name, settling up, the install guide (loaded when its section is near), copy |
 | `public/` | `CNAME`, `robots.txt`, `sitemap.xml`, copied as they are |
+| `brand/` | Ko-fi's official marks, the same files opendisplay.app uses (`kofi-mark.webp`, the cup, 161×130; `kofi-logo.png`, the wordmark, 492×135). Unaltered: shown at their own proportions, at most half their size (sharp at 2x), on white where the page is dark. The only colour on the page |
 | `404.html` | GitHub Pages serves it for any unknown address. A link to the app opened here by mistake (`/join/…#secret`, `/transfer#…`) goes on to the app, secret and all, before anything else runs, and the analytics tag is never added to such an address |
 | `scripts/check.ts` | `pnpm site:check` |
 | `../.github/workflows/pages.yml` | Builds, checks and publishes it on every push to `main` that touches it |
@@ -57,13 +58,14 @@ Every claim on the page, and why it's true. Change the code, check this table.
 | This page counts visits, without cookies | The owner's Plausible tag, cookieless |
 | Records, not money | Nothing in the app moves money |
 | Free | Nothing in the app is paid |
+| Built by one person | The owner's own words, as in "Support the project" |
 
 ### True only once the app has moved
 
 These are true when the landing page goes live with the move, not today:
 
 - **"Open source, MIT"**, **"See the code"**, and the footer's GitHub, protocol, spec and licence links: they point at `github.com/peetzweg/opencostsplit`, which doesn't exist yet. The protocol (`docs/protocol.md`) and the spec (today `docs/opencostsplit/spec-draft.md`) have to be in that repo at the paths in `site.config.ts`, and a `LICENSE` at its root.
-- **The CLI**: `brew install opencostsplit` and the `ocs` alias are being built. Until `SITE.cli.ready` is `true`, the page puts "Soon" by it.
+- **The CLI**: `brew install peetzweg/tap/opencostsplit`, then `ocs` (or `costsplit`). The formula goes in the owner's tap (github.com/peetzweg/homebrew-tap) until homebrew-core takes it, and isn't there yet. Until `SITE.cli.ready` is `true`, the page puts "Soon" by it.
 - **app.opencostsplit.app**: every "Open the app" goes there.
 - **A web frontend of your own**: the kit sends CORS headers since 2026-12-01; the deployed Worker does once it's deployed with that kit (the move's deploy).
 - **Unused groups removed after 30 days**: the kit's rule since 2026-12-01, live with the same deploy. Groups shared before it get their 30 days from the first time they're opened after it.
