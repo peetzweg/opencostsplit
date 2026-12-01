@@ -1,6 +1,6 @@
 # Dogfooding the kit: the cost-split app
 
-Written 2026-11-26. `apps/costsplit` ("Open Cost Split", https://costsplit.phil-czek.workers.dev) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
+Written 2026-11-26. `apps/costsplit` ([Open Cost Split](https://opencostsplit.app), https://app.opencostsplit.app) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
 
 The app was built in two sessions. The first was cut off before it committed or wrote anything down, so the quirks it hit are reconstructed here from its kit diff and from the app code that works around the kit. The second session reviewed, finished, tested and deployed.
 
@@ -55,7 +55,7 @@ What was unclear, wrong or missing while building from it. Fixed in the README u
 - **Still missing:** a "what a screen needs" walk-through. The README lists the functions, and `apps/todo/src/App.tsx` "has every screen once" in one 600-line file. What an app author wants is the list of states each screen must handle: a group that isn't on this device, `denied` (removed or deleted, with the local copy still readable), a watcher, a local-only space, a claim link versus an invite versus a device link on the join screen, already being a member. The cost-split app's `Join.tsx` and `GroupScreen.tsx` handle them; the README should name them.
 - **Still missing:** offline behaviour of the HTTP calls. Making a link, joining, leaving and deleting need a connection and reject with a network error whose message is the browser's. Every caller in the app wraps them with `navigator.onLine ? e.message : "That needs a connection."`. The kit could throw one recognisable error.
 - **Still missing:** money. The README's `canApply` example uses `total` and `shares` without saying integers. An app that copies it and sends floats will pass the check on some devices and fail on others. One sentence would do: amounts are integers in minor units, and the server recomputes any derived split.
-- **Wrong for this machine, not for the README:** `pnpm dev` runs todo on 5173, which is otomo's port here. `NEXT.md` says so in its dev notes; the cost-split app uses 5175.
+- **Wrong for this machine, not for the README:** `pnpm dev` runs todo on 5173, which another dev server uses here. `NEXT.md` says so in its dev notes; the cost-split app uses 5175.
 - The "Start a new app" steps assume a separate repo. Inside this monorepo it's `workspace:*` and no `.npmrc`; `NEXT.md`'s plan said `cp -R ... ../cost-split`. Worth one line.
 
 ## What worked as documented
@@ -201,7 +201,7 @@ Three things the owner hit on a real iPhone, two of them only in the app install
 | What was seen | Cause | Fix |
 | --- | --- | --- |
 | Installed: a grey strip behind the clock, on every screen once a tray had been open | With the `default` status bar style iOS keeps the strip for itself and colours it from what's fixed at the top of the page. A tray's dimmed backdrop made it grey, and it stayed grey. (Round 3's fix, a gradient instead of a colour, only holds in Safari.) | `black-translucent`: the page reaches under the clock, so the strip *is* the page, in light and dark, and dims with it behind a tray. From iOS 26 the clock is drawn dark or light to suit. Before iOS 26 a translucent bar means white text, so there an inline script puts the style back to `default` |
-| Installed: "Add expense" cut off by the bottom of the screen | `--app-height` was the screen's height (874), from otomo, which is edge to edge. Here the page started under the system's strip and was 812 tall: the bottom 62 px of the app were off the screen, always | The screen's height only where the page really is edge to edge (there's a safe-area inset at the top, or the page is as tall as the screen); otherwise the page's own height |
+| Installed: "Add expense" cut off by the bottom of the screen | `--app-height` was the screen's height (874), from an earlier app that is edge to edge. Here the page started under the system's strip and was 812 tall: the bottom 62 px of the app were off the screen, always | The screen's height only where the page really is edge to edge (there's a safe-area inset at the top, or the page is as tall as the screen); otherwise the page's own height |
 | Installed: the tray didn't move for the keyboard; the field and "Next" were behind it | "Keyboard up" was `innerHeight - visualViewport.height - offsetTop > 80`. Installed, iOS shrinks `innerHeight` too and scrolls the page: 689 - 471 - 185 = 33 | The keyboard is up when a field has the caret and the visible area is clearly shorter than it was without one. Once up, it's up until the visible area is back |
 | Safari: with the keyboard up the tray was taller than the room above it, and "Next" was cut off | The tray's content had one size. 370 px of it in the 361 an iPhone 17 Pro leaves (350 on the owner's, with two keyboard languages), 271 on an iPhone SE | A tray measures its room and gives way in steps until it fits (below) |
 | A thick ring around the language row, off to one side, when its menu was tapped open | Safari counts a tapped `<select>` as `:focus-visible`; the ring was drawn on the label, which is narrower than the grey cell | A ring only while someone is using the keyboard (`data-keys` on `<html>`, set by Tab or a key outside a field, cleared by a touch or click). The row's ring is the row as it's seen: the cell's width, round where the cell is round |
@@ -224,7 +224,7 @@ What each phone gets, measured in the simulator:
 ### For the kit and the next apps
 
 - **Test the installed app, not just Safari.** They are different browsers in what matters here: the viewport's height, what the keyboard does to it, and who owns the status bar.
-- **`--app-height` from `screen.height` (otomo's fix) is only right edge to edge.** The starter's PWA base (open item 1) should carry the check, and `black-translucent`.
+- **`--app-height` from `screen.height` (an earlier app's fix) is only right edge to edge.** The starter's PWA base (open item 1) should carry the check, and `black-translucent`.
 - **`vite preview` with the Cloudflare plugin doesn't see a rebuild.** A build under a running preview server is answered with `index.html` for the new script's address, and the browser caches that for a year. Restart it after every build.
 - Not checked: any iOS before 26 (no simulator runtime here), and whether a copy already on a Home Screen picks up the new bar style on its own or has to be removed and added again. If the strip is still there after an update, re-adding it is the way.
 
@@ -268,7 +268,7 @@ Three changes, in the CHANGELOG under "Unreleased", with tests in both apps' e2e
 | Editors re-send a link to someone who has joined | `config.claimRole` (default `"admin"`, as before). Never for the owner, yourself, or someone an admin removed |
 | "Already on the list?" | The preview of an ordinary invite lists `placeholders`; `POST /join { as }` joins as one. Only a placeholder, only at or below the invite's role |
 
-And what it didn't need, on purpose: **one name everywhere is the app's rule, not the kit's.** otomo wants people free to be someone else in each group. The app does it with what's there (`store.spaces()`, `peekSpace`, `dispatch("member.name")`, `onSpacesChanged`), about 90 lines. Two things it had to work out that a helper would have to as well, if a second app ever wants this:
+And what it didn't need, on purpose: **one name everywhere is the app's rule, not the kit's.** Another app may want people free to be someone else in each group. The app does it with what's there (`store.spaces()`, `peekSpace`, `dispatch("member.name")`, `onSpacesChanged`), about 90 lines. Two things it had to work out that a helper would have to as well, if a second app ever wants this:
 - *Which name is the current one* when two of your devices disagree. The newest `member.name` you wrote in any group wins (ops carry their own time); this device's own stamp is only newer if the rename was made here.
 - *A group that only lives on this device* is renamed by a queued op like any other, and the op goes out when the group is first shared.
 
@@ -389,7 +389,7 @@ Production PWA checks: the manifest (standalone, `id: "/"`, icons from 64 to 512
 
 ```sh
 pnpm -F costsplit test
-pnpm -F costsplit exec vite --port 5175 --strictPort     # never 5173 (otomo) or 5174 (todo)
+pnpm -F costsplit exec vite --port 5175 --strictPort     # never 5173 (taken) or 5174 (todo)
 BASE=http://localhost:5175 pnpm -F costsplit e2e
 BASE=http://localhost:5175 SHOTS=1 pnpm -F costsplit ui  # SHOTS=1 rewrites apps/costsplit/docs/screens/
 BASE=http://localhost:5175 pnpm -F costsplit motion      # frame-by-frame sheets in /tmp/split-motion; WIDTH=1440 HEIGHT=900 for a desktop, TIERS=full, ONLY=save
@@ -397,8 +397,8 @@ pnpm -F costsplit exec playwright-core install firefox webkit   # once, for the 
 pnpm -F costsplit build && pnpm -F costsplit budget   # the size budget CI checks: script before first paint, precache
 pnpm -F costsplit perf                                 # the speed measurements of review 2026-11-28 (scripts/perf/README.md)
 pnpm -F costsplit run deploy
-BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit e2e
-BASE=https://costsplit.phil-czek.workers.dev pnpm -F costsplit ui
+BASE=https://app.opencostsplit.app pnpm -F costsplit e2e
+BASE=https://app.opencostsplit.app pnpm -F costsplit ui
 ```
 
 For the PWA checks locally: `pnpm -F costsplit build && pnpm -F costsplit exec vite preview --port 5175 --strictPort`.

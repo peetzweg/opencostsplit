@@ -18,7 +18,7 @@ What is open, in four layers:
 | --- | --- | --- |
 | **The spec** | Two documents: the wire protocol (`docs/protocol.md`, `spaces.v1`) and the app-level spec for cost splitting (`spec-draft.md`) | Public, versioned, free to implement, with test vectors |
 | **The reference core** | `apps/costsplit/src/core`: ops, reducer, validation, money, balances, settle-up. Plain TypeScript, no DOM | A published package under a permissive licence |
-| **The hosted endpoint** | Our Worker at `costsplit.phil-czek.workers.dev` | Other clients may use it, within published limits, with no promise of uptime |
+| **The hosted endpoint** | Our Worker at `app.opencostsplit.app` | Other clients may use it, within published limits, with no promise of uptime |
 | **Self-hosting** | The Worker plus the kit, deployable to anyone's Cloudflare account | Possible once the kit is installable without a private token |
 
 What is not open:
@@ -120,9 +120,9 @@ The pattern generalises exactly as far as an app has **small, structured, valida
 | --- | --- | --- |
 | Cost split | Yes | A handful of op kinds, strict rules, a well-understood domain, many existing apps to be compatible with in spirit |
 | Todo list | Yes, but nobody needs it | No one is asking for interoperable todo lists on our server |
-| otomo rides | Partly | Ride metadata, yes. Live positions and GPX files need the live channel and files, which do not exist yet |
-| Memory Mix | No, for now | Photos: storage cost and content liability on an open endpoint are a different order of problem |
-| Whiteboard | No, for now | Many tiny edits, needs snapshots, and no natural canonical data model |
+| Live positions | Partly | The plan, yes. Live positions and route files need the live channel and files, which do not exist yet |
+| Shared photos | No, for now | Storage cost and content liability on an open endpoint are a different order of problem |
+| A shared board | No, for now | Many tiny edits, needs snapshots, and no natural canonical data model |
 
 So: the **wire protocol is already generic** ("open spaces" is `docs/protocol.md` plus a licence). The **app-level spec is per app**, in the way AT Protocol separates the protocol from each app's lexicons. Do cost splitting alone first. Name ops so a second app can follow later without a rename (see the spec draft's open question on namespacing). Do not announce "Open Spaces" until a second app has a spec.
 
