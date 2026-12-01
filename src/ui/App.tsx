@@ -8,7 +8,10 @@ import { Home } from "./Home";
 import { Arrive, Join } from "./Join";
 import { Later, later } from "./later";
 import { Screen } from "./Screen";
-import { Trays } from "./trays";
+import { Tray, Trays } from "./trays";
+import { closeWelcome, Moved, MovedTray, MoveTray, moveTitle, welcome, WelcomeTray, welcomeTitle } from "./Move";
+import { moving, onOldOrigin } from "../platform/move";
+import { useStore } from "../platform/store";
 import { Toaster } from "./toast";
 
 // After the first paint (ui/later.tsx): what isn't on the first screen.
@@ -24,6 +27,8 @@ function Page({ route }: { route: Route }) {
       return <Join key={route.token} spaceId={route.spaceId} token={route.token} />;
     case "transfer":
       return <Arrive passes={route.passes} />;
+    case "moved":
+      return <Moved />;
     // Adding an expense and recording a payment are trays over the group they belong to; settings, a tray over the list.
     case "group":
       return <GroupScreen key={route.id} id={route.id} tab={route.tab} />;
@@ -95,7 +100,10 @@ export function App() {
   // to is beside it. With no group yet, or on the way in through a link, there's one thing to show.
   const wide = useWide();
   const { spaces } = useSpaces();
-  const paned = wide && route.name !== "join" && route.name !== "transfer" && Boolean(spaces?.length);
+  const paned = wide && route.name !== "join" && route.name !== "transfer" && route.name !== "moved" && Boolean(spaces?.length);
+  // The app moved to its own domain: on the old one, the move (or where it went); on the new one, after a move from a Home Screen, how to add it again.
+  const move = useStore(moving, (s) => s);
+  const welcoming = useStore(welcome, (s) => s.open) && route.name !== "moved";
   // The list's own address names no group: the pane keeps the one that was there, or shows the first.
   const shown = "id" in route ? route.id : (spaces?.find((s) => s.id === lastShownGroup()) ?? spaces?.[0])?.id;
   return (
@@ -125,6 +133,16 @@ export function App() {
           <Later key={key}>
             <PayTray id={route.id} from={route.from} to={route.to} amount={route.amount} paymentId={route.paymentId} />
           </Later>
+        )}
+        {onOldOrigin && move.offer && (
+          <Tray key="move" title={moveTitle()} onClose={() => moving.set({ offer: false })}>
+            {move.moved ? <MovedTray /> : <MoveTray onClose={() => moving.set({ offer: false })} />}
+          </Tray>
+        )}
+        {welcoming && (
+          <Tray key="welcome" title={welcomeTitle()} onClose={closeWelcome}>
+            <WelcomeTray />
+          </Tray>
         )}
       </Trays>
       <Toaster />

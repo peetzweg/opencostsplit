@@ -8,6 +8,7 @@ import "./platform/keys";
 import { keepHandoff, takeHandoffs } from "./platform/handoff";
 import { arrive } from "./platform/handover";
 import { swapAtBoot } from "./platform/pwa";
+import { leaveOldOrigin, onOldOrigin } from "./platform/move";
 import "./icon";
 import "./identity/me";
 import "./styles/index.css";
@@ -22,8 +23,9 @@ import { t } from "./i18n";
 // iOS only applies :active to what you touch once the page listens for touches at all.
 document.addEventListener("touchstart", () => {}, { passive: true });
 
+// On the address the app moved from, with nothing to move: the same address on the new one, and nothing drawn here.
 // A new version that was already waiting takes over before anything is drawn: only the page colour shows.
-if (!(await swapAtBoot())) {
+if (!(await leaveOldOrigin()) && !(await swapAtBoot())) {
   // Brought here by a handover to a new version: the app comes in like a fresh launch.
   arrive();
   createRoot(document.getElementById("root")!).render(
@@ -34,6 +36,7 @@ if (!(await swapAtBoot())) {
   // The trays, People, Settings, the install guide: fetched once the first screen is up and the page has a moment.
   preloadLater();
   // The groups go along when the app is added to the Home Screen on iOS: Safari keeps them ready, the app takes them.
-  keepHandoff(() => rulesToLink(taught.get().rules));
+  // (Not where the app used to live: that's not to be added to a Home Screen again.)
+  if (!onOldOrigin) keepHandoff(() => rulesToLink(taught.get().rules));
   takeHandoffs(acceptTransferLink, (n) => toast(t("safari.arrived", { n })));
 }

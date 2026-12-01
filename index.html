@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- First of all: on the address the app moved from (app.config.ts, OLD_HOSTS), a browser with nothing kept
+         there, or that has moved its groups already, goes to the same address on the new one, the part after
+         the # included (src/platform/move-link.ts). -->
+    <script>%MOVE_SCRIPT%</script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <!-- The page's colour before anything else has loaded: a launch, a reload and a handover to a new version
@@ -41,6 +45,7 @@
     <meta property="og:title" content="%APP_NAME%" />
     <meta property="og:description" content="%APP_DESCRIPTION%" />
     <meta property="og:url" content="%SITE_URL%/" />
+    <link rel="canonical" href="%SITE_URL%/" />
     <meta property="og:image" content="%OG_IMAGE%" />
     <meta property="og:image:type" content="%OG_IMAGE_TYPE%" />
     <meta property="og:image:width" content="%OG_IMAGE_WIDTH%" />

@@ -19,6 +19,8 @@ import { useStore } from "../platform/store";
 import { toast } from "./toast";
 import { Later, later } from "./later";
 import { Tray, Trays } from "./trays";
+import { MoveHint } from "./Move";
+import { moving, onOldOrigin } from "../platform/move";
 
 const SettingsTray = later(() => import("./Settings").then((m) => m.SettingsTray));
 const NewGroup = later(() => import("./NewGroup").then((m) => m.NewGroup));
@@ -233,7 +235,8 @@ export function Home({ settings = false, current }: { settings?: boolean; curren
           <PlusIcon size={18} /> {t("home.newGroup")}
         </button>
       )}
-      {spaces && !empty && <InstallHint onOpen={() => setTray("install")} />}
+      {/* Where the app used to live: not to be installed again, but moved from (platform/move.ts). */}
+      {spaces && onOldOrigin ? <MoveHint empty={empty} onOpen={() => moving.set({ offer: true })} /> : spaces && !empty && <InstallHint onOpen={() => setTray("install")} />}
       <Trays>
         {tray === "new" && (
           <Later key="new">

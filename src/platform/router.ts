@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { inviteFromLocation, transferFromLocation } from "@peetzweg/spaces-kit/client";
 import { isWide } from "./wide";
 import { readLocal, writeLocal } from "./local";
+import { MOVED_PATH } from "./move-link";
 
 export type Tab = "expenses" | "balances" | "activity";
 
@@ -15,7 +16,8 @@ export type Route =
   | { name: "settle"; id: string; from?: string; to?: string; mine?: boolean }
   | { name: "people"; id: string }
   | { name: "join"; spaceId: string; token: string }
-  | { name: "transfer"; passes: { spaceId: string; token: string }[] };
+  | { name: "transfer"; passes: { spaceId: string; token: string }[] }
+  | { name: "moved" };
 
 /** The address as a screen. Invite and transfer links are the kit's; the rest is `/g/<group>/…`. */
 export function currentRoute(): Route {
@@ -23,6 +25,8 @@ export function currentRoute(): Route {
   if (invite) return { name: "join", spaceId: invite.spaceId, token: invite.token };
   const passes = transferFromLocation();
   if (passes) return { name: "transfer", passes };
+  // The groups arriving from the address the app moved from (platform/move.ts).
+  if (location.pathname.replace(/\/+$/, "") === MOVED_PATH) return { name: "moved" };
   const [, first, id, section, sub] = location.pathname.split("/");
   if (first === "settings") return { name: "settings" };
   if (first !== "g" || !id) return { name: "home" };

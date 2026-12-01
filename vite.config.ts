@@ -5,7 +5,8 @@ import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { APP_DESCRIPTION, APP_NAME, OG_IMAGE, SITE_URL, THEME } from "./app.config";
+import { APP_DESCRIPTION, APP_NAME, OG_IMAGE, OLD_HOSTS, SITE_URL, THEME } from "./app.config";
+import { moveHeadScript } from "./src/platform/move-link";
 import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
 import { webManifest } from "./manifest.config";
 import { handoffHeadScript } from "@peetzweg/spaces-kit/handoff";
@@ -122,6 +123,7 @@ export default defineConfig({
             .replaceAll("%THEME_LIGHT%", THEME.light)
             .replaceAll("%THEME_DARK%", THEME.dark)
             .replaceAll("%SITE_URL%", SITE_URL)
+            .replace("%MOVE_SCRIPT%", moveHeadScript(OLD_HOSTS, SITE_URL))
             .replaceAll("%OG_IMAGE%", `${SITE_URL}${OG_IMAGE.file}?v=${ogHash()}`)
             .replaceAll("%OG_IMAGE_TYPE%", OG_IMAGE.type)
             .replaceAll("%OG_IMAGE_WIDTH%", String(OG_IMAGE.width))

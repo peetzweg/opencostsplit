@@ -7,10 +7,20 @@ export const APP_NAME = "Open Cost Split";
 export const APP_TAGLINE = "Shared expenses on an open protocol";
 export const APP_DESCRIPTION = "Split costs with friends: who paid, who owes whom, and the fewest payments to settle up. An open protocol: no accounts, no limits, works offline.";
 /**
- * Where the app lives: link previews need absolute addresses (og:image, og:url). Change it with the domain.
- * The picture is made by `pnpm og` (scripts/og.ts).
+ * Where the app lives: link previews need absolute addresses (og:image, og:url), and the CLI's server
+ * when it has none of its own. The picture is made by `pnpm og` (scripts/og.ts).
+ *
+ * Not to be changed lightly: each person's keys and groups are kept by the browser under this origin, so
+ * on another one everybody starts empty. A move needs a handover: OLD_HOSTS below, src/platform/move.ts,
+ * and handbook pwa/origin.md.
  */
-export const SITE_URL = "https://costsplit.phil-czek.workers.dev";
+export const SITE_URL = "https://app.opencostsplit.app";
+/**
+ * Where the app lived before (the same Worker answers there): a browser that has groups there is offered
+ * to move them to SITE_URL, one with none is sent on, links included (src/platform/move.ts).
+ * costsplit.phil-czek.workers.dev until 2026-12-01.
+ */
+export const OLD_HOSTS: readonly string[] = ["costsplit.phil-czek.workers.dev"];
 export const OG_IMAGE = {
   file: "/og.jpg",
   width: 1200,

@@ -15,6 +15,7 @@ import { DeviceLink } from "./share";
 import { Thing } from "./Thing";
 import { PasteLink } from "./PasteLink";
 import { FromSafari, installedOnIos } from "./FromSafari";
+import { onOldOrigin } from "../platform/move";
 import { toast } from "./toast";
 import { haptic } from "../platform/haptics";
 import { ChevronIcon, MinusIcon } from "./icons";
@@ -102,7 +103,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
             {/* On a Home Screen on iOS, Safari is another browser with groups of its own. */}
             {installedOnIos(installed) && row(t("safari.button"), () => setStep("safari"))}
             {row(t("settings.openInvite"), () => setStep("paste"))}
-            {!installed && row(installLabel(), () => (canPrompt ? void promptInstall() : setStep("install")))}
+            {!installed && !onOldOrigin && row(installLabel(), () => (canPrompt ? void promptInstall() : setStep("install")))}
             {persisted === false && typeof navigator.storage?.persist === "function" && row(t("settings.keep"), () => void navigator.storage.persist().then(refreshStorage), "")}
             {row(t(update === "ready" ? "settings.restart" : "settings.check"), () => (update === "ready" ? applyUpdate() : void checkForUpdate()), update === "checking" ? t("update.checking") : update === "current" ? t("update.current") : update === "failed" ? t("update.failed") : update === "ready" ? t("update.ready") : "")}
             {row(t("settings.about", { app: APP_NAME }), () => setStep("about"))}

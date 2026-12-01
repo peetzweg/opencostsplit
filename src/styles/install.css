@@ -21,6 +21,16 @@
   transition: opacity 140ms var(--ease-out);
 }
 
+/* Where the app used to live: the same banner, with no ×, since moving is the point (src/ui/Move.tsx). */
+.move-hint .hint-main {
+  padding-right: 16px;
+}
+
+/* An address in a sentence breaks before it, never inside it. */
+.nowrap {
+  white-space: nowrap;
+}
+
 .hint-main:active {
   opacity: 0.5;
 }
