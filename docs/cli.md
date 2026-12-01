@@ -4,7 +4,9 @@ Open Cost Split in a terminal: the same groups, the same core (`src/core`) and t
 
 ## Run it
 
-From `apps/costsplit`:
+Installed: `brew install peetzweg/tap/opencostsplit` (see [Homebrew and releases](#homebrew-and-releases)), then `costsplit` or `ocs`.
+
+From a checkout of this repo, after `pnpm install`:
 
 ```sh
 pnpm cli                     # the menu
@@ -99,7 +101,7 @@ ocs export "Lisbon trip" > lisbon.csv
 
 Only whoever added an expense or payment may change or delete it; the group's owner may too once that person has left or was removed (`mayChange` in `src/core/rules.ts`, the same rule the server applies). A payment can be deleted, not changed, as in the app. Leaving signs out every device of that member, the phone too: to take a group off one computer only, use `forget`.
 
-Data and keys live in `~/.costsplit` (or `$SPACES_DIR`). The server is `$SPACES_URL`, else the one this machine already uses (`~/.costsplit/server.txt`), else the one the first link points at, else the app's own, https://app.opencostsplit.app. The app's old address, https://costsplit.phil-czek.workers.dev, is the same server (one Worker answers at both): a `server.txt` that still says it is rewritten to the new one the next time the CLI runs, and links from either address are this machine's server. Nothing else changes: keys and groups are kept per directory and group, never per address (`currentServer` in `cli/groups.ts`, `cli/server.test.ts`).
+Data and keys live in `~/.costsplit` (or `$SPACES_DIR`). The server is `$SPACES_URL`, else the one this machine already uses (`~/.costsplit/server.txt`), else the one the first link points at, else the app's own, https://app.opencostsplit.app. The app's old address (`OLD_HOSTS` in `app.config.ts`) is the same server (one Worker answers at both): a `server.txt` that still says it is rewritten to the new one the next time the CLI runs, and links from either address are this machine's server. Nothing else changes: keys and groups are kept per directory and group, never per address (`currentServer` in `cli/groups.ts`, `cli/server.test.ts`).
 
 ## A single executable
 
@@ -110,6 +112,21 @@ The CLI is written to bundle into one file: one entry (`cli/index.ts`), no tsx a
 | **Bun** (1.3.14) | `pnpm cli:compile` (`bun build cli/index.ts --compile --minify`) | 61 MB | 24 MB |
 | Node SEA (24.22) | bundle to one CJS file (`bun build --target=node --format=cjs`, 131 KB), `node --experimental-sea-config`, copy `node`, `postject` the blob in, `codesign --sign -` | 116 MB | 39 MB |
 
-Bun is the one to ship: one step, half the size, and it cross-compiles (`--target=bun-darwin-arm64`, `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`) from one machine. Node's way needs a bundler first, a Node binary per platform, and re-signing on macOS. Nothing blocks either. Before a release: set a real `version` in `package.json` (it's `0.0.0`, and `--version` prints it).
+Bun is the one to ship: one step, half the size, and it cross-compiles (`--target=bun-darwin-arm64`, `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`) from one machine. Node's way needs a bundler first, a Node binary per platform, and re-signing on macOS. Nothing blocks either. `--version` prints `version` from `package.json` (1.0.0 at the first release), read at build time.
 
-**Homebrew (planned, not built):** `brew install opencostsplit` installs the binary as `costsplit` and `ocs` as a symlink to it (`bin.install "costsplit"; bin.install_symlink "costsplit" => "ocs"`). The name check reads argv[0], so `ocs` usage lines say `ocs`; checked with a symlink to both binaries. Homebrew has no `ocs` formula today.
+## Homebrew and releases
+
+```sh
+brew install peetzweg/tap/opencostsplit
+```
+
+That installs the binary as `costsplit` and `ocs` as a symlink to it (`bin.install "costsplit"; bin.install_symlink "costsplit" => "ocs"`). The name check reads argv[0], so `ocs` usage lines say `ocs`. The formula is in the owner's tap, [peetzweg/homebrew-tap](https://github.com/peetzweg/homebrew-tap), not homebrew-core: a plain `brew install opencostsplit` would need homebrew-core, whose notability rules a new project doesn't meet yet.
+
+A release is a version tag. Set `version` in `package.json`, commit, then `git tag v1.2.3 && git push origin v1.2.3`. `.github/workflows/release.yml` then:
+
+1. checks that the tag is `package.json`'s version, and runs the typecheck and unit tests;
+2. builds four binaries with `packaging/build.sh` (Bun, `--compile --minify`): `darwin-arm64` and `darwin-x64` on macOS, signed ad hoc there, `linux-x64` and `linux-arm64` on Linux (the x64 ones for Bun's `baseline` CPUs, so older machines run them too), and runs each one it can;
+3. attaches `costsplit-<version>-<platform>.tar.gz` (the binary and `LICENSE`) and `SHA256SUMS` to a GitHub Release;
+4. fills in `packaging/homebrew/opencostsplit.rb` with the version and checksums (`packaging/formula.mjs`) and commits it to the tap as `Formula/opencostsplit.rb`, with the repository secret `HOMEBREW_TAP_TOKEN` (a fine-grained token with Contents read and write on `peetzweg/homebrew-tap` only). Without the secret the Release is still made, and the run prints the formula to commit by hand.
+
+Homebrew downloads the archives from the Release without a token, so `brew install` works only once this repository is public. The formula was checked on 2026-12-01 by installing it from a local tap with `file://` archives built by `packaging/build.sh`: `brew style` is clean, `costsplit` and `ocs` land on the PATH, and `brew test` passes.
