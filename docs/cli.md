@@ -97,7 +97,7 @@ ocs export "Lisbon trip" > lisbon.csv
 
 Only whoever added an expense or payment may change or delete it; the group's owner may too once that person has left or was removed (`mayChange` in `src/core/rules.ts`, the same rule the server applies). A payment can be deleted, not changed, as in the app. Leaving signs out every device of that member, the phone too: to take a group off one computer only, use `forget`.
 
-Data and keys live in `~/.costsplit` (or `$SPACES_DIR`). The server is `$SPACES_URL`, else the one this machine already uses, else the one the first link points at, else the app's own.
+Data and keys live in `~/.costsplit` (or `$SPACES_DIR`). The server is `$SPACES_URL`, else the one this machine already uses (`~/.costsplit/server.txt`), else the one the first link points at, else the app's own, https://app.opencostsplit.app. The app's old address, https://costsplit.phil-czek.workers.dev, is the same server (one Worker answers at both): a `server.txt` that still says it is rewritten to the new one the next time the CLI runs, and links from either address are this machine's server. Nothing else changes: keys and groups are kept per directory and group, never per address (`currentServer` in `cli/groups.ts`, `cli/server.test.ts`).
 
 ## A single executable
 

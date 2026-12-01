@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { configure, openSpace, parseLink, peekSpace, store, type LocalSpace, type SpaceClient } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { fileStorage } from "@peetzweg/spaces-kit/node";
-import { SITE_URL } from "../app.config.ts";
+import { OLD_HOSTS, SITE_URL } from "../app.config.ts";
 import { balances, currencyDigits, currencyOf, formatMoney, groupReducer, mayChange, parseAmount, settle, totals, type Activity, type Expense, type ExpenseDraft, type GroupState, type Payment } from "../src/core/index.ts";
 import { CliError, NAME, usage } from "./args.ts";
 import { aside, done, waiting } from "./ui.ts";
@@ -16,12 +16,35 @@ import { aside, done, waiting } from "./ui.ts";
 export const dir = process.env.SPACES_DIR ?? join(homedir(), ".costsplit");
 const serverFile = join(dir, "server.txt");
 
-function savedServer() {
+/**
+ * Where the app lived before (app.config.ts, OLD_HOSTS) is the same server as where it lives now: one Worker
+ * answers at both. Keys and groups are kept per directory and space, never per address, so a machine's groups
+ * there are its groups here. An old address, saved or in a pasted link, is read as today's.
+ */
+export const currentServer = (url: string) => {
+  const trimmed = url.trim().replace(/\/+$/, "");
   try {
-    return readFileSync(serverFile, "utf8").trim() || undefined;
+    return OLD_HOSTS.includes(new URL(trimmed).host) ? SITE_URL : trimmed;
+  } catch {
+    return trimmed;
+  }
+};
+
+/** The server this machine uses, if it has one. Saved as the app's old address, it's written down again as today's, quietly. */
+function savedServer() {
+  let saved: string | undefined;
+  try {
+    saved = readFileSync(serverFile, "utf8").trim() || undefined;
   } catch {
     return undefined;
   }
+  if (!saved || currentServer(saved) === saved) return saved;
+  try {
+    writeFileSync(serverFile, currentServer(saved));
+  } catch {
+    // Read-only: still today's address for this run.
+  }
+  return currentServer(saved);
 }
 
 /**
@@ -32,7 +55,8 @@ function savedServer() {
 export function setUp({ link, keep = false }: { link?: string; keep?: boolean } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const saved = savedServer();
-  const linked = link ? parseLink(link)?.origin : undefined;
+  const origin = link ? parseLink(link)?.origin : undefined;
+  const linked = origin && currentServer(origin);
   if (!process.env.SPACES_URL && saved && linked && saved !== linked)
     throw new CliError(`That link is for ${linked}, and this machine's groups are on ${saved}. For another server, use another directory: SPACES_DIR=~/.costsplit-other`);
   const baseUrl = process.env.SPACES_URL ?? saved ?? linked ?? SITE_URL;
