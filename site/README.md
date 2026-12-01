@@ -20,8 +20,8 @@ pnpm site:preview   # dist/ on http://localhost:5292
 | `src/main.ts` | Motion and presses only: things rising into view, the boop, the typed name, settling up, the install guide (loaded when its section is near), copy |
 | `public/` | `CNAME`, `robots.txt`, `sitemap.xml`, copied as they are |
 | `404.html` | GitHub Pages serves it for any unknown address. A link to the app opened here by mistake (`/join/…#secret`, `/transfer#…`) goes on to the app, secret and all, before anything else runs, and the analytics tag is never added to such an address |
-| `pages.workflow.yml` | The GitHub Actions workflow, to go to `.github/workflows/pages.yml` in the public repo |
 | `scripts/check.ts` | `pnpm site:check` |
+| `../.github/workflows/pages.yml` | Builds, checks and publishes it on every push to `main` that touches it |
 
 Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 3 KB gzipped) and the install guide (`@peetzweg/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`.
 
@@ -52,7 +52,7 @@ Every claim on the page, and why it's true. Change the code, check this table.
 | The secret sits after the `#` and never ends up in a server's logs | Links are `/join/<id>#<token>`; a fragment is never sent in a request line |
 | Export any group as a CSV | "Export as CSV" under People, for every member (`src/ui/people/PeopleScreen.tsx`); the CLI's `export` |
 | spaces.v1: JSON over HTTPS and one WebSocket, written down for any language | `docs/protocol.md` |
-| A web frontend of your own, a bot, a script opens the same groups | The API answers pages on any origin (CORS: `handleSpacesApi`, protocol "Calling from a web page"); `apps/todo/scripts/e2e-cors.ts` creates, joins and syncs from a page on another origin. The CLI does it from a terminal (`cli/index.ts`); the protocol ends with a minimal client |
+| A web frontend of your own, a bot, a script opens the same groups | The API answers pages on any origin (CORS: `handleSpacesApi`, protocol "Calling from a web page"); spaces-kit's `apps/todo/scripts/e2e-cors.ts` creates, joins and syncs from a page on another origin. The CLI does it from a terminal (`cli/index.ts`); the protocol ends with a minimal client |
 | The app has no analytics and sets no cookies | Nothing of the kind in `src/`, `worker/` or `index.html`; the protocol has no cookies |
 | This page counts visits, without cookies | The owner's Plausible tag, cookieless |
 | Records, not money | Nothing in the app moves money |
@@ -71,10 +71,10 @@ These are true when the landing page goes live with the move, not today:
 ### Left out, because they aren't true or can't be checked
 
 - **End-to-end encryption**, or "the server can't read your expenses". It can and must, to validate.
-- **Self-hosting**: the kit is private and needs a GitHub Packages token, and the server is Cloudflare-only.
+- **Self-hosting**: the kit isn't on npm yet (this repo carries a packed copy in `vendor/`), and the server is Cloudflare-only.
 - **"Your data, only on your device"**: the server keeps each shared group's history.
-- **"No limits"** (the app's manifest description says it): the kit has limits (ops per group, groups per hour per address).
-- **Uptime or retention**: deliberately not promised (`docs/opencostsplit/README.md`, "Never"). The unused rule says when a group is removed, not that any other is kept forever.
+- **"No limits"**: the kit has limits (ops per group, groups per hour per address). The app's manifest and page description said it until 2026-12-01; they don't any more.
+- **Uptime or retention**: deliberately not promised (`docs/open-protocol.md`, "Never"). The unused rule says when a group is removed, not that any other is kept forever.
 
 ## Hosting
 
@@ -98,7 +98,7 @@ One-time steps:
    | CNAME | `www` | `peetzweg.github.io` |
 
    With `www` pointing at Pages, GitHub redirects `www.opencostsplit.app` to the apex. Leave `app` to the Worker. If there's a CAA record, it must allow `letsencrypt.org`.
-3. **In the public repo**: put `pages.workflow.yml` at `.github/workflows/pages.yml`. Settings → Pages → Source: **GitHub Actions**. Custom domain: `opencostsplit.app` (the build's `CNAME` says the same).
+3. **Once the repo is public**: Settings → Pages → Source: **GitHub Actions** (the workflow is `.github/workflows/pages.yml`; it skips itself while the repo is private, so run it once by hand after this step). Custom domain: `opencostsplit.app` (the build's `CNAME` says the same).
 4. **Enforce HTTPS** in Settings → Pages, once the box can be ticked. `.app` is on the browsers' HSTS preload list: the site only ever opens over https, so it is **unreachable until GitHub has issued its certificate**, usually minutes to an hour after DNS resolves. Plain http doesn't work at any point.
 5. After the first deploy: `curl -sI https://opencostsplit.app/ | head -1`, `curl -s -A 'WhatsApp/2' https://opencostsplit.app/ | grep og:` and `curl -sI https://opencostsplit.app/og.jpg`.
 

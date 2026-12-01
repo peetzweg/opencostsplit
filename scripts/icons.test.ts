@@ -1,6 +1,5 @@
 // The icons and the link preview picture as committed (made by `pnpm icons` and `pnpm og`): the mistakes
-// that once shipped fail here, in CI, before anyone sees them on a phone (handbook design/icons.md,
-// pwa/link-previews.md).
+// that once shipped fail here, in CI, before anyone sees them on a phone.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

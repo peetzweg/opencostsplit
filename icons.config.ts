@@ -11,7 +11,7 @@ export type IconId = (typeof ICONS)[number];
 export const DEFAULT_ICON: IconId = "basque";
 export const isIcon = (id: unknown): id is IconId => typeof id === "string" && (ICONS as readonly string[]).includes(id);
 
-/** The Wikipedia squircle, x⁴ + y⁴ = r⁴, in a 0–1 box: wherever we clip the icon ourselves (handbook design/icons.md). */
+/** The Wikipedia squircle, x⁴ + y⁴ = r⁴, in a 0–1 box: wherever we clip the icon ourselves. */
 export const SQUIRCLE =
   "M0.500000,1.000000 C0.719097,1.000000,0.840896,1.000000,0.920448,0.920448 C1.000000,0.840896,1.000000,0.719097,1.000000,0.500000 C1.000000,0.280903,1.000000,0.159104,0.920448,0.079552 C0.840896,0.000000,0.719097,0.000000,0.500000,0.000000 C0.280903,0.000000,0.159104,0.000000,0.079552,0.079552 C0.000000,0.159104,0.000000,0.280903,0.000000,0.500000 C0.000000,0.719097,0.000000,0.840896,0.079552,0.920448 C0.159104,1.000000,0.280903,1.000000,0.500000,1.000000Z";
 

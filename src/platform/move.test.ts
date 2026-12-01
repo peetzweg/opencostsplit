@@ -11,14 +11,14 @@ const A = "0123456789abcdef0123456789abcdef";
 const B = "fedcba9876543210fedcba9876543210";
 
 /**
- * Every origin the app has lived at, oldest first. A local-first PWA's origin is part of its data (handbook
- * pwa/origin.md): the browser keeps each person's keys and groups under it. Changing SITE_URL is a move, and
+ * Every origin the app has lived at, oldest first. A local-first PWA's origin is part of its data: the
+ * browser keeps each person's keys and groups under it. Changing SITE_URL is a move, and
  * this list is where it's admitted: add the new origin here, the old one to OLD_HOSTS, and keep the old one served.
  */
 const LIVED_AT = ["https://costsplit.phil-czek.workers.dev", "https://app.opencostsplit.app"];
 
 test("the app lives where it last moved to, and every address it lived at before hands over to it", () => {
-  assert.equal(SITE_URL, LIVED_AT.at(-1), "SITE_URL changed: that is a move (handbook pwa/origin.md). Add it to LIVED_AT, and the old host to OLD_HOSTS");
+  assert.equal(SITE_URL, LIVED_AT.at(-1), "SITE_URL changed: that is a move. Add it to LIVED_AT, and the old host to OLD_HOSTS");
   for (const before of LIVED_AT.slice(0, -1)) assert.ok(OLD_HOSTS.includes(new URL(before).host), `${before} isn't in OLD_HOSTS: its people's groups would be left there`);
   assert.ok(!OLD_HOSTS.includes(new URL(SITE_URL).host), "never moves away from where it lives");
 });

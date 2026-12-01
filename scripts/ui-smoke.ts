@@ -1100,7 +1100,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   if (engine !== "Firefox") say("an amount can be pasted", (await figure(page, "amount")) === "1234.56", await figure(page, "amount"));
   await page.keyboard.press("Escape");
 
-  // Every amount the pad takes, the keyboard takes too: real key events, in each engine (handbook pwa/keyboard.md).
+  // Every amount the pad takes, the keyboard takes too: real key events, in each engine.
   // 1. A new expense's amount.
   await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
   await tray(page).waitFor();
@@ -1721,7 +1721,7 @@ if (sw) {
   const others = await Promise.all(["mandarin", "new-york", "no-bake"].map((id) => fetch(`${BASE}/manifest-${id}.webmanifest`).then((r) => r.json() as Promise<Record<string, any>>, () => undefined)));
   check("…and one per other icon, the same app in each", others.every((m, i) => m?.id === "/" && m.name === manifest?.name && m.icons?.every((x: any) => x.src.startsWith(`/icons/${["mandarin", "new-york", "no-bake"][i]}/`))));
   // Chrome on Android paints an installed app's navigation bar with the manifest's theme_color, in light and dark alike
-  // (handbook pwa/android-standalone.md): none of them has one, and the launch screen is the light page.
+  // (manifest.config.ts): none of them has one, and the launch screen is the light page.
   check("no manifest has a theme_color (it would be the bar behind Android's gesture handle, light and dark), and each starts on the light page", [manifest, ...others].every((m) => m && !("theme_color" in m) && m.background_color === "#ffffff"), [manifest, ...others].map((m) => [m?.theme_color, m?.background_color]));
   const icon = await fetch(`${BASE}/icons/basque/apple-touch-icon.png`);
   check("the icons exist", icon.ok && icon.headers.get("content-type") === "image/png");

@@ -50,7 +50,7 @@ body {
   color: inherit;
 }
 
-/* As in the app (handbook design/principles.md): on a touch-only phone, plain text isn't selected by a long
+/* As in the app: on a touch-only phone, plain text isn't selected by a long
    press, because iOS would draw that selection in its own tint. What's meant to be copied is a field. */
 @media (hover: none) and (pointer: coarse) {
   body {

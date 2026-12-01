@@ -4,7 +4,7 @@
 // whether anything is left behind when the interaction is over.
 //   BASE=http://localhost:5175 pnpm motion            sheets go to /tmp/split-motion/<tier>/<nn-name>.png
 //   TIERS=full,light,none  ONLY=save  WIDTH=1440 HEIGHT=900
-// The checklist this serves is in docs/dogfood-costsplit.md ("Animation checklist").
+// The checklist this serves is in docs/dogfood-spaces-kit.md ("Animation checklist").
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";

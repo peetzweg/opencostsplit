@@ -5,14 +5,14 @@
  */
 export const APP_NAME = "Open Cost Split";
 export const APP_TAGLINE = "Shared expenses on an open protocol";
-export const APP_DESCRIPTION = "Split costs with friends: who paid, who owes whom, and the fewest payments to settle up. An open protocol: no accounts, no limits, works offline.";
+export const APP_DESCRIPTION = "Split costs with friends: who paid, who owes whom, and the fewest payments to settle up. An open protocol: no accounts, works offline.";
 /**
  * Where the app lives: link previews need absolute addresses (og:image, og:url), and the CLI's server
  * when it has none of its own. The picture is made by `pnpm og` (scripts/og.ts).
  *
  * Not to be changed lightly: each person's keys and groups are kept by the browser under this origin, so
- * on another one everybody starts empty. A move needs a handover: OLD_HOSTS below, src/platform/move.ts,
- * and handbook pwa/origin.md.
+ * on another one everybody starts empty. A local-first PWA's origin is part of its data: a move needs a
+ * handover, OLD_HOSTS below and src/platform/move.ts.
  */
 export const SITE_URL = "https://app.opencostsplit.app";
 /**

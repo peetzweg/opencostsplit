@@ -1,6 +1,6 @@
 // The system's bars are the page's: installed, the strip under the clock and the one behind the gesture
 // handle take the page's colour in light and dark, and nothing the app draws hides behind either.
-// Handbook pwa/android-standalone.md and pwa/ios-standalone.md; the UI suite checks the built manifests.
+// The UI suite checks the built manifests.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

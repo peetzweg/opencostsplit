@@ -34,7 +34,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
   --display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  /* A strong ease-out for everything, and the iOS sheet curve for big moves. (From bookblitz.) */
+  /* A strong ease-out for everything, and the iOS sheet curve for big moves. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   /* A spring that goes past and comes back, for things let go of. Before Safari 17.2: one overshoot. */

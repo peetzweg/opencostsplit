@@ -1,6 +1,6 @@
 # Dogfooding the kit: the cost-split app
 
-Written 2026-11-26. `apps/costsplit` ([Open Cost Split](https://opencostsplit.app), https://app.opencostsplit.app) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps (otomo rides, Memory Mix, the calendar whiteboard).
+Written 2026-11-26. `apps/costsplit` ([Open Cost Split](https://opencostsplit.app), https://app.opencostsplit.app) is the first real app on `@peetzweg/spaces-kit`. This is what building it turned up: what the kit got in the way of, what was changed, and what is still open for the next apps on the kit. It was written in the spaces-kit repo, so its paths are relative to that monorepo (`apps/costsplit` is this repo's root).
 
 The app was built in two sessions. The first was cut off before it committed or wrote anything down, so the quirks it hit are reconstructed here from its kit diff and from the app code that works around the kit. The second session reviewed, finished, tested and deployed.
 
@@ -28,7 +28,7 @@ After these: `apps/todo`'s suites pass unchanged, and so does `scripts/check-sta
 
 Ordered by how soon the next app will trip over it.
 
-1. **The starter has no PWA.** `docs/NEXT.md` says every app loads with no network, but `templates/starter` has no service worker, manifest, icons, update flow, install hint or full-height layout. The cost-split app copied a few hundred lines for it from otomo and bookblitz (`vite.config.ts`, `pwa-assets.config.ts`, `src/platform/pwa.ts`, `src/platform/viewport.ts`, the install hint, `public/_headers`, the base of `styles.css`). The next three apps will copy them again. They belong in the starter, or in a `templates/pwa` that the starter includes.
+1. **The starter has no PWA.** `docs/NEXT.md` says every app loads with no network, but `templates/starter` has no service worker, manifest, icons, update flow, install hint or full-height layout. The cost-split app copied a few hundred lines for it from earlier PWAs (`vite.config.ts`, `pwa-assets.config.ts`, `src/platform/pwa.ts`, `src/platform/viewport.ts`, the install hint, `public/_headers`, the base of `styles.css`). The next three apps will copy them again. They belong in the starter, or in a `templates/pwa` that the starter includes.
 2. **A client never closes.** `openSpace` keeps one `SpaceClient` per space for the life of the page, socket included; only `forgetSpace` lets go of it, and `useSpace` doesn't on unmount. Open ten groups in a session and ten sockets stay open. It also makes `peekSpace` half an answer: a group that was never opened on this device (it arrived through a transfer link) has nothing stored to peek at, and one that others changed shows what this device last saw. The app now opens the 20 newest shared groups from the list screen, which is correct and wasteful. Wanted: reference-counted clients that close a while after the last subscriber leaves, or a one-shot "catch up and close". Snapshots (already on the roadmap) would make a cheap HTTP summary possible.
 3. **Done (2026-11-28):** the space writes `member.join` and `member.claim` into the log when someone comes in or moves to a new device (`docs/protocol.md`, "Joins and claims in the log"); the feed reads the member list only for joins from before. Was: **Joining isn't an op.** Leaving writes `member.remove` to the log; joining, claiming and adding a device happen over HTTP and leave no trace in it. The activity feed has to invent "Bob joined" from `member.joinedAt` (`activityFeed` in `core/ops.ts`), and cannot say when a placeholder was claimed at all: `joinedAt` is when the name was added. A `member.join` op written by the server would fix both; old reducers skip unknown kinds.
 4. **`space.role` is unset in a local-only space.** `view.members` already lists the device as owner, but `view.space.role` is `undefined` until the space is shared, so the app has `space.shared ? space.role : "owner"`. The README now says so; the kit should just set it.
@@ -164,7 +164,7 @@ English, German and Spanish, with `intl-messageformat` and one typed dictionary 
 
 ### Fields nobody knows
 
-Closed: `docs/opencostsplit/spec-draft.md`, section 11. One finding for the kit: `canApply` is the only place an app can bound what goes into its log, and nothing in the README says an app should check for unknown fields. The todo example doesn't. One sentence, and one line in the example, would do.
+Closed: `docs/spec.md`, section 11. One finding for the kit: `canApply` is the only place an app can bound what goes into its log, and nothing in the README says an app should check for unknown fields. The todo example doesn't. One sentence, and one line in the example, would do.
 
 ### Everyone else's balance
 

@@ -1,7 +1,7 @@
 /**
  * Our own objects, from the finished 1024 px masters to what the app ships (`pnpm objects <masters>`):
  *
- *   pnpm --filter costsplit objects ~/.t3/scratch/2026-11-02-hey-i-have-a-question-27ab131a/notes/objects-v1
+ *   pnpm objects path/to/masters
  *
  * The masters folder holds batch1/, batch2/, … with `<concept>--<variant>.png` in each (subfolders such
  * as old-clay/ are superseded and skipped). A picture in a later batch replaces the same one in an

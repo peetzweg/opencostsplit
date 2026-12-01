@@ -1,7 +1,7 @@
 /* ---------- Toast ---------- */
 
 /* A pill at the top, the page's colours turned round. A transition, not keyframes: a new toast
-   replacing an old one retargets instead of restarting. (From bookblitz.) */
+   replacing an old one retargets instead of restarting. */
 .toast {
   position: absolute;
   z-index: 50;

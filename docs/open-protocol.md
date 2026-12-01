@@ -1,6 +1,6 @@
 # Open Cost Split: the cost-split data and sync as an open protocol
 
-Status: exploration, nothing built. Written 2026-11-26. Name: **Open Cost Split**, for the protocol and the app alike, at opencostsplit.app (decided 2026-11-27). Why not "Open Split" is in [`names.md`](names.md): it is taken three times over. A first draft of the spec is in [`spec-draft.md`](spec-draft.md).
+Status: exploration, nothing built. Written 2026-11-26. Name: **Open Cost Split**, for the protocol and the app alike, at opencostsplit.app (decided 2026-11-27). Why not "Open Split" is in [`names.md`](names.md): it is taken three times over. A first draft of the spec is in [`spec.md`](spec.md).
 
 ## In short
 
@@ -16,7 +16,7 @@ What is open, in four layers:
 
 | Layer | What it is | Open means |
 | --- | --- | --- |
-| **The spec** | Two documents: the wire protocol (`docs/protocol.md`, `spaces.v1`) and the app-level spec for cost splitting (`spec-draft.md`) | Public, versioned, free to implement, with test vectors |
+| **The spec** | Two documents: the wire protocol (`docs/protocol.md`, `spaces.v1`) and the app-level spec for cost splitting (`spec.md`) | Public, versioned, free to implement, with test vectors |
 | **The reference core** | `apps/costsplit/src/core`: ops, reducer, validation, money, balances, settle-up. Plain TypeScript, no DOM | A published package under a permissive licence |
 | **The hosted endpoint** | Our Worker at `app.opencostsplit.app` | Other clients may use it, within published limits, with no promise of uptime |
 | **Self-hosting** | The Worker plus the kit, deployable to anyone's Cloudflare account | Possible once the kit is installable without a private token |
@@ -46,10 +46,10 @@ Ordered by how much each one blocks an outside implementer.
 
 | # | Change | Today | Needed |
 | --- | --- | --- | --- |
-| 1 | **App-level spec** | The rules exist only as TypeScript and comments | `spec-draft.md` finished: op kinds, body schemas, money and rounding, balances, settle-up, the icon field, unknown fields. Every "open question" in it decided |
+| 1 | **App-level spec** | The rules exist only as TypeScript and comments | `spec.md` finished: op kinds, body schemas, money and rounding, balances, settle-up, the icon field, unknown fields. Every "open question" in it decided |
 | 2 | **Conformance suite** | 31 unit tests tied to our code | Language-neutral JSON vectors: `(total, weights, seed) → owed`, `ops → balances`, `balances → transfers`, `op + context → accept / reject`. Our own tests run from the same files. This is what makes "compatible" checkable instead of claimed |
 | 3 | **JSON Schema** | None | One schema per op body, generated from or checked against `parseExpense` / `parsePayment`. Schemas catch shape; the vectors catch arithmetic. Both are needed |
-| 4 | **Unknown fields** | **Done 2026-11-26.** A body has exactly the fields the spec lists; anything else is refused. One optional object `x` (1 KB per op, short keys) holds a client's own data, and the fold merges it across edits, so a client that ignores it cannot drop it (`parseExtension`, `mergeExtension` in `core/ops.ts`; `spec-draft.md` section 11) | Nothing more. Test vectors for it belong in the conformance suite (item 2) |
+| 4 | **Unknown fields** | **Done 2026-11-26.** A body has exactly the fields the spec lists; anything else is refused. One optional object `x` (1 KB per op, short keys) holds a client's own data, and the fold merges it across edits, so a client that ignores it cannot drop it (`parseExtension`, `mergeExtension` in `core/ops.ts`; `spec.md` section 11) | Nothing more. Test vectors for it belong in the conformance suite (item 2) |
 | 5 | **Licence and packaging** | The kit is `UNLICENSED`, private, on GitHub Packages behind a token. No `LICENSE` file | Spec under CC BY 4.0. Core and vectors under MIT or Apache-2.0, published to npm. The kit can stay private for step one; it must be public for self-hosting |
 | 6 | **CORS** | None sent; the API is same-origin only (README, "Not in 1.0") | `Access-Control-Allow-Origin: *` on `/api/spaces/*` with `Authorization` allowed. Safe here because there are no cookies: a foreign page can only use keys it already holds. The socket is not subject to CORS but needs the same thought about the `Origin` header |
 | 7 | **Links that survive a foreign frontend** | A link is `<origin>/join/<spaceId>#<token>`: the origin is both the server and the app | A third-party frontend on its own domain needs to say which server a group lives on. See "A group on someone else's server" |
@@ -192,7 +192,7 @@ Facts below were checked on the web on 2026-11-26 unless marked otherwise.
 
 Small and in order. Each one leaves the repo better even if the next never happens.
 
-1. Decide the open questions marked in `spec-draft.md` (unknown fields, currency digits, icon ids, edit-without-icon, kind namespacing).
+1. Decide the open questions marked in `spec.md` (unknown fields, currency digits, icon ids, edit-without-icon, kind namespacing).
 2. Move the arithmetic cases from `core.test.ts` into JSON vector files (`split`, `fold`, `balances`, `settle`, `canApply`) and make the test file read them.
 3. Change `parseExpense` and `parsePayment` to reject, or strip before storing, fields the spec does not name. Add vectors for it.
 4. Pin currency digits in the spec and in `core/money.ts`.

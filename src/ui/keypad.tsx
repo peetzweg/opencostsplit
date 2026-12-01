@@ -10,7 +10,7 @@ export { padKey, press, type Key } from "./pad";
  * The app's own number pad, in place of the system keyboard: always there, the same on every phone,
  * and the amount above it never jumps. A key answers the moment it's touched, not on release.
  *
- * A real keyboard types into it as well, wherever the pad is (handbook pwa/keyboard.md): digits, the
+ * A real keyboard types into it as well, wherever the pad is: digits, the
  * number pad's digits, either decimal mark, Backspace and Delete, and a pasted amount (`onPaste`). The
  * key on screen gives as its key on the keyboard goes down, so it's plain where the typing went. Those
  * keys are the pad's and nothing else's: Safari doesn't go back a page on Backspace.

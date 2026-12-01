@@ -91,7 +91,7 @@ The participants are the keys of `owed`. The **seed** is the expense's id: the o
 
 Any other mode is refused ("unknown kind of split; update the app").
 
-A client that cannot edit a mode (the reference web app no longer offers `shares`, `docs/dogfood-costsplit.md`, round 3) MUST still fold and display it.
+A client that cannot edit a mode (the reference web app no longer offers `shares`, `docs/dogfood-spaces-kit.md`, round 3) MUST still fold and display it.
 
 ### 3.3 Payment body
 
@@ -109,7 +109,7 @@ Source: `PaymentBody`, `parsePayment` in `core/ops.ts`.
 
 The reference app shows it only when a per-device switch is on, and knows twenty ids (`src/identity/animals.ts`); a member with no avatar, or one the client doesn't know, gets a picture derived from their id. A client MAY ignore this kind entirely. It may be withdrawn: don't build on it.
 
-Why an op and not a field of the member: the kit's member list has no place for app data, and joining happens over HTTP, not as an op. So the avatar follows as the member's first op after joining, and for a moment a new member has none. A member field in the kit would arrive with the join and be visible in an invite's preview; it would also be one more thing every kit app carries. If the experiment stays, that is the cleaner home (`docs/dogfood-costsplit.md`, round 5).
+Why an op and not a field of the member: the kit's member list has no place for app data, and joining happens over HTTP, not as an op. So the avatar follows as the member's first op after joining, and for a moment a new member has none. A member field in the kit would arrive with the join and be visible in an invite's preview; it would also be one more thing every kit app carries. If the experiment stays, that is the cleaner home (`docs/dogfood-spaces-kit.md`, round 5).
 
 ### 3.4 Remove and edit references
 

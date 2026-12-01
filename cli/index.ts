@@ -29,8 +29,8 @@
 // Data and keys live in ~/.costsplit (or $SPACES_DIR). The server is $SPACES_URL, else the one this
 // machine already uses, else the one the first link points at, else the app's own (app.config.ts).
 //
-// Installing: `pnpm cli` from apps/costsplit runs it with tsx. As `costsplit` and `ocs` on your PATH (both
-// `bin` entries in package.json point at cli/costsplit.mjs), from apps/costsplit:
+// Installing: `pnpm cli` from this repo runs it with tsx. As `costsplit` and `ocs` on your PATH (both
+// `bin` entries in package.json point at cli/costsplit.mjs), from this repo:
 //   ln -sf "$PWD/cli/costsplit.mjs" ~/.local/bin/costsplit && ln -sf "$PWD/cli/costsplit.mjs" ~/.local/bin/ocs
 // This file is the one entry, and nothing at runtime needs tsx or a path into the repo, so it compiles
 // into one executable: `pnpm cli:compile` (Bun) makes cli/build/costsplit and an `ocs` symlink. A

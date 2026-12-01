@@ -108,7 +108,7 @@ export default defineConfig({
     // cooldown before an update may take over (src/platform/updates.ts). Never set for production.
     __AWAY_MS__: process.env.OCS_AWAY_MS ? String(Number(process.env.OCS_AWAY_MS)) : "undefined",
   },
-  // Reachable over Tailscale for phone testing, as in otomo.
+  // Reachable over Tailscale for phone testing.
   server: { allowedHosts: [".ts.net"] },
   plugins: [
     react(),

@@ -1,4 +1,4 @@
-/** A light tap from the phone's vibration motor, where the browser lets a page have one. (From bookblitz.) */
+/** A light tap from the phone's vibration motor, where the browser lets a page have one. */
 export function haptic() {
   // Android (and anything else with the Vibration API).
   if (typeof navigator.vibrate === "function") {

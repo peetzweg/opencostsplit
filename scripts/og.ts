@@ -25,7 +25,7 @@ const OG = OG_IMAGE;
 /**
  * How big the cake is drawn (px of the 1200 × 630), never over the master's 1024. Its wedge ends above X's
  * 2:1 crop (15 px off the bottom) and inside the middle 630 × 630, which a square thumbnail would show. The
- * name sits beside it, in the wide picture every app here shows large (handbook pwa/link-previews.md).
+ * name sits beside it, in the wide picture that WhatsApp, iMessage and the rest show large.
  */
 const ART = 640;
 const ART_LEFT = 0;

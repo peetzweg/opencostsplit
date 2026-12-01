@@ -18,7 +18,7 @@ root.appendChild(inset);
  * Installed on an iPhone, the app fills the screen edge to edge (the status bar is translucent, see
  * index.html). iOS doesn't always agree: the viewport (and, on some versions, the viewport units too)
  * can come out shorter than the screen, leaving an empty strip at the bottom. Installed and edge to
- * edge, the screen's own height is the one number that's always right, so the app takes that. (From otomo.)
+ * edge, the screen's own height is the one number that's always right, so the app takes that.
  *
  * Only then. Where iOS keeps the status bar to itself and starts the page below it (the "default" bar
  * style: a copy installed before round 6 may keep it, and older systems have it, see index.html), the

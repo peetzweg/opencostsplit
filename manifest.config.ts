@@ -13,7 +13,7 @@ import { iconFiles, type IconId } from "./icons.config";
  * both (#faf8fe and #0d0e12 on a stock Pixel). The status bar takes the page's theme-color meta tags.
  * Where Chrome lets an installed app draw to the edges (viewport-fit=cover, WebAppShortEdgesCutoutMode)
  * there is no bar at all, and the page's own safe-area padding keeps everything above the handle.
- * Handbook pwa/android-standalone.md; checked by scripts/system-bars.test.ts and the UI suite.
+ * Checked by scripts/system-bars.test.ts and the UI suite.
  */
 export const webManifest = (id: IconId) => {
   const files = iconFiles(id);

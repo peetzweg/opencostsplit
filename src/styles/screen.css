@@ -7,7 +7,7 @@
   margin: 0 auto;
 }
 
-/* The bar: clear at the top of the page, a blurred material with a hairline once something is under it. (From bookblitz.) */
+/* The bar: clear at the top of the page, a blurred material with a hairline once something is under it. */
 .nav {
   position: absolute;
   z-index: 5;

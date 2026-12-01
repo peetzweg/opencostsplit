@@ -1,6 +1,6 @@
 /**
  * Checks the built landing page (`pnpm site:build && pnpm site:check`): what GitHub Pages needs, link previews
- * as the handbook has them (pwa/link-previews.md), the analytics tag where it belongs and nowhere a secret
+ * that WhatsApp, iMessage, Slack and the rest read, the analytics tag where it belongs and nowhere a secret
  * could be, and nothing of the app's bundle. Exits 1 on the first run with a failure; prints every check.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

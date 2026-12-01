@@ -14,7 +14,7 @@
  * the tray is asked for. Only installed, only on Android: in a tab the theme colour is the browser's own
  * toolbar, which a tray doesn't cover, and on a computer the title bar, which neither does.
  *
- * Handbook pwa/android-standalone.md. Checked by the UI suite (a tray, the handover, light and dark).
+ * Checked by the UI suite (a tray, the handover, light and dark).
  */
 
 import { standalone } from "./viewport";

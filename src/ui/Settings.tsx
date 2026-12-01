@@ -135,7 +135,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
       {step === "pictures" && <YourPictures />}
       {step === "about" && (
         <div className="about">
-          {/* Which build this is sits behind a long press: nobody needs it until something is wrong. (From otomo.) */}
+          {/* Which build this is sits behind a long press: nobody needs it until something is wrong. */}
           <button
             aria-label={t("about.hold", { app: APP_NAME })}
             onPointerDown={() => (press.current = setTimeout(() => setBuild(true), 600))}

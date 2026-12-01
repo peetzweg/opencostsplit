@@ -5,7 +5,7 @@
   // Where the app lives: https://app.opencostsplit.app (SITE_URL in app.config.ts), a Custom Domain of this
   // same Worker (wrangler deploy makes its DNS record and certificate). The workers.dev address stays on:
   // it is where the app lived until 2026-12-01, and every browser's groups there are moved from it (src/platform/move.ts).
-  // Handbook pwa/origin.md: a local-first PWA's origin is part of its data.
+  // A local-first PWA's origin is part of its data: the browser keeps each person's keys and groups under it.
   "routes": [{ "pattern": "app.opencostsplit.app", "custom_domain": true }],
   "workers_dev": true,
   "main": "./worker/index.ts",
