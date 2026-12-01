@@ -5,14 +5,19 @@
   "description": "Open Cost Split: shared expenses for groups, offline first. The first real app on spaces-kit.",
   "author": "peetzweg <phil.czek@gmail.com>",
   "type": "module",
+  "bin": {
+    "costsplit": "./cli/costsplit.mjs",
+    "ocs": "./cli/costsplit.mjs"
+  },
   "scripts": {
     "dev": "vite --host",
     "build": "pnpm typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p cli",
-    "test": "tsx --import @peetzweg/spaces-kit/testing/register --test --test-force-exit src/platform/*.test.ts src/core/*.test.ts src/i18n/*.test.ts src/ui/*.test.ts src/pictures/*.test.ts src/identity/*.test.ts src/view/*.test.ts worker/*.test.ts scripts/*.test.ts",
+    "test": "tsx --import @peetzweg/spaces-kit/testing/register --test --test-force-exit cli/*.test.ts src/platform/*.test.ts src/core/*.test.ts src/i18n/*.test.ts src/ui/*.test.ts src/pictures/*.test.ts src/identity/*.test.ts src/view/*.test.ts worker/*.test.ts scripts/*.test.ts",
     "deploy": "pnpm build && wrangler deploy",
     "cli": "tsx cli/index.ts",
-    "e2e": "tsx scripts/e2e.ts",
+    "cli:compile": "bun build cli/index.ts --compile --minify --outfile cli/build/costsplit && ln -sf costsplit cli/build/ocs",
+    "e2e": "tsx scripts/e2e.ts && tsx scripts/e2e-cli.ts",
     "ui": "tsx scripts/ui-smoke.ts",
     "handover": "tsx scripts/handover.ts",
     "budget": "tsx scripts/budget.ts",
@@ -23,6 +28,7 @@
     "objects": "tsx scripts/objects.ts"
   },
   "dependencies": {
+    "@clack/prompts": "^1.9.0",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@number-flow/react": "^0.6.2",
     "@peetzweg/install-guide": "workspace:*",

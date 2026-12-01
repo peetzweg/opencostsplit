@@ -4,3 +4,5 @@ dist
 .dev.vars
 .env*
 *.local
+cli/build
+__pycache__
