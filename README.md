@@ -63,8 +63,6 @@ ocs                                      # or just a menu
 
 It asks for whatever is missing when you're at a terminal, and never asks in a script (`--json` on every command). Everything it does: [docs/cli.md](docs/cli.md).
 
-> The Homebrew formula arrives with the first release. Until then, run the CLI from a checkout: `pnpm install && pnpm cli`.
-
 ## Support
 
 It's free. If Open Cost Split saved you a spreadsheet, or an awkward talk about money, you can chip in for the domain and the server: **[Support on Ko-fi](https://ko-fi.com/peetzweg)**. It keeps it running and free for everyone, including the people who can't.

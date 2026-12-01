@@ -26,7 +26,7 @@ export const SITE = {
    * really works; then set it to true.
    */
   cli: {
-    ready: false,
+    ready: true,
     install: "brew install peetzweg/tap/opencostsplit",
     command: "costsplit",
     alias: "ocs",
