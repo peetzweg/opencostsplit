@@ -5,8 +5,10 @@
 // made with `device`), and Anna's.
 //   BASE=http://localhost:5175 pnpm e2e        (runs after scripts/e2e.ts)
 //   CLI_BIN=/path/to/costsplit BASE=… tsx scripts/e2e-cli.ts   the same against a compiled binary (docs/cli.md)
-// Creates one group and deletes it again.
+// Creates one group and deletes it again; then, from a made-up address (through a small proxy that says
+// so), three more and a fourth over the limit, and deletes those.
 import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,9 +58,20 @@ console.log(`CLI against ${BASE}\n`);
 
 // A group, an invite, someone joining ------------------------------------------------------------------
 const made = await phil.run(["new", G, "--currency", "chf", "--name", "Phil", "--json"]);
-check("new: a group with a title, a currency and your name, on the server at once", made.code === 0 && made.json?.title === G && made.json.currency === "CHF" && made.json.shared === true && made.err === "", made);
+check("new: a group with a title, a currency and your name, on the server at once", made.code === 0 && made.json?.title === G && made.json.currency === "CHF" && made.json.shared === true, made);
 if (made.code !== 0) process.exit(1);
 const groupId: string = made.json.id;
+const DAY = 24 * 60 * 60 * 1000;
+const in30 = (iso: unknown) => typeof iso === "string" && Math.abs(Date.parse(iso) - (Date.now() + 30 * DAY)) < 5 * 60 * 1000;
+check("new says that a group nobody uses is removed after 30 days (stderr), and --json has the date", /removed after 30 days/.test(made.err) && in30(made.json.expiresAt), made);
+const listedUnused = await phil.run(["ls"]);
+check("ls: an unused group says when it's removed unless used", new RegExp(`${groupId.slice(0, 8)}  ${G}  CHF  \\(owner; removed \\d{4}-\\d{2}-\\d{2} unless used\\)`).test(listedUnused.out) && /removed 30 days after it was shared/.test(listedUnused.err), listedUnused);
+const listedJson = await phil.run(["ls", "--json"]);
+check("ls --json: expiresAt", in30(listedJson.json?.[0]?.expiresAt), listedJson.json);
+const shownUnused = await phil.run(["show", G]);
+check("show: says when, and how to keep it", /will be removed on \d{4}-\d{2}-\d{2} \(in (29|30) days\)\. Invite someone/.test(shownUnused.out), shownUnused.out);
+const shownJson = await phil.run(["show", G, "--json"]);
+check("show --json: expiresAt and standing", in30(shownJson.json?.expiresAt) && shownJson.json.standing === "member", shownJson.json);
 const missing = await phil.run(["new", "--json"]);
 check("new without a title, from a script: exit code 2, nothing on stdout", missing.code === 2 && missing.out === "" && /Give it a title/.test(missing.err), missing);
 
@@ -68,6 +81,8 @@ const unnamed = await anna.run(["join", invite.json.url]);
 check("join from a script without --name: exit code 2, saying who invited you and how to join", unnamed.code === 2 && /Phil invited you to "Road trip"/.test(unnamed.err) && /--name/.test(unnamed.err), unnamed);
 const joined = await anna.run(["join", "-", "--name", "Anna", "--json"], invite.json.url + "\n");
 check("join - takes the link on stdin (pbpaste | costsplit join -)", joined.code === 0 && joined.json?.added?.[0]?.id === groupId && joined.json.added[0].role === "editor", joined);
+const kept = await phil.run(["show", G, "--json"]);
+check("once someone has joined, the group is kept: no date any more", kept.code === 0 && kept.json?.expiresAt === null && !/will be removed/.test((await phil.run(["show", G])).out), kept.json);
 const used = await anna.run(["join", invite.json.url, "--name", "Anna"]);
 check("a personal link that was used: it says so, exit code 1 (or it's already yours: 0)", used.code === 0 || (used.code === 1 && /already used/.test(used.err)), used);
 
@@ -160,6 +175,40 @@ check("the owner can't just leave: exit code 2, saying --delete", owner.code ===
 const deleted = await phil.run(["leave", G, "--delete", "--yes", "--json"]);
 check("leave --delete --yes: the group deleted for everyone", deleted.code === 0 && deleted.json?.result === "deleted" && (await phil.run(["ls", "--json"])).json?.length === 0, deleted);
 
-for (const m of [phil, anna, phone]) rmSync(m.dir, { recursive: true, force: true });
+// New groups from one address: 3 an hour --------------------------------------------------------------------
+// The dev server doesn't count this machine (loopback), so a proxy says the requests come from a made-up
+// address. Behind Cloudflare the header is the real address and can't be set by a client.
+const address = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+const proxy = createServer(async (req, res) => {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string" && k !== "host" && k !== "connection") headers.set(k, v);
+  headers.set("cf-connecting-ip", address);
+  const answer = await fetch(BASE + req.url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
+  res.writeHead(answer.status, Object.fromEntries(answer.headers));
+  res.end(Buffer.from(await answer.arrayBuffer()));
+});
+await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+const busy = machine(false);
+busy.env.SPACES_URL = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+const three: string[] = [];
+for (let i = 1; i <= 3; i++) {
+  const r = await busy.run(["new", `Busy ${i}`, "--name", "Bo", "--json"]);
+  if (r.json?.shared) three.push(r.json.id);
+}
+check("three new groups in an hour from one address go on the server", three.length === 3, three);
+const fourth = await busy.run(["new", "Busy 4", "--name", "Bo", "--json"]);
+check(
+  "a fourth: made on this machine, and it says calmly how long to wait (exit 0)",
+  fourth.code === 0 && fourth.json?.shared === false && fourth.json.waitMinutes > 0 && fourth.json.waitMinutes <= 60 && new RegExp(`You can make another group in ${fourth.json.waitMinutes} minutes?\\. This one is on this machine until then`).test(fourth.err) && !/Error|429|too many/i.test(fourth.err),
+  fourth,
+);
+const fourthInvite = await busy.run(["invite", "Busy 4"]);
+check("inviting to it meanwhile: exit 1, the same wait, the group kept", fourthInvite.code === 1 && /You can make another group in \d+ minutes?\. This group stays on this machine/.test(fourthInvite.err) && (await busy.run(["ls", "--json"])).json?.some((g: { title: string; standing: string }) => g.title === "Busy 4" && g.standing === "local"), fourthInvite);
+for (const id of three) await busy.run(["leave", id.slice(0, 8), "--delete", "--yes"]);
+proxy.close();
+
+for (const m of [phil, anna, phone, busy]) rmSync(m.dir, { recursive: true, force: true });
 console.log(`\n${failures ? `❌ ${failures} of ${checks} failed` : `✅ all ${checks} passed`}`);
 process.exit(failures ? 1 : 0);

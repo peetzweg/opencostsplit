@@ -11,6 +11,7 @@ import { useGroup } from "./group";
 import { PeopleIcon, PlusIcon } from "../icons";
 import { NewerNeeded } from "../Newer";
 import { Rejected } from "./Rejected";
+import { Unused } from "./Unused";
 import { Hero } from "./Hero";
 import { Expenses } from "./Expenses";
 import { Balances } from "./Balances";
@@ -83,12 +84,13 @@ export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; 
     >
       {space.denied && (
         <div className="notice">
-          <p>{t(space.denied === "deleted" ? "group.deleted" : space.denied === "replaced" ? "group.signedOut" : "group.noAccess")}</p>
+          <p>{t(space.denied === "unused" ? "group.unused.deleted" : space.denied === "deleted" ? "group.deleted" : space.denied === "replaced" ? "group.signedOut" : "group.noAccess")}</p>
           <button className="text-button" onClick={() => void forgetSpace(id).then(() => go("/", { replace: true }))}>
             {t("group.forget")}
           </button>
         </div>
       )}
+      <Unused group={group} id={id} />
       <Rejected group={group} />
       {started && <Hero group={group} fade={settled} />}
       <Status group={group} />

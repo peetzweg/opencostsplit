@@ -54,6 +54,8 @@ It never asks when stdin or stdout isn't a terminal, with `--no-input`, with `--
 - stdout carries results only; anything said along the way (offline, a link's note) goes to stderr.
 - `rm`, `leave` and `forget` need `--yes`; deleting a group you own needs `leave --delete --yes`.
 - `link -` and `join -` read the link from stdin.
+- **Unused groups.** A shared group that nobody joins and nothing is added to is removed by the server 30 days after it was shared (the protocol's "Unused spaces"). `new` says so; `ls` and `show` say when, while it's unused; `ls --json`, `show --json` and `new --json` have `expiresAt` (ISO 8601, `null` once it's used or for a group only on this machine). Once removed, `ls` says "removed: nobody used it", `standing` is `removed`, and `forget` lets it go.
+- **New groups from one address: 3 an hour.** Over it, `new` still makes the group, on this machine (exit 0, `shared: false`, `waitMinutes` in `--json`), and says "You can make another group in 23 minutes"; it goes to the server with its first `invite`. An `invite` before then exits 1 with the same wait.
 
 | Exit code | Means |
 |---|---|

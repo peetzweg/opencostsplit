@@ -11,6 +11,7 @@ import { balanceOf } from "./balance.ts";
 import { heroOf } from "./hero.ts";
 import { REASONS, rejectedWhat, rejectedWhy } from "./rejected.ts";
 import { headlineOf, summaryOf } from "./summary.ts";
+import { SOON_DAYS, daysLeft, unusedUntil } from "./unused.ts";
 
 const [ANNA, BOB, CARL] = ["anna-000", "bob-0000", "carl-000"] as const;
 const expense = (id: string, date: string, createdAt: number, amount = 900, payer: string = ANNA, owed: Record<string, number> = { [ANNA]: amount / 3, [BOB]: amount / 3, [CARL]: amount / 3 }) => ({ id, date, createdAt, amount, payer, owed, description: id }) as unknown as Expense;
@@ -168,6 +169,7 @@ test("headline: denied, signed out and view-only come before any balance", () =>
   assert.deepEqual(headlineOf({ denied: "removed" }, sum), { key: "home.row.denied" });
   assert.deepEqual(headlineOf({ denied: "deleted" }, sum), { key: "home.row.denied" });
   assert.deepEqual(headlineOf({ denied: "replaced" }, sum), { key: "home.row.signedOut" });
+  assert.deepEqual(headlineOf({ denied: "unused" }, sum), { key: "home.row.unused" }, "removed for being unused says so");
   assert.deepEqual(headlineOf({ viewToken: "v" }, sum), { key: "home.row.view" });
 });
 
@@ -223,4 +225,29 @@ test("refused: every sentence the rules can refuse with has a message, in Englis
 test("refused: the split sentence is the one parseExpense really says", () => {
   const body = draftExpense({ description: "Taxi", amount: 900, payer: ANNA, date: "2026-11-01", split: { mode: "equal", among: [ANNA, BOB] } }, "e1") as unknown as Record<string, unknown>;
   assert.equal(parseExpense({ ...body, split: { mode: "by-moonlight" } }, "e1", "add"), REFUSED.split);
+});
+
+// ---- unused groups (protocol, "Unused spaces") ----
+
+test("unusedUntil: only a shared group that nobody joined and nothing was added to has a date", () => {
+  const at = Date.now() + 10 * 24 * 3600 * 1000;
+  const me = { id: "me", name: "Me", role: "owner", status: "active", joinedAt: 0 } as const;
+  const space = { id: "g", title: "Trip", shared: true, me: "me", expiresAt: at, createdAt: 0 };
+  assert.equal(unusedUntil(space, [me], 0), at);
+  assert.equal(unusedUntil({ ...space, shared: false }, [me], 0), undefined, "only on this device: never removed");
+  assert.equal(unusedUntil(space, [me], 1), undefined, "an entry, sent or not");
+  assert.equal(unusedUntil(space, [me, { ...me, id: "ann", role: "editor", status: "placeholder" }], 0), at, "a name added is setup");
+  assert.equal(unusedUntil(space, [me, { ...me, id: "ann", role: "editor", status: "active" }], 0), undefined, "someone joined");
+  assert.equal(unusedUntil(space, [me, { ...me, id: "ann", role: "editor", status: "left" }], 0), undefined, "…and left again");
+  assert.equal(unusedUntil({ ...space, denied: "unused" }, [me], 0), undefined);
+  assert.equal(unusedUntil({ ...space, expiresAt: undefined }, [me], 0), undefined);
+});
+
+test("daysLeft counts calendar days here: today 0, tomorrow 1", () => {
+  const noon = new Date(2026, 11, 1, 12).getTime();
+  assert.equal(daysLeft(new Date(2026, 11, 1, 23).getTime(), noon), 0);
+  assert.equal(daysLeft(new Date(2026, 11, 2, 1).getTime(), noon), 1);
+  assert.equal(daysLeft(new Date(2026, 11, 31, 9).getTime(), noon), 30);
+  assert.equal(daysLeft(noon - 1000, noon), 0, "never below zero");
+  assert.equal(SOON_DAYS, 3);
 });

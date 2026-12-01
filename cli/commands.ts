@@ -5,12 +5,12 @@
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, joinSpace, lastName, leaveSpace, parseLink, publishSpace, store, uid, type LocalSpace } from "@peetzweg/spaces-kit/client";
+import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "@peetzweg/spaces-kit/client";
 import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { deviceCurrency } from "../src/core/currencies.ts";
-import { balances, currencyOf, draftExpense, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
+import { balances, currencyOf, draftExpense, groupReducer, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
 import { CliError, EXIT, flagText, NAME, usage, type Parsed } from "./args.ts";
-import { amountOf, balancesText, canWrite, currency, describe, entry, find, groupJson, meOf, mine, money, myBalance, nameOf, open, parseSplit, present, send, settleText, setUp, showText, standing, who, type Client } from "./groups.ts";
+import { amountOf, balancesText, canWrite, currency, describe, entry, find, groupJson, meOf, mine, money, myBalance, nameOf, open, parseSplit, present, removedAt, send, settleText, setUp, showText, standing, unusedText, who, type Client } from "./groups.ts";
 import { ask, aside, data, done, inFrame, mode, need, onInterrupt, say, waiting, type Choice } from "./ui.ts";
 
 type Flags = Parsed["flags"];
@@ -123,12 +123,22 @@ async function link(command: "link" | "join", args: string[], flags: Flags) {
 
 // ---- groups ----
 
+/** The server's limit on new groups from one address, said as a wait. */
+const waitText = (minutes: number) => `You can make another group in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+
 async function ls() {
   setUp();
   const spaces = await store.spaces();
   if (!spaces.length && !mode.json) aside(`No groups on this machine yet. Add yours with: ${NAME} link '<url>'`);
-  for (const s of spaces) say(`${s.id.slice(0, 8)}  ${s.title}  ${currencyOf(s.info)}  (${s.denied ? "no access" : s.viewToken ? "watching" : (s.role ?? "local")})`);
-  data(await Promise.all(spaces.map(async (s) => ({ id: s.id, title: s.title, currency: currencyOf(s.info), role: s.role ?? null, standing: standing(s), me: s.me ?? null, balance: s.me && !s.denied ? await myBalance(s) : null }))));
+  // When an unused group will be removed, read from this machine's copy (what it hasn't sent counts too).
+  const until = await Promise.all(spaces.map(async (s) => (s.expiresAt ? await peekSpace(s.id, groupReducer).then((p) => p && removedAt(s, p.members, p.state)) : undefined)));
+  for (const [i, s] of spaces.entries()) {
+    const where = s.denied === "unused" ? "removed: nobody used it" : s.denied ? "no access" : s.viewToken ? "watching" : (s.role ?? "local");
+    const unused = unusedText(until[i], { short: true });
+    say(`${s.id.slice(0, 8)}  ${s.title}  ${currencyOf(s.info)}  (${where}${unused ? `; ${unused}` : ""})`);
+  }
+  if (until.some((at) => at !== undefined) && !mode.json) aside("A group nobody joins or adds anything to is removed 30 days after it was shared.");
+  data(await Promise.all(spaces.map(async (s, i) => ({ id: s.id, title: s.title, currency: currencyOf(s.info), role: s.role ?? null, standing: standing(s), me: s.me ?? null, balance: s.me && !s.denied ? await myBalance(s) : null, expiresAt: until[i] === undefined ? null : new Date(until[i]!).toISOString() }))));
 }
 
 async function newGroup(args: string[], flags: Flags) {
@@ -146,13 +156,18 @@ async function newGroup(args: string[], flags: Flags) {
   const space = await createLocalSpace(title.slice(0, 120), { info: { currency: code }, name });
   lastName.set(name);
   // On the server at once, so it can be shared and handed to your phone; offline, it waits until an invite.
+  let limit: { minutes: number } | undefined;
   const shared = await waiting("Creating", publishSpace(space.id, name)).then(
     () => true,
-    () => false,
+    (e: unknown) => ((limit = isCreateLimit(e)), false),
   );
   done(`created  ${space.id.slice(0, 8)}  ${space.title}  ${code}`);
-  if (!shared) aside("Made on this machine only (no connection): it goes to the server with the first invite.");
-  data({ id: space.id, title: space.title, currency: code, name, shared });
+  // Over the limit on new groups from this address: not a failure, the group is here; it waits.
+  if (limit) aside(`${waitText(limit.minutes)} This one is on this machine until then: it goes to the server with its first invite.`);
+  else if (!shared) aside("Made on this machine only (no connection): it goes to the server with the first invite.");
+  else aside("A group nobody joins or adds anything to is removed after 30 days.");
+  const expiresAt = (await store.space(space.id))?.expiresAt;
+  data({ id: space.id, title: space.title, currency: code, name, shared, expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null, ...(limit ? { waitMinutes: limit.minutes } : {}) });
 }
 
 async function show(args: string[]) {
@@ -382,7 +397,10 @@ async function invite(args: string[], flags: Flags) {
   const made = await waiting(
     "Making the link",
     (async () => {
-      await publishSpace(space.id, space.name);
+      await publishSpace(space.id, space.name).catch((e: unknown) => {
+        const limit = isCreateLimit(e);
+        throw limit ? new CliError(`${waitText(limit.minutes)} This group stays on this machine until then.`) : e;
+      });
       // Someone added a moment ago has to have reached the server before a link can be made for them.
       if (target && client.view.pending > 0) await client.whenSynced(8000);
       return createInvite(space.id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) });

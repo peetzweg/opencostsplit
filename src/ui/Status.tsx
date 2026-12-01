@@ -11,7 +11,8 @@ import type { Group } from "./group/group";
 export function Status({ group }: { group: Pick<Group, "status" | "pending" | "space" | "watching"> }) {
   const { status, pending, space, watching } = group;
   const waiting = space?.shared ? pending : 0;
-  const text = status === "denied" ? t("sync.denied") : watching ? t("sync.view") : undefined;
+  // A group that was removed for being unused says so in its own notice: "No access" would be wrong.
+  const text = status === "denied" ? (space?.denied === "unused" ? undefined : t("sync.denied")) : watching ? t("sync.view") : undefined;
   return (
     <p className="status" data-status={status} data-pending={waiting} hidden={!text}>
       {text}

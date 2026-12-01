@@ -23,6 +23,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   const [currency, setCurrency] = useState(() => deviceCurrency(readLocal("split.currency")));
   const [step, setStep] = useState<"form" | "currency">("form");
   const choice = useRef<HTMLButtonElement>(null);
+  const roomy = useRoomy();
   const backFromPicker = useRef(false);
 
   // Back from the currency, with a keyboard: on the row that opened it.
@@ -70,8 +71,32 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           <button className="button primary big" disabled={!title.trim() || !name.trim()}>
             {t("newGroup.create")}
           </button>
+          {/* Said where a group is made: the server removes one nobody uses (protocol, "Unused spaces"). */}
+          {roomy && (
+            <p className="footnote center" data-expiry-note>
+              {t("newGroup.expiry")}
+            </p>
+          )}
         </form>
       )}
     </Tray>
   );
+}
+
+/**
+ * Whether there's room for a line more under the button: not on a small phone with the keyboard up,
+ * where the form and "Create group" have to fit above it without scrolling (UI check 18c). There, the
+ * line is back once the keyboard goes down, and the group says it again, with its date, once shared.
+ */
+function useRoomy() {
+  const measure = () => typeof visualViewport === "undefined" || !visualViewport || visualViewport.height >= 360 || !document.documentElement.classList.contains("keyboard-up");
+  const [roomy, setRoomy] = useState(measure);
+  useEffect(() => {
+    const update = () => setRoomy(measure());
+    visualViewport?.addEventListener("resize", update);
+    const watch = new MutationObserver(update);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => (visualViewport?.removeEventListener("resize", update), watch.disconnect());
+  }, []);
+  return roomy;
 }

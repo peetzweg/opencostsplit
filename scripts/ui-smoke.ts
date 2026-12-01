@@ -3,7 +3,7 @@
 // balances that agree everywhere, an offline edit that syncs later, a refused change that's shown,
 // settling up, a view-only link, another device, export. Against a built app it also checks the PWA:
 // manifest, service worker, and loading with no network.
-//   BASE=http://localhost:5175 pnpm ui            SHOTS=1 also saves screenshots to docs/screens/
+//   BASE=http://localhost:5175 pnpm ui            SHOTS=1 also saves screenshots to docs/screens/ (SHOTS=/a/folder: there)
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,7 +13,8 @@ import { chromium, firefox, webkit, type Browser, type BrowserContext, type Loca
 // where the language doesn't say (an "en-US" phone in Berlin starts in euros, core/currencies.ts).
 process.env.TZ = "UTC";
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
-const SHOTS = process.env.SHOTS ? join(import.meta.dirname, "../docs/screens") : undefined;
+// SHOTS=1: into docs/screens; SHOTS=/some/folder: there instead, leaving the committed ones as they are.
+const SHOTS = process.env.SHOTS ? (process.env.SHOTS.includes("/") ? process.env.SHOTS : join(import.meta.dirname, "../docs/screens")) : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let failures = 0;
 let checks = 0;
@@ -2723,6 +2724,77 @@ const NAMED = "window.__name = (f) => f";
       await context.close();
     }
   }
+}
+
+// 18i. Unused groups: said where a group is made, while it's unused, more plainly in its last days, and once gone ----
+// The server deletes a shared group nobody joined or added anything to after 30 days (protocol, "Unused
+// spaces"). The last days are seen with the page's clock moved on; the deletion with the server's answers
+// for it (a socket closed 4004, and `GET /ws` saying `deleted`, `why: unused`), since the alarm takes a month.
+{
+  const dana = await device("dana");
+  await dana.goto(BASE + "/");
+  await dana.getByRole("button", { name: "New group" }).click();
+  check("where a group is made: one short line that an unused group is removed after 30 days", await visible(dana, "Once shared, a group that nobody joins or uses is removed after 30 days."));
+  await dana.getByLabel("What's it for?").fill("Ski weekend");
+  await dana.getByLabel("Your name").fill("Dana");
+  await shot(dana, "unused-create");
+  await dana.getByRole("button", { name: "Create group" }).click();
+  await statusIs(dana, "local");
+  check("a group only on this device says nothing about being removed", (await dana.locator("[data-unused]").count()) === 0);
+  const groupId = new URL(dana.url()).pathname.split("/")[2]!;
+
+  // Over the limit on new groups from this network: said calmly, in minutes, and the group stays here.
+  await dana.route(new RegExp(`/api/spaces/${groupId}$`), (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 429, headers: { "Retry-After": "1370" }, json: { error: "too many new spaces", retryAfter: 1370 } }) : r.fallback()));
+  await people(dana);
+  await inviteWith(dana, "One person");
+  const wait = tray(dana).getByText("You can share another new group in 23 minutes. Until then, this one stays on this device.");
+  check("over the limit: how long to wait, as a quiet note, not in red", (await seen(wait.waitFor({ timeout: 8000 }))) && (await wait.evaluate((el) => el.className)) === "footnote", await wait.evaluate((el) => el.className).catch(() => "none"));
+  await shot(dana, "unused-limit");
+  await dana.unroute(new RegExp(`/api/spaces/${groupId}$`));
+  await closeSheet(dana);
+
+  await inviteWith(dana, "One person");
+  await linkFromSheet(dana);
+  await closeSheet(dana);
+  await backButton(dana);
+  await statusIs(dana, "live");
+  const quiet = dana.locator('[data-unused="quiet"]');
+  check("shared and unused: a quiet line with the day it will be removed, and how to keep it", (await seen(quiet.waitFor({ timeout: 8000 }))) && /will be removed on (\w+ \d{1,2}|\d{1,2} \w+)\. Share it or add an expense to keep it\./.test(await quiet.innerText()), await quiet.innerText().catch(() => ""));
+  await shot(dana, "unused-quiet");
+
+  // Its last days: the page's clock two days before.
+  const expiresAt = await dana.evaluate(
+    (id) =>
+      new Promise<number>((resolve) => {
+        const open = indexedDB.open("spaces-kit");
+        open.onsuccess = () => {
+          const get = open.result.transaction("spaces").objectStore("spaces").get(id);
+          get.onsuccess = () => resolve(get.result?.expiresAt ?? 0);
+        };
+      }),
+    groupId,
+  );
+  check("the date is the server's, 30 days from sharing", Math.abs(expiresAt - (Date.now() + 30 * 24 * 3600 * 1000)) < 10 * 60 * 1000, expiresAt);
+  await dana.clock.setFixedTime(expiresAt - 2 * 24 * 3600 * 1000 - 3600 * 1000);
+  await dana.reload();
+  const soon = dana.locator('[data-unused="soon"]');
+  check("in its last days it's a notice: in 2 days, and how to keep it", (await seen(soon.waitFor({ timeout: 8000 }))) && /will be removed in 2 days, because nobody has joined or added anything/.test(await soon.innerText()), await soon.innerText().catch(() => ""));
+  check("…with the way to share it right there", (await soon.getByRole("button", { name: "Share it" }).count()) === 1);
+  await shot(dana, "unused-soon");
+  await dana.clock.setFixedTime(Date.now());
+
+  // Deleted by the server for being unused: the device says so, and lets the person let it go.
+  await dana.routeWebSocket(new RegExp(`/api/spaces/${groupId}/ws`), (ws) => ws.close({ code: 4004, reason: "unused" }));
+  await dana.route(new RegExp(`/api/spaces/${groupId}/ws$`), (r) => r.fulfill({ status: 404, json: { error: "this space was deleted because nobody used it", code: "deleted", why: "unused" } }));
+  await dana.reload();
+  check("removed for being unused: said plainly in the group, not \"No access\"", (await visible(dana, "This group was removed because nobody joined it or added anything in 30 days.", 15_000)) && (await statusText(dana)) === "");
+  await shot(dana, "unused-deleted");
+  await backButton(dana);
+  check("the list says so too", await visible(dana, "Removed, nobody used it"));
+  await dana.getByText("Ski weekend").click();
+  await dana.getByRole("button", { name: "Remove it from this device" }).click();
+  check("and it can be let go: gone from this device", (await gone(dana, "Ski weekend")) && (await dana.getByText("Removed, nobody used it").count()) === 0);
+  await dana.context().close();
 }
 
 // 19. Clean up: the group is deleted for everyone --------------------------------------------------------------

@@ -11,6 +11,7 @@ import { fileStorage } from "@peetzweg/spaces-kit/node";
 import { OLD_HOSTS, SITE_URL } from "../app.config.ts";
 import { balances, currencyDigits, currencyOf, formatMoney, groupReducer, mayChange, parseAmount, settle, totals, type Activity, type Expense, type ExpenseDraft, type GroupState, type Payment } from "../src/core/index.ts";
 import { CliError, NAME, usage } from "./args.ts";
+import { daysLeft, unusedUntil } from "../src/view/unused.ts";
 import { aside, done, waiting } from "./ui.ts";
 
 export const dir = process.env.SPACES_DIR ?? join(homedir(), ".costsplit");
@@ -67,8 +68,9 @@ export function setUp({ link, keep = false }: { link?: string; keep?: boolean } 
 
 export type Client = SpaceClient<GroupState>;
 
-/** A group's place in the list: a member, watching, signed out, or only on this machine. */
-export function standing(s: LocalSpace): "member" | "watching" | "no access" | "local" {
+/** A group's place in the list: a member, watching, signed out, removed for being unused, or only on this machine. */
+export function standing(s: LocalSpace): "member" | "watching" | "no access" | "removed" | "local" {
+  if (s.denied === "unused") return "removed";
   if (s.denied) return "no access";
   if (s.viewToken) return "watching";
   if (!s.shared) return "local";
@@ -99,7 +101,7 @@ export async function myBalance(s: LocalSpace) {
 export async function open(space: LocalSpace): Promise<{ client: Client; synced: boolean }> {
   const client = openSpace(space.id, groupReducer);
   const synced = space.shared ? await waiting("Syncing", client.whenSynced()) : (await client.opened(), false);
-  if (space.shared && !synced) aside(client.view.status === "denied" ? "No access any more: this is the copy on this machine." : "Offline: this is the copy on this machine.");
+  if (space.shared && !synced) aside(client.view.space?.denied === "unused" ? REMOVED : client.view.status === "denied" ? "No access any more: this is the copy on this machine." : "Offline: this is the copy on this machine.");
   return { client, synced };
 }
 
@@ -209,8 +211,32 @@ export async function send(client: Client, kind: string, body: unknown, message:
 }
 
 /** The group as JSON: what `show --json` prints. Amounts are whole minor units (cents) of `currency`. */
+/** What a group removed for being unused says, once. */
+export const REMOVED = "This group was removed because nobody joined it or added anything in 30 days: this is the copy on this machine.";
+
+/** A day as YYYY-MM-DD, here. */
+const isoDay = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** When an unused group will be removed (protocol, "Unused spaces"), from what's on this machine; undefined once it's used. */
+export function removedAt(space: LocalSpace | undefined, members: Member[], state: GroupState): number | undefined {
+  return unusedUntil(space, members, state.expenses.length + state.payments.length);
+}
+
+/** The line for a group nobody has used yet, or undefined. `short` for the list. */
+export function unusedText(at: number | undefined, { short = false } = {}): string | undefined {
+  if (at === undefined) return undefined;
+  const days = daysLeft(at);
+  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `on ${isoDay(at)} (in ${days} days)`;
+  if (short) return `removed ${days === 0 ? "today" : days === 1 ? "tomorrow" : isoDay(at)} unless used`;
+  return `Nobody has joined or added anything yet, so this group will be removed ${when}. Invite someone (${NAME} invite) or add an expense to keep it.`;
+}
+
 export function groupJson(client: Client, synced: boolean) {
   const { state, space, members } = client.view;
+  const until = removedAt(space, members, state);
   const net = balances(state);
   const cur = currency(client);
   return {
@@ -221,6 +247,9 @@ export function groupJson(client: Client, synced: boolean) {
     me: space?.me,
     role: space?.role,
     synced,
+    standing: space ? standing(space) : null,
+    /** While nobody has used it: when the server removes it (ISO 8601). Null once it's used, or for a group only on this machine. */
+    expiresAt: until === undefined ? null : new Date(until).toISOString(),
     members: members.map((m) => ({ id: m.id, name: m.name, status: m.status, role: m.role })),
     expenses: state.expenses.map((e) => ({ id: e.id, date: e.date, description: e.description, amount: e.amount, payer: e.payer, split: e.split, owed: e.owed, createdBy: e.createdBy, mine: mine(client, e), pending: e.pending, ...(e.x ? { x: e.x } : {}) })),
     payments: state.payments.map((x) => ({ id: x.id, date: x.date, from: x.from, to: x.to, amount: x.amount, createdBy: x.createdBy, mine: mine(client, x), pending: x.pending })),
@@ -272,6 +301,9 @@ export function showText(client: Client): string {
   if (state.payments.length) lines.push("\nPayments");
   for (const x of state.payments) lines.push(`  ${x.date}  ${money(client, x.amount).padStart(12)}  ${nameOf(client, x.from)} paid ${nameOf(client, x.to)}`);
   lines.push(balancesText(client), settleText(client));
+  const unused = unusedText(removedAt(client.view.space, client.view.members, state));
+  if (unused) lines.push("", unused);
+  if (client.view.space?.denied === "unused") lines.push("", `${REMOVED} Remove it with: ${NAME} forget ${client.view.space.id.slice(0, 8)}`);
   return lines.join("\n");
 }
 

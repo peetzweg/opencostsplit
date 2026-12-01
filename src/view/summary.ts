@@ -22,8 +22,8 @@ export function summaryOf({ members, state }: { members: readonly Member[]; stat
  * nothing to pay, the same words as that figure ("All settled" when everyone is square, else "You're
  * settled"). Undefined while nothing has been read yet: the line keeps its height, empty.
  */
-export function headlineOf(space: { denied?: string; viewToken?: string }, sum: Summary | undefined): { key: "home.row.signedOut" | "home.row.denied" | "home.row.view" | "home.row.settled" | "home.row.youSettled" | "home.row.nothing" } | { key: "home.row.owed" | "home.row.owe"; amount: number } | undefined {
-  if (space.denied) return { key: space.denied === "replaced" ? "home.row.signedOut" : "home.row.denied" };
+export function headlineOf(space: { denied?: string; viewToken?: string }, sum: Summary | undefined): { key: "home.row.signedOut" | "home.row.denied" | "home.row.unused" | "home.row.view" | "home.row.settled" | "home.row.youSettled" | "home.row.nothing" } | { key: "home.row.owed" | "home.row.owe"; amount: number } | undefined {
+  if (space.denied) return { key: space.denied === "replaced" ? "home.row.signedOut" : space.denied === "unused" ? "home.row.unused" : "home.row.denied" };
   if (space.viewToken) return { key: "home.row.view" };
   if (!sum) return undefined;
   if (sum.mine === 0) return { key: !sum.expenses ? "home.row.nothing" : sum.square ? "home.row.settled" : "home.row.youSettled" };

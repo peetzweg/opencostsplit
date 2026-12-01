@@ -7,7 +7,7 @@ import { AnimalPicker } from "../Avatar";
 import type { Group } from "../group/group";
 import { HandOver } from "./HandOver";
 
-export function MemberDetails({ group, member, onClose, onInvite, working, error }: { group: Group; member: Member; onClose: () => void; onInvite: (m: Member) => void; working: boolean; error?: string }) {
+export function MemberDetails({ group, member, onClose, onInvite, working, error, calm }: { group: Group; member: Member; onClose: () => void; onInvite: (m: Member) => void; working: boolean; error?: string; calm?: boolean }) {
   const { me, client, canEdit, isAdmin, role, net, money } = group;
   const [name, setName] = useState(member.name);
   const [confirm, setConfirm] = useState(false);
@@ -59,7 +59,7 @@ export function MemberDetails({ group, member, onClose, onInvite, working, error
           {member.status === "active" && <p className="footnote center">{t("member.newPhone.note")}</p>}
         </div>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className={calm ? "footnote" : "error-text"}>{error}</p>}
       {role === "owner" && !mine && member.status === "active" && group.space?.shared && <HandOver group={group} member={member} onDone={onClose} />}
       {canRemove &&
         (confirm ? (

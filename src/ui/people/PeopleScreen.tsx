@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { createInvite, publishSpace } from "@peetzweg/spaces-kit/client";
+import { createInvite, isCreateLimit, publishSpace } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { APP_NAME } from "../../../app.config";
 import { settle, toCsv } from "../../core/index.ts";
@@ -31,6 +31,8 @@ export function PeopleScreen({ id }: { id: string }) {
   const [open, setOpen] = useState<Open>();
   const [made, setMade] = useState<Made>();
   const [error, setError] = useState<string>();
+  /** The error is the server asking to wait (new groups from this network): said quietly, not in red. */
+  const [calm, setCalm] = useState(false);
   const [working, setWorking] = useState<string>();
   const [newName, setNewName] = useState("");
   const settled = useSettled();
@@ -40,12 +42,13 @@ export function PeopleScreen({ id }: { id: string }) {
   const present = members.filter(isPresent);
   const gone = members.filter((m) => !isPresent(m));
   const title = space.title || t("people.thisGroup");
-  const close = () => (setOpen(undefined), setMade(undefined), setError(undefined));
+  const close = () => (setOpen(undefined), setMade(undefined), setError(undefined), setCalm(false));
 
   /** Make a link, putting the group on the server first if it has only lived on this device. */
   async function invite(kind: LinkKind, target?: Member) {
     setWorking(target?.id ?? kind);
     setError(undefined);
+    setCalm(false);
     try {
       await publishSpace(id, space!.name);
       // Someone added a moment ago (or while the group lived on this device only) has to have reached the
@@ -62,7 +65,10 @@ export function PeopleScreen({ id }: { id: string }) {
               : { url, heading: t("invite.one.heading"), text: t("invite.group.text", { title, app: APP_NAME }), note: t("invite.one.note") },
       );
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : t("error.linkOffline"));
+      // Over the limit on new groups from this address: how long to wait. The group is as it was, on this device.
+      const limit = isCreateLimit(e);
+      setCalm(Boolean(limit));
+      setError(limit ? t("error.createLimit", limit) : navigator.onLine ? (e as Error).message : t("error.linkOffline"));
     } finally {
       setWorking(undefined);
     }
@@ -188,13 +194,13 @@ export function PeopleScreen({ id }: { id: string }) {
                   <button className="button primary big" disabled={working === selected.id} onClick={() => void invite("personal", selected)}>
                     {working === selected.id ? t("invite.making") : t("member.invite", { name: selected.name })}
                   </button>
-                  {error && <p className="error-text center">{error}</p>}
+                  {error && <p className={calm ? "footnote center" : "error-text center"}>{error}</p>}
                   <button className="text-button quiet" onClick={close}>
                     {t("member.later")}
                   </button>
                 </div>
               ) : (
-                <MemberDetails group={group} member={selected} onClose={close} onInvite={(m) => void invite("personal", m)} working={working === selected.id} error={error} />
+                <MemberDetails group={group} member={selected} onClose={close} onInvite={(m) => void invite("personal", m)} working={working === selected.id} error={error} calm={calm} />
               ))}
           </Tray>
         )}
@@ -215,7 +221,7 @@ export function PeopleScreen({ id }: { id: string }) {
                     </li>
                   ))}
                 </ul>
-                {error && <p className="error-text">{error}</p>}
+                {error && <p className={calm ? "footnote" : "error-text"}>{error}</p>}
               </div>
             )}
           </Tray>
