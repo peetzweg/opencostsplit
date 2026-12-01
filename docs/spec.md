@@ -329,7 +329,7 @@ The token is in the fragment and never reaches a server through the URL. Group s
 
 **A client MUST NOT drop the app's own ops silently.** When its fold skips a confirmed op of this app's kinds (any kind outside `space.` and `member.`) because the kind is unknown, `v` is one it doesn't know, or the body fails section 3, its balances may be wrong, since the server accepted that op and a newer client can read it. Such a client:
 
-- MUST look for a newer version of itself straight away, and SHOULD switch to it at the next moment that doesn't interrupt the person (the reference app: a fresh start, or coming back after ten minutes away; `pwa/updates.md` in the handbook);
+- MUST look for a newer version of itself straight away, and SHOULD switch to it at the next moment that doesn't interrupt the person (the reference app: a fresh start, or coming back after ten minutes away);
 - MUST tell the person, in the group, when no newer version can be had. The reference app shows one quiet line: "A few entries need a newer version";
 - MUST NOT count the informational kit ops (`member.join`, `member.claim`, section 6), and does not count its own unconfirmed ops, adds that reuse an id, or edits and removals of an id that isn't there: those leave nothing out.
 

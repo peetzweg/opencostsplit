@@ -318,7 +318,7 @@ The UI suite measures the longest of these on an iPhone SE at 320 and 375 px, in
 
 ## Our own objects, and you teach it (2026-11-27)
 
-The Fluent emoji give way to our own 3D set (notes/objects-v1; the style and the rules are in the handbook, `design/objects.md`). An expense stands for a **concept** ("coffee", 189 of them, `objects.concepts.ts`) drawn in one of its **variants** (two espressos, two cappuccinos, a moka pot…).
+The Fluent emoji give way to our own 3D set (rendered outside the repo and brought in with `pnpm -F costsplit objects <folder>`). An expense stands for a **concept** ("coffee", 189 of them, `objects.concepts.ts`) drawn in one of its **variants** (two espressos, two cappuccinos, a moka pot…).
 
 - **Assets.** `pnpm -F costsplit objects <masters>` turns the finished 1024 px PNGs (batch1/ … batchN/, a later batch replacing the same file in an earlier one) into WebP at 128 px (lists, the picker) and 256 px (the tray's big one), writes `objects.art.ts` (which variants each concept has, which concepts are `STILL_ON_FLUENT`, which have `NO_PICTURE_YET`) and removes Fluent pictures nothing uses any more. Run it again whenever more pictures arrive. 251 pictures for 147 concepts: 128 px 899 KB, 256 px 1.3 MB, Fluent left 95 KB. The 128s and the Fluent ones are precached (994 KB, under the 2 MB budget); the 256s didn't fit as well, so each is kept the first time it's shown, and until then the tray shows the 128.
 - **Matching** (`objects.ts`): a brand or shop anywhere first (`objects.brands.ts`, taken out of the word table: "Coffee at Edeka" is groceries), then the word table, then a word half typed or misspelt. The word table points at the new concepts where the set has them (museum, gym, takeaway, tapas, holiday rental, streaming…).
@@ -353,7 +353,7 @@ The real Mac keyboard could only be driven through the browsers' own input (CDP 
 
 ## From the owner's phones: the ×, button labels, a stutter, the keyboard tray (2026-11-30)
 
-Four things the owner sent from their phones, and one from the permissions review, fixed in one go. Before and after screenshots and videos are in the session's notes (`notes/ui-polish-2026-11-30/`).
+Four things the owner sent from their phones, and one from the permissions review, fixed in one go. Before and after screenshots and videos were kept locally, not in the repo.
 
 **"The transition on mobile from the groups to the specific group gives a final stutter when in the group. Feels like it's rerendering when the transition finishes?"** It wasn't a render. Frame by frame in the owner's recording, and measured in the iOS 27 simulator (the figure's brightness per frame: 181, then 214 for one frame, then 181), everything arriving showed at about 60 % for one frame, the moment the view transition handed over to the page. Safari draws one stale frame of any animation still running at that handover, and the stagger (the last part 240 ms in, 340 ms long) outlasted the name's 340 ms flight. A 900 ms flight made it go away; the settled timer, the windowed list and the hero had nothing to do with it. The push into a group now holds its transition until the stagger is done (b9b0d49). The stagger itself, and when it plays, are as they were.
 
