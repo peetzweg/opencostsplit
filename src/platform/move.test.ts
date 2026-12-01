@@ -1,16 +1,44 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { OLD_HOSTS, SITE_URL } from "../../app.config.ts";
+import { ICONS } from "../../icons.config.ts";
+import { webManifest } from "../../manifest.config.ts";
 import { moveHeadScript, moveLink, parseMove, sameOn, MOVED_KEY } from "./move-link.ts";
 
 const TO = "https://app.example";
 const A = "0123456789abcdef0123456789abcdef";
 const B = "fedcba9876543210fedcba9876543210";
 
-test("the app lives at its own domain, and the old address is one it moves from", () => {
-  assert.equal(SITE_URL, "https://app.opencostsplit.app");
-  assert.ok(OLD_HOSTS.includes("costsplit.phil-czek.workers.dev"));
+/**
+ * Every origin the app has lived at, oldest first. A local-first PWA's origin is part of its data (handbook
+ * pwa/origin.md): the browser keeps each person's keys and groups under it. Changing SITE_URL is a move, and
+ * this list is where it's admitted: add the new origin here, the old one to OLD_HOSTS, and keep the old one served.
+ */
+const LIVED_AT = ["https://costsplit.phil-czek.workers.dev", "https://app.opencostsplit.app"];
+
+test("the app lives where it last moved to, and every address it lived at before hands over to it", () => {
+  assert.equal(SITE_URL, LIVED_AT.at(-1), "SITE_URL changed: that is a move (handbook pwa/origin.md). Add it to LIVED_AT, and the old host to OLD_HOSTS");
+  for (const before of LIVED_AT.slice(0, -1)) assert.ok(OLD_HOSTS.includes(new URL(before).host), `${before} isn't in OLD_HOSTS: its people's groups would be left there`);
   assert.ok(!OLD_HOSTS.includes(new URL(SITE_URL).host), "never moves away from where it lives");
+});
+
+test("the app's own domain, not a platform's: the final origin before launch", () => {
+  assert.doesNotMatch(new URL(SITE_URL).host, /\.(workers\.dev|pages\.dev|vercel\.app|netlify\.app|github\.io|fly\.dev|onrender\.com)$/);
+  assert.equal(new URL(SITE_URL).protocol, "https:");
+});
+
+test("one Worker answers at both: the new origin is its Custom Domain, the old workers.dev address stays on", () => {
+  const config = JSON.parse(readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "")) as { routes?: { pattern: string; custom_domain?: boolean }[]; workers_dev?: boolean };
+  assert.ok(config.routes?.some((r) => r.pattern === new URL(SITE_URL).host && r.custom_domain), "SITE_URL's host is a Custom Domain of this Worker");
+  if (OLD_HOSTS.some((h) => h.endsWith(".workers.dev"))) assert.equal(config.workers_dev, true, "the old workers.dev address must keep answering");
+});
+
+test("the manifest's id, start_url and scope are paths, resolved against wherever the app lives", () => {
+  for (const id of ICONS) {
+    const m = webManifest(id);
+    for (const key of ["id", "start_url", "scope"] as const) assert.ok(m[key].startsWith("/") && !m[key].startsWith("//"), `${id}: ${key}`);
+  }
 });
 
 test("a move link carries passes, view links, pictures, settings and where the person was, all after the #", () => {
