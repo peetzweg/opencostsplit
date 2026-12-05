@@ -33,7 +33,7 @@ export function MemberDetails({ group, member, onClose, onInvite, working, error
       </p>
       {canRename && (
         <form onSubmit={rename} className="row">
-          <input className="field-input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={t("member.name")} />
+          <input className="field-input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={t("member.name")} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
           <button className="button" disabled={!name.trim() || name.trim() === member.name}>
             {t("member.rename")}
           </button>

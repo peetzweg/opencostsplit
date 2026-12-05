@@ -10,7 +10,7 @@ import { isPresent } from "@peetzweg/spaces-kit/protocol";
 import { deviceCurrency } from "../src/core/currencies.ts";
 import { balances, currencyOf, draftExpense, groupReducer, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
 import { CliError, EXIT, flagText, NAME, usage, type Parsed } from "./args.ts";
-import { amountOf, balancesText, canWrite, currency, describe, entry, find, groupJson, meOf, mine, money, myBalance, nameOf, open, parseSplit, present, removedAt, send, settleText, setUp, showText, standing, unusedText, who, type Client } from "./groups.ts";
+import { amountOf, balancesText, canWrite, currency, describe, entry, find, groupJson, meOf, mine, money, myBalance, nameOf, open, parseSplit, present, removedAt, send, settleText, setUp, showText, standing, unusedText, usual, who, type Client } from "./groups.ts";
 import { ask, aside, data, done, inFrame, mode, need, onInterrupt, say, waiting, type Choice } from "./ui.ts";
 
 type Flags = Parsed["flags"];
@@ -207,18 +207,23 @@ function dateFlag(flags: Flags) {
 async function askSplit(client: Client, amount: number, current?: Expense): Promise<ExpenseDraft["split"]> {
   const everyone = present(client);
   const keep = current ? splitOf(current) : undefined;
-  const how = await ask.select<"keep" | "all" | "some" | "exact" | "shares">(
+  // The group's settings may leave someone out of a new expense: that's where a new one starts.
+  const usualIds = usual(client);
+  const leavesOut = !current && usualIds.length < everyone.length;
+  const how = await ask.select<"keep" | "usual" | "all" | "some" | "exact" | "shares">(
     "Split how?",
     [
       ...(keep && !(keep.mode === "exact" && current!.amount !== amount) ? [{ value: "keep" as const, label: "As it was", hint: describeSplit(client, current!) }] : []),
+      ...(leavesOut ? [{ value: "usual" as const, label: "As usual in this group", hint: usualIds.map((id) => nameOf(client, id)).join(", ") }] : []),
       { value: "all", label: "Equally between everyone", hint: `${everyone.length} people` },
       { value: "some", label: "Equally between some" },
       { value: "exact", label: "Exact amounts" },
       { value: "shares", label: "By shares" },
     ],
-    keep ? "keep" : "all",
+    keep ? "keep" : leavesOut ? "usual" : "all",
   );
   if (how === "keep") return keep!;
+  if (how === "usual") return { mode: "equal", among: usualIds };
   if (how === "all") return { mode: "equal", among: everyone.map((m) => m.id) };
   if (how === "some") return { mode: "equal", among: await ask.multiselect("Between whom?", people(client), current ? Object.keys(current.owed) : everyone.map((m) => m.id)) };
   if (how === "shares") {

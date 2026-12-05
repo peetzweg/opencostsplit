@@ -36,13 +36,15 @@ export function PayTray({ id, from, to, amount, paymentId }: { id: string; from?
           <>
             <div className="entry">
               <Thing id={PAYMENT_OBJECT} variant={1} size={72} />
-              <Money className="figure" minor={payment.amount} currency={currency} />
+              <div className="figure">
+                <Money minor={payment.amount} currency={currency} />
+              </div>
               <p className="tray-text">{t("pay.detail", { pair: pair(payment.from, payment.to), from: name(payment.from), to: name(payment.to), day: dayLabel(payment.date) })}</p>
             </div>
             {/* Only whoever recorded it takes it back, or the owner once they're gone (core/rules.ts); anyone else sees who did. */}
             {payment.createdBy && payment.createdBy !== me && <p className="footnote center">{t("entry.addedBy", { name: name(payment.createdBy) })}</p>}
             {canEdit && mayChange(payment, group) && (
-              <button className="button danger big" onClick={() => void client.dispatch("payment.remove", { id: payment.id }).then(() => (haptic(), close()))}>
+              <button className="button danger big" onClick={() => (haptic(), void client.dispatch("payment.remove", { id: payment.id }).then(close))}>
                 {t("pay.takeBack")}
               </button>
             )}
@@ -80,13 +82,13 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
     if (!payer || !payee || payer === payee) return shake(chips.current);
     if (!value || typeof parsePayment(body) === "string") return shake(figure.current);
     saving.current = true;
+    haptic(); // on the tap: iOS only ticks inside the gesture, and the store write ends it
     try {
       await client.dispatch("payment.add", body, { id: paymentId });
     } catch (e) {
       saving.current = false;
       throw e;
     }
-    haptic();
     back(home);
   }
   const paste = useCallback(
@@ -100,7 +102,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
   // With a real keyboard, Enter is the tray's button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.defaultPrevented || step !== "amount" || (e.target as HTMLElement | null)?.closest?.("#overlays :is(input, select, button, a)")) return;
+      if (e.key !== "Enter" || e.defaultPrevented || step !== "amount" || (e.target as HTMLElement | null)?.closest?.("#overlays :is(input:not(.pad-field), select, button, a)")) return;
       e.preventDefault();
       void save();
     };
@@ -139,7 +141,7 @@ function PayFlow({ group, id, from, to, amount }: { group: Group; id: string; fr
               {shortDay(date)}
             </button>
           </div>
-          <Keypad onKey={type} onPaste={paste} decimals={decimals} />
+          <Keypad onKey={type} onPaste={paste} decimals={decimals} value={amountText} />
           <button className="button primary big" onClick={() => void save()}>
             <Morph text={value > 0 ? t("pay.record", { amount: group.money(value) }) : t("pay.recordEmpty")} />
           </button>

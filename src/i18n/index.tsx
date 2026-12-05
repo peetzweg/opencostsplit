@@ -97,6 +97,8 @@ if (typeof addEventListener === "function") addEventListener("languagechange", (
 export const useLocale = () => useStore(state, (s) => `${s.lang}|${s.numbers}|${s.words}`);
 export const languageChoice = () => state.get().choice;
 export const language = () => state.get().lang;
+/** Names run together the way the language does: "Ben and Carl", "Ben und Carl", "Ben y Carl". */
+export const list = (items: readonly string[]) => new Intl.ListFormat(state.get().lang, { type: "conjunction" }).format(items);
 /** For numbers, money and the decimal key. */
 export const numberLocale = () => state.get().numbers;
 /** For dates, and names of things. */
@@ -139,9 +141,11 @@ type Rich = Record<string, ReactNode | ((chunks: ReactNode[]) => ReactNode)>;
 const TAGS: Rich = {
   b: (chunks) => <b>{chunks}</b>,
   m: (chunks) => <span className="muted">{chunks}</span>,
+  // Words that stay on one line together ("Paid €1,000,000,000.00"): a line breaks between such parts, not inside them.
+  n: (chunks) => <span className="nowrap">{chunks}</span>,
 };
 
-/** A message with elements in it: `<b>…</b>` and `<m>…</m>` (muted) are built in, others are passed along with the values. */
+/** A message with elements in it: `<b>…</b>`, `<m>…</m>` (muted) and `<n>…</n>` (kept on one line) are built in, others are passed along with the values. */
 export function rich(key: MessageKey, values?: Rich): ReactNode {
   try {
     const out = message(key).format<ReactNode>({ key, ...TAGS, ...values } as unknown as Record<string, never>);

@@ -88,7 +88,7 @@ ocs export "Lisbon trip" > lisbon.csv
 | `ls` | your groups on this machine |
 | `new [<title>] [--currency] [--name]` | start a group (on the server at once, so it can be shared) |
 | `show [<group>]` | expenses, balances, who owes whom |
-| `add [<group> <amount> <description…>] [--paid-by] [--split] [--date]` | add an expense |
+| `add [<group> <amount> <description…>] [--paid-by] [--split] [--date]` | add an expense. Without `--split` it's the group's usual split: everyone, unless the group's settings leave someone out |
 | `edit [<group> <expense>] [--amount] [--description] [--paid-by] [--split] [--date]` | change an expense you added |
 | `rm [<group> <entry>] [--yes]` | delete an expense or a payment you added |
 | `settle [<group> [<from> <to> [<amount>]]] [--date]` | who should pay whom; with names, record that payment |

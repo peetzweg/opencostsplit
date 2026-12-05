@@ -12,6 +12,7 @@ MUST, SHOULD and MAY are used in the usual sense.
 | --- | --- | --- |
 | **Group** | One space. Its title is the space's title | kit |
 | **Currency** | `space.info.currency`, an ISO 4217 code. Missing or malformed means `EUR`. Fixed once the group has an expense or payment (section 9) | `currencyOf` in `core/ops.ts` |
+| **Usual split** | `space.info.split`: who a new expense leaves out by default. Missing means everyone (section 9.1) | `splitSettingOf`, `usualAmong` in `core/ops.ts` |
 | **People** | The space's members: `{ id, name, role, status, joinedAt }`. Placeholders and people who left count as people | kit, `docs/protocol.md` |
 | **Expense** | Made by `expense.add`, replaced by `expense.edit`, dropped by `expense.remove` | `core/ops.ts` |
 | **Payment** | A settle-up: one person gave another money outside the app. Made by `payment.add`, dropped by `payment.remove` | `core/ops.ts` |
@@ -173,7 +174,7 @@ Notes:
 - A client SHOULD NOT offer changing or removing an entry it may not (`mayChange` in `core/rules.ts`, which takes the entry, who's asking with their role, and the member list), and MUST show a refused one like any refusal: a client built before the rule may have one waiting from offline. The fold keeps `createdBy` on every expense and payment, so a client knows who added each without asking.
 - An edit of an expense that someone deleted in the meantime is refused: "this expense was deleted in the meantime".
 - **Stale edits.** An op may carry `seen`, the highest `seq` its client had when it made it (`docs/protocol.md`, "Conflicts"). An `expense.edit` is refused with "someone else changed this expense in the meantime" when the expense was added or changed after `seen` by another member. The author's own changes don't count, so a run of offline edits goes through. Without `seen` the edit is accepted, and the last edit in `seq` order wins, as before. A client SHOULD send `seen`, and MUST show a refused edit rather than drop it; the newer version stays. Removing is not checked this way.
-- **Settings.** The server checks `space.info` as well (the kit's `canApplySystem`): its fields are `currency` and `x` and nothing else, `currency` is an ISO 4217 code, and it can't change once the group has an expense or payment that isn't removed (section 9).
+- **Settings.** The server checks `space.info` as well (the kit's `canApplySystem`): its fields are `currency`, `split` (section 9.1) and `x` and nothing else, `currency` is an ISO 4217 code, and it can't change once the group has an expense or payment that isn't removed (section 9).
 - The kit applies its own checks first: op size (16 KB), rate, log caps, kind and id shape (`docs/protocol.md`).
 - Because every body is checked field by field, what an app op can put in the log is bounded by this spec, not by the kit's 16 KB: a description of 140 code points, up to 200 participants, and 1 KB of `x`.
 
@@ -259,6 +260,21 @@ N people never need more than N − 1 payments; they need fewer exactly when the
 - `space.info` is `{ "currency": "EUR" }`, set when the group is made and changed with the kit's `space.info` op (admins only), while the group has no expense or payment. After that it is fixed: "the currency can't change once there are expenses". Converting amounts to another currency is not offered.
 - The number of decimals comes from the runtime's `Intl` data (`currencyDigits` in `core/money.ts`): 2 for EUR, 0 for JPY, 3 for KWD.
 - Decimals matter only for typing and showing amounts. All arithmetic is in minor units.
+
+### 9.1 The group's usual split
+
+Added 2026-12-05. `space.info` MAY also hold `split`, the split a new expense starts from in this group: `{ "currency": "EUR", "split": { "mode": "equal", "out": ["ben00002"] } }`.
+
+| Field | Rule |
+| --- | --- |
+| `mode` | `"equal"`. The only mode for now: a new expense is split equally between everyone it isn't leaving out |
+| `out` | An array of Ids, each at most once, at most 200: the people a new expense leaves out. Empty, or `split` missing, means everyone |
+
+- It is a starting point and nothing else. It never changes an expense that exists, never affects balances, and a client MUST fold the log the same whatever it says. A person changes the split of one expense without changing it.
+- Unlike the currency it MAY change at any time, also once the group has expenses (admins only, like all of `space.info`).
+- A client starting a new expense SHOULD start from it: equally between the people there are, less those in `out`. Ids in `out` that aren't in the group any more are ignored, and if that would leave nobody, the expense is for everyone (`usualAmong` in `core/ops.ts`).
+- A client that changes `space.info` (the currency, say) MUST send `split` along as it found it, as it does `x`.
+- The server refuses a `split` that isn't this shape, like any other field it doesn't know (`splitSettingProblem` in `core/ops.ts`).
 
 **Open:** two problems here.
 

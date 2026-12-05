@@ -12,9 +12,8 @@
   position: relative;
   width: 76px;
   height: 76px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
 }
 
 /* The picture is as big as the place it has. */
@@ -28,24 +27,46 @@
   padding: 2px;
 }
 
-/* The object pops in when the words point to a different one. */
+/* Another picture for the words (src/ui/ExpenseTray.tsx, `PictureSwap`): the old one and the new share one
+   place. The old one blurs, shrinks a little and fades, fast; the new one comes into focus in its place, on
+   the heels of it, so the two are never both sharp. (It replaced a springy pop that, following every key,
+   flickered: 2026-12-05.) A blur on something this small costs nothing; on a whole step it did. */
 .entry-thing > span {
   display: block;
+  grid-area: 1 / 1;
 }
 
-.entry-thing > span[data-pop] {
-  animation: pop 500ms var(--spring) both;
+html[data-motion="full"] .entry-thing > span {
+  transition:
+    opacity 260ms var(--ease-out) 50ms,
+    filter 260ms var(--ease-out) 50ms,
+    transform 260ms var(--ease-out) 50ms;
 }
 
-@keyframes pop {
-  from {
-    transform: scale(0.7) rotate(-10deg);
+html[data-motion="full"] .entry-thing > span[data-enter] {
+  @starting-style {
     opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.9);
   }
+}
 
-  30% {
-    opacity: 1;
-  }
+html[data-motion="full"] .entry-thing > span[data-leaving] {
+  opacity: 0;
+  filter: blur(6px);
+  transform: scale(0.9);
+  transition-duration: 140ms;
+  transition-delay: 0s;
+}
+
+/* A phone that isn't keeping up: the new one fades in. Asked for less motion: it's just there. */
+html[data-motion="light"] .entry-thing > span[data-leaving],
+html[data-motion="none"] .entry-thing > span[data-leaving] {
+  display: none;
+}
+
+html[data-motion="light"] .entry-thing > span[data-enter] {
+  animation: fade 160ms var(--ease-out) both;
 }
 
 /* A balance, the one amount with a colour: red with its minus when it's owed, green with its plus when
@@ -74,6 +95,27 @@
 .figure-button {
   font: inherit;
   letter-spacing: inherit;
+}
+
+/* An amount is never cut off and never wraps: a long one (a group's euro billion, "€87,340,172.55" settled
+   in one go) is set smaller, as much as it needs to fit the tray (each says how wide it is in ems, `--ems`,
+   Money.tsx). The figure's own size stays the most it gets: smaller when the tray gives way, or as a row. */
+.tray-body {
+  container-type: inline-size;
+}
+
+.figure :is(.money, .typed) {
+  font-size: min(1em, calc((100cqw - 8px) / var(--ems, 1)));
+}
+
+/* Set smaller, the digits don't make the figure shorter: its box stays as tall as rolling digits are at
+   its full size (1.5 em, in the tray and as a row alike), and the line sits in the middle of it. Otherwise
+   each key that changed the size changed the tray's height, and for a few frames the tray was shorter than
+   what was in it (motion audit, 2026-12-05: "tray content clipped" on backspace). Without rolling digits
+   (light motion), the line's own height is already the figure's. */
+.figure:has(number-flow-react) {
+  height: 1.5em;
+  align-content: center;
 }
 
 .typed {
@@ -136,17 +178,15 @@
 }
 
 /* The entry as a row. While the keyboard is up for the words, the expense is laid out the way it will be in
-   the list, a size up: the picture, the words in bold with a quiet line under them, the amount at the end in
-   the display face. Calm with room around it, and short enough to sit above the keyboard on an iPhone SE
+   the list, a size up: the picture, the words in bold, the amount at the end in the display face, and under
+   it who paid, who it's for and when, as chips that can still be tapped (below, "data-compact"). Calm with room around it, and short enough to sit above the keyboard on an iPhone SE
    with the button under it (owner, 2026-11-30: "very tight … maybe one which looks closer to the final
    entry in the list"). The same elements as the column above, placed by a grid; going from one to the other
    they glide (src/ui/tray.tsx). The picture stays, whatever the room: it's what the words are matched to. */
 .entry[data-row] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "thing what figure"
-    "thing sub figure";
+  grid-template-areas: "thing what figure";
   align-items: center;
   column-gap: 14px;
   padding: 14px 0 10px;
@@ -168,30 +208,12 @@
 
 .entry[data-row] .what {
   grid-area: what;
-  align-self: end;
   min-height: 0;
-  height: 30px;
+  height: 44px;
   text-align: left;
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.015em;
-}
-
-.entry-sub {
-  grid-area: sub;
-  align-self: start;
-  min-width: 0;
-  margin-top: 1px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  color: var(--label-2);
-  transition: opacity 200ms 120ms var(--ease-out);
-
-  @starting-style {
-    opacity: 0;
-  }
 }
 
 .entry[data-row] .figure {
@@ -203,10 +225,6 @@
 /* Four digits and more before the decimals: a size smaller, so the words keep their room. */
 .entry[data-row] .figure[data-long] {
   font-size: 25px;
-}
-
-html[data-motion="none"] .entry-sub {
-  transition: none;
 }
 
 /* What's been decided about the expense, each one a tap from being changed. */
@@ -249,6 +267,20 @@ html[data-motion="none"] .entry-sub {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Under the entry's row, with the keyboard up: the same chips a size smaller, so the row, the chips and the
+   button fit above the keyboard on an iPhone SE. Still 44 px to the finger (the ::before). */
+.chips-line[data-compact] > .chip {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.chips-line[data-compact] > .chip::before {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
 }
 
 /* A phone as narrow as an iPhone SE: the line takes some of the tray's margin, and the chips a size

@@ -41,7 +41,8 @@ function fit() {
 
 const typing = () => {
   const el = document.activeElement;
-  return el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["date", "checkbox", "radio", "button", "submit", "range", "file", "color"].includes(el.type)));
+  // (Not the number pad's own field, where the focus waits with a mouse: it brings up no keyboard. ui/keypad.tsx.)
+  return el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.inputMode !== "none" && !["date", "checkbox", "radio", "button", "submit", "range", "file", "color"].includes(el.type)));
 };
 
 /** The visible height with no keyboard, and the width it was measured at (a turned phone starts over). */

@@ -1,6 +1,6 @@
 import { RANK, type Member, type Op, type Role } from "@peetzweg/spaces-kit/protocol";
 import { isCurrency } from "./money.ts";
-import { OP_VERSION, currencyOf, parseAvatar, parseExpense, parseExtension, parsePayment, parseRemoval } from "./ops.ts";
+import { OP_VERSION, currencyOf, parseAvatar, parseExpense, parseExtension, parsePayment, parseRemoval, splitSettingProblem } from "./ops.ts";
 
 /** What the rules need to know about the space. The Worker answers from its tables; a test from a map. */
 export interface RuleContext {
@@ -136,10 +136,12 @@ export function canApply(op: Pick<Op, "id" | "kind" | "v" | "body" | "seen">, ct
 export function canChangeSettings(body: unknown, ctx: { info: unknown; hasEntries: boolean }): true | string {
   const info = (body as { info?: unknown } | null)?.info;
   if (typeof info !== "object" || info === null || Array.isArray(info)) return "not the group's settings";
-  const extra = Object.keys(info).find((k) => k !== "currency" && k !== "x");
+  const extra = Object.keys(info).find((k) => k !== "currency" && k !== "split" && k !== "x");
   if (extra !== undefined) return `the group's settings have no field "${extra.slice(0, 40)}"; other data goes in "x"`;
-  const { currency, x } = info as { currency?: unknown; x?: unknown };
+  const { currency, split, x } = info as { currency?: unknown; split?: unknown; x?: unknown };
   if (!isCurrency(currency)) return REFUSED.currency;
+  const splitProblem = split === undefined ? undefined : splitSettingProblem(split);
+  if (splitProblem) return splitProblem;
   const ext = parseExtension(x);
   if (typeof ext === "string") return ext;
   if (ctx.hasEntries && currency !== currencyOf(ctx.info)) return REFUSED.currencyFixed;

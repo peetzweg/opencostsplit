@@ -26,8 +26,9 @@
 
 .nav[data-scrolled] {
   background: var(--material);
+  /* Only the plain property: the build adds Safari's prefixed one. (Written out by hand after it, the build
+     kept the prefixed one alone, and Chrome drew no blur at all.) */
   backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
   border-bottom-color: var(--separator);
 }
 
@@ -102,12 +103,68 @@
   left: 0;
   right: 0;
   bottom: 0;
+  display: grid;
   padding: 32px calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + var(--gutter));
-  background: linear-gradient(to top, var(--bg) 55%, transparent);
   pointer-events: none;
 }
 
-.dock > * {
+/* The fade the list goes under: only while there's a button to float over it. */
+.dock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--bg) 55%, transparent);
+  transition: opacity 200ms var(--ease-out);
+}
+
+.dock[data-empty]::before {
+  opacity: 0;
+}
+
+/* The button that's there and the one leaving share one place (Screen.tsx, `Dock`). */
+.dock-slot {
+  position: relative;
+  grid-area: 1 / 1;
+  display: grid;
+}
+
+.dock-slot > * {
   pointer-events: auto;
   box-shadow: var(--float);
+}
+
+.dock-slot[data-leaving] > * {
+  pointer-events: none;
+}
+
+/* Another tab, another button: the old one drops off the bottom of the screen, quickly, and the new one
+   rises into its place on the heels of it, so the two never sit on top of each other for long. Only
+   transform, so the compositor draws it. Transitions, not keyframes: a tab tapped back mid-way turns its
+   button round from where it is (Screen.tsx keeps the element). Both start fast (ease-out): the drop is
+   the app answering the tap, and under 300 ms each, since tabs change tens of times a day
+   (review-animations, 2026-12-05: the drop was ease-in, the rise 380 ms after a 90 ms wait). */
+html[data-motion="full"] .dock-slot {
+  transition: transform 280ms var(--ease-out) 60ms;
+}
+
+html[data-motion="full"] .dock-slot[data-enter] {
+  @starting-style {
+    transform: translateY(calc(100% + var(--safe-bottom) + 48px));
+  }
+}
+
+html[data-motion="full"] .dock-slot[data-leaving] {
+  transform: translateY(calc(100% + var(--safe-bottom) + 48px));
+  transition-duration: 160ms;
+  transition-delay: 0s;
+}
+
+/* A phone that isn't keeping up: the old one goes, the new one fades in. Asked for less motion: it's just there. */
+html[data-motion="light"] .dock-slot[data-leaving],
+html[data-motion="none"] .dock-slot[data-leaving] {
+  display: none;
+}
+
+html[data-motion="light"] .dock-slot[data-enter] {
+  animation: fade 160ms var(--ease-out) both;
 }

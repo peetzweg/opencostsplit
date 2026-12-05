@@ -88,7 +88,7 @@
 @media (min-width: 700px) {
   .tray-layer {
     align-items: flex-start;
-    padding: max(48px, 11vh) 24px 24px;
+    padding: max(48px, 11svh) 24px 24px;
   }
 
   .tray {
@@ -115,7 +115,7 @@
   }
 
   .tray-size {
-    max-height: calc(100dvh - max(48px, 11vh) - 24px);
+    max-height: calc(100dvh - max(48px, 11svh) - 24px);
   }
 
   .tray-head {

@@ -15,11 +15,15 @@ export const Trays = ({ children }: { children?: ReactNode }) => (
 );
 
 /**
- * Between steps the old one is gone before the new one is there to read: a quick fade out, then the
- * new step settles in. Both at once for the same time put two layouts on top of each other.
+ * Between steps the old one is gone before the new one is there to read: it fades, a little smaller, in
+ * 100 ms; the new step grows in from just under its size once it has, while the tray's height carries on
+ * to the new one (styles/trays.css, the same curve). Both at once for the same time put two layouts on
+ * top of each other (owner, 2026-12-04: "changes size abruptly"). Only opacity and transform, so the
+ * compositor draws it: a blur on the step held the main thread up to 170 ms a step in Chrome. The scale
+ * is the full tier's only: a phone that isn't keeping up fades, and one asked for less motion cuts.
  */
-const ARRIVE = { duration: 0.22, delay: 0.07, ease: [0.25, 1, 0.5, 1] } as const;
-const LEAVE = { duration: 0.09, ease: "linear" } as const;
+const ARRIVE = { duration: 0.26, delay: 0.1, ease: [0.23, 1, 0.32, 1] } as const;
+const LEAVE = { duration: 0.1, ease: [0.23, 1, 0.32, 1] } as const;
 const DISMISS_DISTANCE = 120;
 /** A flick this fast (px/ms) dismisses, however short the drag. Only the last stretch of it counts. */
 const DISMISS_FLICK = 0.6;
@@ -326,7 +330,8 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
     },
   };
 
-  const away = tier === "full" ? { opacity: 0, transform: "scale(0.97)" } : { opacity: 0, transform: "scale(1)" };
+  const away = tier === "full" ? { opacity: 0, transform: "scale(0.96)" } : { opacity: 0, transform: "scale(1)" };
+  const gone = tier === "full" ? { opacity: 0, transform: "scale(0.98)" } : { opacity: 0 };
   return createPortal(
     <div className="tray-layer" data-busy="" data-leaving={present ? undefined : ""}>
       <div className="tray-scrim" onClick={onClose} />
@@ -342,7 +347,7 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
               </button>
             </header>
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={step} data-step={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)", transition: tier === "none" ? { duration: 0 } : ARRIVE }} exit={{ opacity: 0, transition: tier === "none" ? { duration: 0 } : LEAVE }}>
+              <motion.div key={step} data-step={step} className="tray-body" initial={away} animate={{ opacity: 1, transform: "scale(1)", transition: tier === "none" ? { duration: 0 } : ARRIVE }} exit={{ ...gone, transition: tier === "none" ? { duration: 0 } : LEAVE }}>
                 {children}
               </motion.div>
             </AnimatePresence>

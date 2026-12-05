@@ -39,4 +39,6 @@ if (!(await leaveOldOrigin()) && !(await swapAtBoot())) {
   // (Not where the app used to live: that's not to be added to a Home Screen again.)
   if (!onOldOrigin) keepHandoff(() => rulesToLink(taught.get().rules));
   takeHandoffs(acceptTransferLink, (n) => toast(t("safari.arrived", { n })));
+  // Development only (left out of a production build): a switch between groups of demo and worst-case data (src/dev).
+  if (import.meta.env.DEV) void import("./dev/DataToggle").then((m) => m.mountDataToggle());
 }

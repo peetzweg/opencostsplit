@@ -142,6 +142,20 @@
   font-weight: 600;
 }
 
+/* Where the focus waits with a mouse, so the keys typed are a field's (ui/keypad.tsx). Never seen. */
+.pad-field {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  caret-color: transparent;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
 /* The pad of a step that's leaving takes no more taps. */
 .keypad[data-gone] {
   pointer-events: none;
@@ -168,7 +182,15 @@
   font-weight: 600;
   transition:
     background-color 200ms var(--ease-out),
-    color 200ms var(--ease-out);
+    color 200ms var(--ease-out),
+    opacity 300ms var(--ease-out);
+}
+
+/* Felt as the finger lands, like any row: it dims at once and comes back as it's let go. (Before, the only
+   answer was the circle filling or emptying, on release.) */
+.person:active:not(:disabled) {
+  opacity: 0.55;
+  transition-duration: 0s;
 }
 
 /* In: a solid circle. Out: smaller and faint, still there to tap back in. */
@@ -231,6 +253,63 @@
   margin: 8px 12px;
   border: none;
   border-top: 0.5px solid var(--separator);
+}
+
+/* The pictures scroll: the list stops a little over halfway down a row, never on its edge, so a row cut off says there's
+   more. (Stopping on a row's edge, four rows and nothing after, it read as all there is.) A row is a fifth
+   of the width the tray gives its content (`.tray-body` is the container), and the suggestions' rule pushes
+   the rows down by its own height, as the list's padding does (`--pad`, styles/trays.css). Where `round()` isn't known, it's simply as tall as any list. */
+.picker {
+  --row: calc((100cqw - 8px) / 5 + 2px);
+  --lead: 0px;
+}
+
+.picker:has(> .picker-rule) {
+  --lead: 17px;
+}
+
+@supports (height: round(down, 10px, 3px)) {
+  .picker {
+    max-height: calc(round(down, min(38svh, 320px, var(--tray-scroll-max, 100svh)) - var(--row) * 0.6 - var(--lead) - var(--pad), var(--row)) + var(--row) * 0.6 + var(--lead) + var(--pad));
+  }
+}
+
+/* At the foot of the list, what scrolls under it blurs more and more and fades into the tray: a progressive
+   blur, four layers, each blurring twice as much as the last over the next band down. In the flow it's the
+   space after the last row, so scrolled to the end nothing is left under it. */
+.picker-fade {
+  position: sticky;
+  bottom: calc(-1 * var(--pad));
+  display: block;
+  height: var(--fade);
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 45%, var(--tray));
+}
+
+.picker-fade > i {
+  position: absolute;
+  inset: 0;
+}
+
+.picker-fade > i:nth-child(1) {
+  backdrop-filter: blur(1px);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 50%, transparent 75%);
+}
+
+.picker-fade > i:nth-child(2) {
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to bottom, transparent 25%, black 50%, black 75%, transparent 100%);
+}
+
+.picker-fade > i:nth-child(3) {
+  backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, transparent 50%, black 75%);
+}
+
+.picker-fade > i:nth-child(4) {
+  backdrop-filter: blur(8px);
+  mask-image: linear-gradient(to bottom, transparent 75%, black 100%);
 }
 
 .picker-none {

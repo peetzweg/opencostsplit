@@ -9,7 +9,7 @@ import { configure, openSpace, parseLink, peekSpace, store, type LocalSpace, typ
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
 import { fileStorage } from "@peetzweg/spaces-kit/node";
 import { OLD_HOSTS, SITE_URL } from "../app.config.ts";
-import { balances, currencyDigits, currencyOf, formatMoney, groupReducer, mayChange, parseAmount, settle, totals, type Activity, type Expense, type ExpenseDraft, type GroupState, type Payment } from "../src/core/index.ts";
+import { balances, currencyDigits, currencyOf, formatMoney, groupReducer, mayChange, parseAmount, settle, totals, usualAmong, type Activity, type Expense, type ExpenseDraft, type GroupState, type Payment } from "../src/core/index.ts";
 import { CliError, NAME, usage } from "./args.ts";
 import { daysLeft, unusedUntil } from "../src/view/unused.ts";
 import { aside, done, waiting } from "./ui.ts";
@@ -117,6 +117,8 @@ export function nameOf(client: Client, id: string | undefined) {
 
 /** Whoever's in the group now: joined, or on the list by name. */
 export const present = (client: Client) => client.view.members.filter(isPresent);
+/** Who a new expense is for when nobody says otherwise (the spec, section 9.1). */
+export const usual = (client: Client) => usualAmong(present(client).map((m) => m.id), client.view.space?.info);
 
 /** A member by name ("me" is you): exactly, or else by the start of it. */
 export function who(client: Client, wanted: string): Member {
@@ -144,7 +146,8 @@ export function amountOf(client: Client, text: string): number {
 
 /** `--split`: "anna,bob" equally between them, "anna=12.50,bob=7.50" exact amounts, "anna:2,bob:1" shares; nothing: equally between everyone. */
 export function parseSplit(client: Client, text: string | undefined): ExpenseDraft["split"] {
-  if (!text) return { mode: "equal", among: present(client).map((m) => m.id) };
+  // Nothing said: the group's usual split, which is everyone unless its settings leave someone out.
+  if (!text) return { mode: "equal", among: usual(client) };
   const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
   if (parts.length && parts.every((part) => part.includes("="))) {
     return {
@@ -282,6 +285,8 @@ export function describe(client: Client, a: Activity): string {
       return `${by} renamed the group to "${a.title}"`;
     case "group.currency":
       return `${by} set the currency to ${a.currency}`;
+    case "group.split":
+      return a.out.length ? `${by} set new expenses to leave out ${a.out.map((id) => nameOf(client, id)).join(", ")}` : `${by} set new expenses to be for everyone`;
     case "member.join": {
       const via = a.inviter ? `, invited by ${nameOf(client, a.inviter)}` : "";
       return `${by} ${a.was === "placeholder" ? "claimed their spot" : a.was ? "is back" : "joined"}${via}`;

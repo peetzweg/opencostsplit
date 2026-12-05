@@ -28,7 +28,8 @@ addEventListener("keydown", (e) => {
 addEventListener(
   "keydown",
   (e) => {
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    // (The number pad's own field isn't one: its keys are the pad's, as on the page. ui/keypad.tsx.)
+    const typing = (e.target instanceof HTMLInputElement && e.target.inputMode !== "none") || e.target instanceof HTMLTextAreaElement;
     if (e.key === "Tab" || (!typing && !e.metaKey && !e.ctrlKey)) document.documentElement.dataset.keys = "";
   },
   true,

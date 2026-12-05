@@ -8,6 +8,8 @@ import {
   canApply,
   canChangeSettings,
   computeOwed,
+  splitSettingOf,
+  usualAmong,
   currencyDigits,
   entryChange,
   formatMoney,
@@ -554,6 +556,37 @@ test("a group's currency is a real code, and stays what it is once anything has 
   assert.match(String(canChangeSettings({}, { info: {}, hasEntries: false })), /settings/);
 });
 
+test("a group's usual split leaves people out of a new expense, and can be changed any time", () => {
+  const change = (info: unknown, hasEntries = true) => canChangeSettings({ info }, { info: { currency: "EUR" }, hasEntries });
+  assert.equal(change({ currency: "EUR", split: { mode: "equal", out: ["ben00002"] } }), true, "with expenses in the group too");
+  assert.equal(change({ currency: "EUR", split: { mode: "equal", out: [] } }), true);
+  assert.equal(change({ currency: "EUR" }), true, "and taken away again");
+  assert.match(String(change({ currency: "EUR", split: { mode: "shares", out: [] } })), /"equal"/);
+  assert.match(String(change({ currency: "EUR", split: { mode: "equal", out: ["no"] } })), /member ids/);
+  assert.match(String(change({ currency: "EUR", split: { mode: "equal", out: ["ben00002", "ben00002"] } })), /once/);
+  assert.match(String(change({ currency: "EUR", split: { mode: "equal", out: [], who: 1 } })), /no field "who"/);
+  assert.match(String(change({ currency: "EUR", split: "everyone" })), /object/);
+
+  const people = ["anna0001", "ben00002", "carl0003"];
+  assert.deepEqual(usualAmong(people, { currency: "EUR" }), people, "no usual split: everyone");
+  assert.deepEqual(usualAmong(people, { split: { mode: "equal", out: ["ben00002"] } }), ["anna0001", "carl0003"]);
+  assert.deepEqual(usualAmong(people, { split: { mode: "equal", out: ["zoe00009"] } }), people, "someone who isn't here any more changes nothing");
+  assert.deepEqual(usualAmong(["ben00002"], { split: { mode: "equal", out: ["ben00002"] } }), ["ben00002"], "never nobody");
+  assert.equal(splitSettingOf({ split: { mode: "equal", out: "ben00002" } }), undefined, "not well-formed: as if there were none");
+});
+
+test("a change of the group's settings is in the activity for what it changed", () => {
+  const info = (n: number, body: unknown): Op => ({ id: `info000${n}`, kind: "space.info", v: 1, at: n, author: "anna0001", seq: n, body: { info: body } }) as Op;
+  const lines = (...ops: Op[]) => ops.reduce((state, op) => groupReducer.apply(state, op), groupReducer.apply(groupReducer.initial, info(0, { currency: "EUR" }))).activity.map((a) => (a.type === "group.split" ? `split:${a.out.join()}` : a.type === "group.currency" ? `currency:${a.currency}` : a.type));
+  assert.deepEqual(lines(), ["currency:EUR"]);
+  assert.deepEqual(lines(info(1, { currency: "EUR", split: { mode: "equal", out: ["ben00002"] } })), ["currency:EUR", "split:ben00002"], "only the split");
+  assert.deepEqual(lines(info(1, { currency: "EUR", split: { mode: "equal", out: ["ben00002"] } }), info(2, { currency: "EUR" })), ["currency:EUR", "split:ben00002", "split:"], "and back to everyone");
+  assert.deepEqual(lines(info(1, { currency: "JPY" })), ["currency:EUR", "currency:JPY"]);
+  assert.deepEqual(lines(info(1, { currency: "EUR" })), ["currency:EUR"], "nothing changed, nothing said");
+  const first = groupReducer.apply(groupReducer.initial, info(1, { currency: "EUR", split: { mode: "equal", out: ["ben00002"] } })).activity.map((a) => a.type);
+  assert.deepEqual(first, ["group.split"], "a group's first settings op that sets a split isn't a change of currency");
+});
+
 // ---- export ----
 
 test("the CSV has a row per expense and payment, and the balances", () => {
@@ -598,6 +631,9 @@ test("initials: two letters, by what a person would call a letter", () => {
   assert.equal(initials("Émile"), "Ém");
   assert.equal(initials("李小龍"), "李小");
   assert.equal(initials("👩‍🚀 Sam"), "👩‍🚀S", "an emoji made of several code points is one letter");
+  assert.equal(initials("Bartholomew Fitzgerald-Montgomery III"), "BF", "a suffix isn't the last name");
+  assert.equal(initials("Martin Luther King Jr."), "MK");
+  assert.equal(initials("Henry IV"), "HI", "with two words it's the name");
   assert.equal(initials("🇩🇪"), "🇩🇪");
   const group = groupInitials([
     { id: "a", name: "Phil" },

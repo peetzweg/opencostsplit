@@ -44,7 +44,7 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
         void open(text);
       }}
     >
-      <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder={t("paste.placeholder")} aria-label={t("paste.label")} data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
+      <input className="field-input" value={text} onChange={(e) => (setText(e.target.value), setError(undefined))} placeholder={t("paste.placeholder")} aria-label={t("paste.label")} data-autofocus autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" inputMode="url" enterKeyHint="go" />
       {error && <p className="error-text">{error}</p>}
       <div className="row">
         {typeof navigator.clipboard?.readText === "function" && (

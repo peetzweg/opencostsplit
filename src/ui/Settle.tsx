@@ -102,9 +102,9 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
     const last = open.length === 1;
     const closes = last && !(celebrate && all.length === 1 && amount === current.amount);
     setBusy(true);
+    haptic(); // on the tap: iOS only ticks inside the gesture, and the store write ends it
     // Stored and shown at once; sent when there's a connection, like an expense.
     await client.dispatch("payment.add", body, { id: paymentId });
-    haptic();
     // The coin goes across, from who paid to who got it. When this was the last one, it flies on into the list.
     const el = coin.current;
     if (el && tier() === "full" && !editing) {
@@ -146,7 +146,7 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
   // With a real keyboard, Enter is the tray's button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.("#overlays :is(input, select, button, a)")) return;
+      if (e.key !== "Enter" || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.("#overlays :is(input:not(.pad-field), select, button, a)")) return;
       e.preventDefault();
       if (current) void paid();
       else if (moment) done.current(result);
@@ -205,7 +205,7 @@ export function useSettleSteps(group: Group, { scope = "all", celebrate = true, 
               <Typed text={amountText} currency={currency} caret />
             </div>
           </div>
-          <Keypad onKey={type} onPaste={paste} decimals={decimals} />
+          <Keypad onKey={type} onPaste={paste} decimals={decimals} value={amountText} />
           {button}
         </>
       ),

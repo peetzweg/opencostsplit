@@ -30,10 +30,8 @@
 /* The list fills the tray (its height is set in src/ui/tray.tsx, `tray-fill`) and scrolls on its own;
    on a computer it stops at a height that reads as a list, not a page. */
 .tray-scroll.tray-fill {
+  --pad: 8px;
   max-height: var(--tray-scroll-max, none);
-  margin: 0 -8px;
-  padding: 0 8px;
-  scroll-padding: 8px 0;
 }
 
 @media (min-width: 700px) {

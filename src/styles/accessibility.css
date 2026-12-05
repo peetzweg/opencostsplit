@@ -59,11 +59,19 @@
   .nav[data-scrolled] {
     background: var(--bg);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 
-  .dock {
+  .dock::before {
     background: var(--bg);
+  }
+
+  /* Lists fade out at their foot without the blur. */
+  .picker-fade > i {
+    display: none;
+  }
+
+  .tray-scroll::after {
+    backdrop-filter: none;
   }
 }
 
@@ -76,6 +84,5 @@
   .nav[data-scrolled] {
     background: var(--bg);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }

@@ -1,9 +1,17 @@
 import NumberFlow from "@number-flow/react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { currencyDigits } from "../core/index.ts";
 import { decimalMark, leadingSign, money, moneyOptions, moneyStyle, numberLocale } from "../i18n";
 import { useTier } from "../platform/tier";
 import { balanceOf } from "../view/balance";
+
+/**
+ * About how wide an amount is set, in ems of its own size: what a figure needs to fit its line
+ * (styles/money.css). Measured in Bricolage at 800 with tabular figures (2026-12-05): a digit 0.6, a
+ * separator 0.2, a sign or a letter (a currency's code) about 0.72. Counting every character as a digit
+ * overshot by a sixth, and "€1,234.50" came out at 54 px instead of 64.
+ */
+const ems = (text: string) => [...text].reduce((sum, c) => sum + (/\d/.test(c) ? 0.6 : /[.,'\s\u00a0\u202f]/.test(c) ? 0.2 : 0.72), 0);
 
 /**
  * An amount of money whose digits roll to the new value when it changes (on a phone that can draw
@@ -20,7 +28,7 @@ export function Money({ minor, currency, sign = false, balance = false, classNam
   const format = lead === undefined ? moneyOptions(currency, sign) : { ...moneyOptions(currency, sign), signDisplay: "never" as const };
   const full = useTier() === "full";
   return (
-    <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text} data-balance={balance ? balanceOf(minor) : undefined}>
+    <span className={className ? `money ${className}` : "money"} data-testid={testId} data-text={text} data-balance={balance ? balanceOf(minor) : undefined} style={{ "--ems": ems(text) } as CSSProperties}>
       {full ? (
         <>
           <span className="sr-only">{text}</span>
@@ -77,7 +85,7 @@ export function Typed({ text, currency, quiet, caret = false }: { text: string; 
     });
   });
   return (
-    <span ref={root} className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown}>
+    <span ref={root} className="typed" data-empty={text === "" ? "" : undefined} data-quiet={quiet ? "" : undefined} data-text={text} data-shown={shown} style={{ "--ems": ems(sign + gap + shown) + 0.3 } as CSSProperties}>
       {!signAfter && (
         <span className="typed-sign">
           {sign}

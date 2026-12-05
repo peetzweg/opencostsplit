@@ -83,7 +83,8 @@ const carets = (page: Page) =>
   page.evaluate(() => {
     const own = [...document.querySelectorAll<HTMLElement>(".caret")].filter((el) => getComputedStyle(el).visibility === "visible" && el.getClientRects().length > 0);
     const active = document.activeElement;
-    const field = active instanceof HTMLInputElement && !active.readOnly && active.type !== "date" ? 1 : 0;
+    // (The pad's own field, where the focus waits with a mouse, draws no caret: ui/keypad.tsx.)
+    const field = active instanceof HTMLInputElement && !active.readOnly && active.type !== "date" && !active.matches(".pad-field") ? 1 : 0;
     return { own: own.length, field, where: own.map((el) => (el.closest(".person") ? "person" : "amount")).join() };
   });
 /** Whether an expense has this picture, in the tray or in the list. (In the tray the old one is still leaving for a moment.) */
@@ -219,7 +220,7 @@ await tray(alice).getByLabel("What for?").blur();
 check("…and it's back at the amount when the field is left", (await carets(alice)).own === 1 && (await carets(alice)).field === 0, await carets(alice));
 check("only with both does it say what it will add", (await seen(tray(alice).getByRole("button", { name: "Add €90.00" }).waitFor({ timeout: 3000 }))) && (await tray(alice).getByRole("button", { name: "Next" }).count()) === 0);
 check("an expense gets a picture from what it's called", await hasObject(tray(alice), "restaurant-meal"));
-await tray(alice).getByRole("button", { name: "Split equally" }).click();
+await tray(alice).getByRole("button", { name: "For everyone" }).click();
 check("the split tray shows each person's share", (await share(alice, "Carol")) === "€45.00" && (await share(alice, "Alice")) === "€45.00");
 await tray(alice).getByRole("button", { name: "Carol", exact: true }).click();
 check("…tap someone out and the rest is shared again; tap them back in", (await share(alice, "Alice")) === "€90.00" && (await tray(alice).getByRole("button", { name: "Carol", exact: true }).click(), await share(alice, "Carol")) === "€45.00");
@@ -263,7 +264,7 @@ await startExpense(bob, "Taxi");
 check("the picture follows the words", await hasObject(tray(bob), "taxi"));
 await tray(bob).getByRole("button", { name: "Next" }).click();
 check("with no amount there's nothing to add yet, and the button doesn't say there is", bob.url().endsWith("/add") && (await tray(bob).count()) === 1 && (await tray(bob).getByRole("button", { name: /^Add/ }).count()) === 0);
-await tray(bob).getByRole("button", { name: "Split equally" }).click();
+await tray(bob).getByRole("button", { name: "For everyone" }).click();
 await tray(bob).getByRole("radio", { name: "By amount" }).click();
 check("by amount starts at nothing", (await figure(bob, "total")) === "€0.00");
 await amountFor(bob, "Alice", "10");
@@ -273,6 +274,14 @@ check("a second, and the total is their sum", (await figure(bob, "total")) === "
 await amountFor(bob, "Bob", "15");
 check("change one, and the total follows", (await figure(bob, "total")) === "€25.00");
 check("by amount, the one caret is in the row being typed into", JSON.stringify(await carets(bob)) === JSON.stringify({ own: 1, field: 0, where: "person" }), await carets(bob));
+// A short list in a tray doesn't scroll, keeps its room under the last row (where a ring is drawn), and has no fade.
+// (Once the digits just typed have rolled into place: mid-roll a digit reaches a pixel past its row.)
+await bob.waitForTimeout(1200);
+const shortList = await tray(bob).locator(".people.tray-scroll").evaluate((el) => {
+  const last = el.querySelector(":scope > li:last-child")!.getBoundingClientRect();
+  return { scrolls: el.scrollHeight - el.clientHeight, under: Math.round(el.getBoundingClientRect().bottom - last.bottom), fade: getComputedStyle(el, "::after").opacity, height: el.getBoundingClientRect().height, max: getComputedStyle(el).maxHeight, rows: [...el.children].map((li) => +li.getBoundingClientRect().height.toFixed(2)) };
+});
+check("a short list in a tray doesn't scroll, keeps room under its last row for the focus ring, and has no fade", shortList.scrolls === 0 && shortList.under >= 5 && shortList.fade === "0", shortList);
 await shot(bob, "split-by-amount");
 await trayBack(bob);
 check("…and back on the first tray, where the total can't be typed, there's none", (await carets(bob)).own === 0, await carets(bob));
@@ -285,11 +294,19 @@ check("…with its picture", await hasObject(expenseRow(alice, "Taxi"), "taxi"))
 // A total typed first, then split by amount: it starts from the equal split, and from there the amounts decide.
 await startExpense(alice, "Wine", "10");
 await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
+// The list of pictures stops partway down a row, so that row says there's more; it blurs out under a fade that's drawn.
+const pictures = await tray(alice).locator(".picker").evaluate((el) => {
+  const bottom = el.getBoundingClientRect().bottom;
+  const cut = [...el.querySelectorAll(".objects li")].map((li) => li.getBoundingClientRect()).find((r) => r.top < bottom && r.bottom > bottom);
+  const layer = getComputedStyle(el.querySelector(".picker-fade > i")!);
+  return { cut: cut ? +((bottom - cut.top) / cut.height).toFixed(2) : 0, blur: layer.backdropFilter ?? (layer as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter };
+});
+check("the pictures stop partway down a row, so there's plainly more, and blur out at the foot", pictures.cut >= 0.35 && pictures.cut <= 0.85 && /blur/.test(pictures.blur), pictures);
 await tray(alice).getByLabel("Search pictures").fill("pizza");
 check("searching for a picture, the search field has the only caret", (await tray(alice).getByLabel("Search pictures").focus(), JSON.stringify(await carets(alice))) === JSON.stringify({ own: 0, field: 1, where: "" }), await carets(alice));
 await tray(alice).getByRole("button", { name: "Pizza", exact: true }).click();
 check("a picture can be chosen by hand", await hasObject(tray(alice), "pizza"));
-await tray(alice).getByRole("button", { name: "Split equally" }).click();
+await tray(alice).getByRole("button", { name: "For everyone" }).click();
 await tray(alice).getByRole("radio", { name: "By amount" }).click();
 check("switching to amounts keeps the total and starts everyone at their equal share", (await figure(alice, "total")) === "€10.00" && [await share(alice, "Alice"), await share(alice, "Bob"), await share(alice, "Carol")].sort().join() === "3.33,3.33,3.34");
 await amountFor(alice, "Carol", "");
@@ -301,7 +318,7 @@ check("alice's wine appears on bob's phone with his part of it", (await seen(exp
 check("…and the picture she chose, not the one the word would give", await hasObject(expenseRow(bob, "Wine"), "pizza"));
 
 // 5b. You teach it: "Kolo" is a café. Pick the coffee once, and it's coffee from then on ------------------
-const pictureIn = (page: Page) => tray(page).locator(".entry-thing img.thing").getAttribute("data-object");
+const pictureIn = (page: Page) => tray(page).locator(".entry-thing > :not([data-leaving]) img.thing").getAttribute("data-object");
 await startExpense(alice, "Kolo", "4.20");
 check("a name nobody knows gets the neutral picture", await hasObject(tray(alice), "receipt"));
 await tray(alice).getByRole("button", { name: "Choose a picture" }).click();
@@ -594,7 +611,7 @@ check("renaming the group reaches the others", (await backButton(alice), await v
 // 16. Leaving: still in the balances ----------------------------------------------------------------------
 // Something carol adds for herself before she goes (nobody's balance moves): once she has left, it's the owner's to fix, and nobody else's.
 await startExpense(carol, "Ice cream");
-await tray(carol).getByRole("button", { name: "Split equally" }).click();
+await tray(carol).getByRole("button", { name: "For everyone" }).click();
 await tray(carol).getByRole("radio", { name: "By amount" }).click();
 await amountFor(carol, "Carol", "4");
 await save(carol);
@@ -771,7 +788,7 @@ await closeSheet(alice);
   await tray(hans).getByLabel("Wofür?").blur();
   // The currency is the group's (dollars); how it's written is the app's language's (German).
   check("money is written the German way, whatever the group's currency: 25,50 $", await seen(tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).waitFor({ timeout: 3000 })));
-  check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Du zahlst Gleich geteilt Heute", await tray(hans).locator(".chips").innerText());
+  check("…and the chips are German: who paid, how it's split, when", (await tray(hans).locator(".chips").innerText()).replace(/\s+/g, " ") === "Bezahlt von dir Für alle Heute", await tray(hans).locator(".chips").innerText());
   check("…on one row, with the tray's button on the screen", (await tray(hans).locator(".chips").evaluate((el) => el.getBoundingClientRect().height)) < 56 && (await tray(hans).getByRole("button", { name: "25,50 $ hinzufügen" }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)));
   await hans.setViewportSize({ width: 375, height: 667 });
   await hans.waitForTimeout(300);
@@ -1113,7 +1130,28 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   for (const key of ["Numpad4", "NumpadDecimal", "Numpad2"]) await page.keyboard.press(key);
   say("keys: the number pad's digits and its decimal key", (await figure(page, "amount")) === "14.2", await figure(page, "amount"));
   await tray(page).locator('.keypad [data-key="5"]').click();
-  say("keys: a key on screen clicked with the mouse doesn't keep the focus", await page.evaluate(() => !document.activeElement?.closest(".keypad")));
+  // (With a mouse the focus waits in the pad's own field instead, where an extension like Vimium leaves the keys alone: ui/keypad.tsx.)
+  say("keys: a key on screen clicked with the mouse doesn't keep the focus: it's back in the pad's field", await page.evaluate(() => !document.activeElement?.closest(".key") && !!document.activeElement?.matches(".pad-field")), await page.evaluate(() => document.activeElement?.className));
+  // An extension that drives the page from the keyboard (Vimium and its kind) takes every key typed with the focus on
+  // no field, before the page sees it. Played here: the digits still go in, after a click on the figure as well.
+  // (As a string: named helpers inside an evaluated function come back from tsx calling a __name the page hasn't got.)
+  await page.evaluate(`{
+    const field = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable);
+    const swallow = (e) => !field(e.target) && e.key.length === 1 && (e.preventDefault(), e.stopImmediatePropagation());
+    addEventListener("keydown", swallow, true);
+    window.unswallow = () => removeEventListener("keydown", swallow, true);
+  }`);
+  // (Back to "14" first: "14.25" has all the decimals it can take.)
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Backspace");
+  const before = await figure(page, "amount");
+  await page.keyboard.type("1");
+  await tray(page).locator('[data-testid="amount"]').click({ delay: 40 });
+  await page.keyboard.type("2");
+  const after = await figure(page, "amount");
+  await page.evaluate("window.unswallow()");
+  say("keys: with an extension that takes the keys typed outside a field (Vimium), the digits still reach the amount", after === `${before}12`, { before, after });
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type(".25");
   await page.keyboard.press("Enter");
   say("keys: …so Enter is the tray's button, not that key a second time", (await figure(page, "amount")) === "14.25" && (await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement)), await figure(page, "amount"));
   await page.keyboard.type("Taxi 2.5");
@@ -1186,7 +1224,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   say("…and a click in the list brings the other one back", (await seen(page.locator(".pane-main .large-title", { hasText: "Lisbon trip" }).waitFor({ timeout: 5000 }))) && (await seen(expenseRow(page, "Dinner").waitFor())) && (await page.locator(".pane-list[data-same]").count()) === 1);
   if (shots) await shot(page, "desktop-group");
   // E. One black button in the window: the group's own. A new group is a quiet button in the list beside it.
-  const black = await page.locator("#root .button.primary").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.textContent?.trim()));
+  const black = await page.locator("#root .button.primary").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0 && !el.closest("[data-leaving]")).map((el) => el.textContent?.trim()));
   say("one black button in the whole window, the group's; 'New group' beside it is a quiet one, still a button", black.join() === "Add expense" && (await page.locator(".pane-list").getByRole("button", { name: "New group" }).evaluate((el) => el.tagName === "BUTTON" && !el.classList.contains("primary") && getComputedStyle(el).backgroundColor !== "rgb(10, 10, 10)")), black);
   say("the top of the group is the figure and nothing to add up: the total isn't there", (await page.locator(".pane-main .hero-figure").count()) === 1 && (await page.locator(".pane-main").getByText(/spent in total/).count()) === 0);
   // C. A ring follows the shape of what it's around: round corners, a little way off. Every button and link on the screen.
@@ -1942,25 +1980,28 @@ const NAMED = "window.__name = (f) => f";
     await settle(page);
     f = await fits(page);
     check(`${name}: typing what it was for, the field and the button are whole, inside the tray, above the keyboard`, ok(f) && (await tray(page).locator(".keypad").count()) === 0, f);
-    // The entry as it will be in the list: the picture, the words with a line under them, the amount, side by side.
+    // The entry as it will be in the list: the picture, the words, the amount, side by side; and under the row,
+    // who paid, who it's for and when, still there to tap (issue: "after entering the amount, the controls disappear").
     const entry = await tray(page)
       .locator(".entry")
       .evaluate((el) => {
         const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
-        const [thing, what, sub, amount] = [box(".entry-thing"), box(".what"), box(".entry-sub"), box(".figure")];
+        const [thing, what, amount] = [box(".entry-thing"), box(".what"), box(".figure")];
+        const chips = el.parentElement!.querySelector(".chips")!;
+        const line = chips.getBoundingClientRect();
         const style = (sel: string) => getComputedStyle(el.querySelector(sel)!);
         return {
           row: el.hasAttribute("data-row"),
           picture: Math.round(thing.height),
           inOrder: thing.right <= what.left && what.right <= amount.left,
-          subUnderWords: Math.abs(sub.left - what.left) < 1 && sub.top >= what.bottom - 1,
           side: amount.top < thing.bottom && amount.bottom > thing.top,
-          sub: el.querySelector(".entry-sub")!.textContent,
+          chips: [...chips.querySelectorAll(".chip")].map((c) => c.textContent).join(" · "),
+          chipsUnder: line.top >= thing.bottom - 1 && line.height > 0 && line.height < 48,
           words: [parseFloat(style(".what").fontSize), Number(style(".what").fontWeight)],
           figure: [parseFloat(style(".figure").fontSize), Number(style(".figure").fontWeight)],
         };
       });
-    check(`${name}: …the entry is laid out as it will be in the list: the picture, the words in bold with "You paid · Today" under them, the amount at the end, bold`, entry.row && entry.picture >= 44 && entry.inOrder && entry.subUnderWords && entry.side && entry.sub === "You paid · Today" && entry.words[0]! >= 20 && entry.words[1]! >= 700 && entry.figure[0]! >= 24 && entry.figure[1]! >= 700, entry);
+    check(`${name}: …the entry is laid out as it will be in the list: the picture, the words in bold, the amount at the end, bold; and "Paid by you · For everyone · Today" under it, to tap`, entry.row && entry.picture >= 44 && entry.inOrder && entry.side && entry.chipsUnder && entry.chips === "Paid by you · For everyone · Today" && entry.words[0]! >= 20 && entry.words[1]! >= 700 && entry.figure[0]! >= 24 && entry.figure[1]! >= 700, entry);
     await page.keyboard.type("Taxi");
     check(`${name}: …the button says what it adds`, await seen(tray(page).getByRole("button", { name: /^Add \$49\.80/ }).waitFor({ timeout: 3000 })));
 
@@ -1972,7 +2013,7 @@ const NAMED = "window.__name = (f) => f";
     check(`${name}: when the keyboard goes the pad is back and the tray is as it was`, ok(back) && (await tray(page).locator(".keypad").count()) === 1 && !(await page.evaluate(() => document.documentElement.classList.contains("keyboard-up"))), back);
 
     // Who's in, by amount: a list of people and the pad at once.
-    await tray(page).getByRole("button", { name: "Split equally" }).click();
+    await tray(page).getByRole("button", { name: "For everyone" }).click();
     await tray(page).getByRole("radio", { name: "By amount" }).click();
     await settle(page);
     f = await fits(page);
@@ -2186,7 +2227,8 @@ const NAMED = "window.__name = (f) => f";
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
       };
-      return [...(up ?? document.getElementById("root")!).querySelectorAll(".button.primary")].filter(shown).length;
+      // (Not a button on its way out: another tab's, dropping off the screen for a moment, Screen.tsx `Dock`.)
+      return [...(up ?? document.getElementById("root")!).querySelectorAll(".button.primary")].filter((el) => shown(el) && !el.closest("[data-leaving]")).length;
     });
   const seenPrimaries: string[] = [];
   const onePrimary = async (page: Page, where: string, exactly?: number) => {
@@ -2238,6 +2280,8 @@ const NAMED = "window.__name = (f) => f";
   check("what each paid and what their share was is under the balances, with the total, once", (await paidShare(anna, "Anna")) === "Paid €90.00 · share €22.50" && (await paidShare(anna, "Ben")) === "Paid €0.00 · share €22.50" && (await anna.getByText(/spent in total/).count()) === 1 && (await anna.getByTestId("total-spent").innerText()) === "€90.00 spent in total", [await paidShare(anna, "Anna"), await paidShare(anna, "Ben")]);
   await shot(anna, "round7-balance-card");
   await tab(anna, "Expenses");
+  // (Balances' own button, settling up, drops away for a moment first.)
+  await anna.locator(".dock-slot[data-leaving]").waitFor({ state: "detached" });
   // Round 8: the top of a group is the figure and its lines. Settling up isn't there; it lives under the balances.
   const heroControls = (page: Page) => page.locator(".hero").evaluate((el) => [...el.querySelectorAll("button, a")].map((b) => b.textContent));
   check("there is no settle-up control by the figure: nothing to press in the hero at all", (await heroControls(anna)).length === 0 && (await anna.locator(".hero").getByText("Settle up").count()) === 0 && (await anna.locator("#root").getByRole("button", { name: "Settle up" }).count()) === 0 && (await primaries(anna)) === 1, await heroControls(anna));
@@ -2288,19 +2332,60 @@ const NAMED = "window.__name = (f) => f";
   await closeSheet(anna);
   await trayGone(anna);
   check("with expenses in the group, its currency is shown and can't be changed", (await anna.locator("[data-currency-fixed]").innerText()) === "EUR" && (await anna.locator("[data-currency-choice]").count()) === 0);
+  // The group's usual split (issue: "predictable split defaults"): set in its settings, where a new expense starts.
+  check("the group's settings say who new expenses are for: everyone, to begin with", (await anna.locator("[data-split-choice]").innerText()).replace(/\s+/g, " ").includes("New expenses are for Everyone"), await anna.locator("[data-split-choice]").innerText());
+  await anna.locator("[data-split-choice]").click();
+  await tray(anna).locator('.people li[data-member="Dora"] .person').click();
+  check("…a tap takes someone out, as in an expense's own split", (await tray(anna).locator('.people li[data-member="Dora"] .person').getAttribute("aria-pressed")) === "false");
+  await tray(anna).getByRole("button", { name: "Save" }).click();
+  await trayGone(anna);
+  check("…saved, the row says so", (await anna.locator("[data-split-choice]").innerText()).includes("3 of 4"), await anna.locator("[data-split-choice]").innerText());
+  await backButton(anna);
+  await anna.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  check("a new expense starts from it: for 3 of 4, with Dora out", (await tray(anna).locator('[data-chip="split"]').innerText()) === "For 3 of 4");
+  await tray(anna).locator('[data-chip="split"]').click();
+  check("…the split step's title says what it asks: who it's for", (await tray(anna).getAttribute("aria-label")) === "Who's it for?" && (await tray(anna).locator('.people li[data-member="Dora"] .person').getAttribute("aria-pressed")) === "false");
+  await tray(anna).locator('.people li[data-member="Dora"] .person').click();
+  await tray(anna).locator('.people li[data-member="Ben"] .person').click();
+  await trayBack(anna);
+  check("…changed for this expense, it says so", (await tray(anna).locator('[data-chip="split"]').innerText()) === "For 3 of 4" && (await tray(anna).locator('[data-chip="payer"]').innerText()) === "Paid by you");
+  await anna.keyboard.press("Escape");
+  await trayGone(anna);
+  await anna.locator(".dock").getByRole("button", { name: "Add expense" }).click();
+  await tray(anna).locator('[data-chip="split"]').click();
+  check("the next new expense starts from the group's usual split again, not the last one's", (await tray(anna).locator('.people li[data-member="Dora"] .person').getAttribute("aria-pressed")) === "false" && (await tray(anna).locator('.people li[data-member="Ben"] .person').getAttribute("aria-pressed")) === "true");
+  await anna.keyboard.press("Escape");
+  await anna.keyboard.press("Escape");
+  await trayGone(anna);
+  await tab(anna, "Activity");
+  check("the activity says who changed it", await visible(anna, /You set new expenses to leave out Dora/));
+  await tab(anna, "Expenses");
+  // Back to everyone, for what follows.
+  await people(anna);
+  await anna.locator("[data-split-choice]").click();
+  await tray(anna).locator('.people li[data-member="Dora"] .person').click();
+  await tray(anna).getByRole("button", { name: "Save" }).click();
+  await trayGone(anna);
+  check("…and back to everyone", (await anna.locator("[data-split-choice]").innerText()).includes("Everyone"));
   await backButton(anna);
 
   // 7 and A. Settling up, with the figure: one person to pay, by name. Offline, like an expense.
   check("on a German phone too the hero has no button, and says in a line whom he pays", (await heroControls(ben)).length === 0 && (await ben.locator(".hero").getByText(/Quitt werden|zurückzahlen/i).count()) === 0 && (await withLine(ben)) === "an Anna" && (await primaries(ben)) === 1, await withLine(ben));
   await shot(ben, "round7-de-group");
   await ben.getByRole("tab", { name: "Stand" }).click();
+  // Issue "tab-specific primary actions": under Stand the screen's one black button is settling up, in the dock where adding was.
   const entry = await ben.getByTestId("settle-up").evaluate((el) => {
-    const lines = document.querySelector(".transfers")!.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     const other = [...document.querySelectorAll(".panel .text-button")].map((b) => b.textContent);
-    return { text: el.textContent, grey: !el.classList.contains("primary") && el.classList.contains("button"), underLines: r.top >= lines.bottom && r.top - lines.bottom < 60, wide: r.width > innerWidth * 0.8, tall: r.height >= 48, other };
+    return { text: el.textContent, black: el.classList.contains("primary"), docked: Boolean(el.closest(".dock")), wide: r.width > innerWidth * 0.8, tall: r.height >= 48, other };
   });
-  check("under 'Wer zahlt wem' is the one way into settling up: a wide grey button, with the quiet line for any other payment under it, and no two alike", entry.text === "Quitt werden" && entry.grey && entry.underLines && entry.wide && entry.tall && entry.other.join() === "Andere Zahlung" && (await primaries(ben)) === 1, entry);
+  const dockedNow = (page: Page) => page.locator(".dock-slot:not([data-leaving]) .button").allInnerTexts();
+  check("under Stand the black button at the bottom is 'Quitt werden', with the quiet line for any other payment in the list, and no two alike", entry.text === "Quitt werden" && entry.black && entry.docked && entry.wide && entry.tall && entry.other.join() === "Andere Zahlung" && (await seen(ben.locator(".dock-slot[data-leaving]").waitFor({ state: "detached", timeout: 2000 }))) && (await primaries(ben)) === 1, entry);
+  await ben.getByRole("tab", { name: "Verlauf" }).click();
+  check("…under Verlauf there's no black button at all", (await seen(ben.locator(".dock-slot").waitFor({ state: "detached", timeout: 2000 }))) && (await primaries(ben)) === 0, await dockedNow(ben));
+  await ben.getByRole("tab", { name: "Ausgaben" }).click();
+  check("…and under Ausgaben adding is back", (await dockedNow(ben)).join() === "Ausgabe hinzufügen", await dockedNow(ben));
+  await ben.getByRole("tab", { name: "Stand" }).click();
   await shot(ben, "round8-de-balances");
   await ben.context().setOffline(true);
   await statusIs(ben, "offline");
@@ -2323,7 +2408,7 @@ const NAMED = "window.__name = (f) => f";
 
   // One by one, from the balances: paid, or not yet.
   await tab(anna, "Balances");
-  check("the lines to settle are each a way in; one button under them goes through them all; none of it black", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel").getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
+  check("the lines to settle are each a way in; the tab's black button at the bottom goes through them all; nothing black in the list", (await anna.locator(".transfers li .row-link").count()) === 3 && (await anna.getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".dock").getByRole("button", { name: "Settle up" }).count()) === 1 && (await anna.locator(".panel .button.primary, .panel .capsule").count()) === 0 && (await primaries(anna)) === 1);
   // The group's settings have the same way in, while there's something open.
   await people(anna);
   check("the group's settings have a 'Settle up' row while someone still owes someone", (await seen(anna.locator("[data-settle-row]", { hasText: "Settle up" }).waitFor({ timeout: 5000 }))) && (await primaries(anna)) === 0);

@@ -118,7 +118,7 @@ export function PeopleScreen({ id }: { id: string }) {
               <span className="add-mark">
                 <PlusIcon size={18} />
               </span>
-              <input className="grow" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("people.addPlaceholder")} maxLength={40} aria-label={t("people.addByName")} enterKeyHint="done" />
+              <input className="grow" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("people.addPlaceholder")} maxLength={40} aria-label={t("people.addByName")} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
               {newName.trim() && <button className="text-button">{t("people.add")}</button>}
             </form>
           </li>

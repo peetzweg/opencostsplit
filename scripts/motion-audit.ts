@@ -162,7 +162,8 @@ for (const tier of TIERS) {
   await rec("step-to-date", () => tray().locator(".chips .chip").last().click(), 800);
   await rec("date-month-earlier", () => tray().locator(".month-turn").first().click(), 500);
   await rec("date-month-later", () => tray().locator(".month-turn").last().click(), 500);
-  await rec("date-pick-back", () => tray().locator(".date-quick .chip").nth(1).click(), 800);
+  // (Quick picks above the month were cut: a day in the month, the first one that can be picked.)
+  await rec("date-pick-back", () => tray().locator(".day-cell:not(:disabled)").first().click(), 800);
   await rec("step-to-split", () => tray().locator(".chips .chip").nth(1).click(), 700);
   await rec("split-toggle-out", () => tray().locator(".person").nth(2).click(), 600);
   await rec("split-toggle-in", () => tray().locator(".person").nth(2).click(), 700);
@@ -250,7 +251,8 @@ for (const tier of TIERS) {
   if (phone) await page.locator("#root").getByRole("button", { name: "Back", exact: true }).click();
   await page.waitForTimeout(500);
   await rec("tray-open-settings", () => page.getByRole("button", { name: "Settings" }).click(), 800);
-  await rec("settings-step-about", () => tray().locator(".row-link").last().click(), 700);
+  // (About is the last of the rows that open a step; the support link after it leaves the app.)
+  await rec("settings-step-about", () => tray().locator("button.row-link").last().click(), 700);
   await rec("settings-step-back", () => tray().locator(".tray-icon").click(), 700);
   await rec("tray-close-settings", () => tray().locator(".tray-icon").click(), 800);
   await context.close();

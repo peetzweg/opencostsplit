@@ -53,3 +53,12 @@ html[data-motion="none"] .entry-thing {
     opacity: 0;
   }
 }
+
+/* Lists in a tray fade out at their foot without the blur: blurring under a scroll is work a slower phone notices. */
+html[data-motion="light"] .picker-fade > i {
+  display: none;
+}
+
+html[data-motion="light"] .tray-scroll::after {
+  backdrop-filter: none;
+}

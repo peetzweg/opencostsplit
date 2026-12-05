@@ -101,6 +101,7 @@ export type Activity = { id: string; at: number; by?: string; pending: boolean }
   | { type: "member.name"; memberId?: string; name: string }
   | { type: "group.title"; title: string }
   | { type: "group.currency"; currency: string }
+  | { type: "group.split"; out: string[] }
 );
 
 export interface GroupState {
@@ -119,6 +120,11 @@ export interface GroupState {
    * (`member.join` and `member.claim` least of all: they're informational, see the kit's `INFORMATIONAL_KINDS`).
    */
   unread: number;
+  /**
+   * The group's settings as the last `space.info` op left them, so the next one is logged for what it
+   * changed: the currency, or the usual split (`out`, sorted, comma-separated). Missing before the first.
+   */
+  settings?: { currency: string; out: string };
 }
 
 export const DEFAULT_CURRENCY = "EUR";
@@ -127,6 +133,42 @@ export const currencyOf = (info: unknown): string => {
   const currency = (info as { currency?: unknown } | undefined)?.currency;
   return typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : DEFAULT_CURRENCY;
 };
+
+/**
+ * The group's usual split, `space.info.split`: who a new expense leaves out of its equal split unless
+ * it's changed there (`{ "mode": "equal", "out": ["ben00002"] }`). Missing, or not well-formed, means
+ * everyone. It only decides where a new expense starts, never what one already says. See the spec,
+ * section 9.
+ */
+export type GroupSplit = { mode: "equal"; out: string[] };
+
+/** Why `space.info.split` isn't well-formed, or nothing if it is. */
+export function splitSettingProblem(split: unknown): string | undefined {
+  if (!isRecord(split)) return "the group's split is an object, like {\"mode\":\"equal\",\"out\":[]}";
+  const extra = unknownField(split, ["mode", "out"], "the group's split");
+  if (extra) return extra;
+  if (split.mode !== "equal") return "the group's split is \"equal\" for now; update the app";
+  const out = split.out;
+  if (!Array.isArray(out) || !out.every(isId)) return "the group's split leaves people out by their member ids";
+  if (out.length > MAX_PARTICIPANTS || new Set(out).size !== out.length) return "the group's split names each person once";
+  return undefined;
+}
+
+export const splitSettingOf = (info: unknown): GroupSplit | undefined => {
+  const split = (info as { split?: unknown } | undefined)?.split;
+  return split !== undefined && !splitSettingProblem(split) ? (split as GroupSplit) : undefined;
+};
+
+/**
+ * Who a new expense is split between, of `people` (the ids of everyone it could be for): all of them but
+ * those the group's usual split leaves out. Never nobody: a usual split that leaves out everyone there
+ * is (they were the only ones in it, and left) counts as everyone.
+ */
+export function usualAmong(people: readonly string[], info: unknown): string[] {
+  const out = new Set(splitSettingOf(info)?.out ?? []);
+  const among = people.filter((id) => !out.has(id));
+  return among.length ? among : [...people];
+}
 
 const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v);
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= MAX_AMOUNT;
@@ -350,6 +392,7 @@ class Fold {
   private avatars?: Record<string, string>;
   private avatarAt?: Record<string, number>;
   private unread?: number;
+  private settings?: GroupState["settings"];
   constructor(private readonly from: GroupState) {
     this.expenses = new Entries(from.expenses);
     this.payments = new Entries(from.payments);
@@ -361,13 +404,22 @@ class Fold {
     (this.avatars ??= { ...this.from.avatars })[author] = animal;
     (this.avatarAt ??= { ...this.from.avatarAt })[author] = at;
   }
+  /** Takes the settings a `space.info` op sets, and says what it changed. */
+  setSettings(next: NonNullable<GroupState["settings"]>) {
+    const was = this.settings ?? this.from.settings;
+    this.settings = next;
+    // The first one has nothing to compare with (a group's first settings come with it, not as an op): it set
+    // the usual split if it has one, and the currency otherwise, as every one of them did before there was a split.
+    if (!was) return { currency: !next.out, out: Boolean(next.out) };
+    return { currency: was.currency !== next.currency, out: was.out !== next.out };
+  }
   countUnread() {
     this.unread = (this.unread ?? this.from.unread ?? 0) + 1;
   }
   /** The state the ops made: the one it started from, if none of them changed anything. */
   done(): GroupState {
     const [expenses, payments] = [this.expenses.done(), this.payments.done()];
-    if (!expenses && !payments && !this.activity && !this.avatars && this.unread === undefined) return this.from;
+    if (!expenses && !payments && !this.activity && !this.avatars && this.unread === undefined && !this.settings) return this.from;
     return {
       ...this.from,
       ...(expenses ? { expenses } : {}),
@@ -375,6 +427,7 @@ class Fold {
       ...(this.activity ? { activity: this.activity } : {}),
       ...(this.avatars ? { avatars: this.avatars, avatarAt: this.avatarAt! } : {}),
       ...(this.unread !== undefined ? { unread: this.unread } : {}),
+      ...(this.settings ? { settings: this.settings } : {}),
     };
   }
 }
@@ -412,9 +465,14 @@ function fold(f: Fold, op: Op) {
       case "space.title":
         if (typeof b.title === "string") f.log({ ...stamp, type: "group.title", title: b.title });
         return;
-      case "space.info":
-        f.log({ ...stamp, type: "group.currency", currency: currencyOf(b.info) });
+      case "space.info": {
+        // Logged for what it changed: the currency (always, the first time), the usual split, or both.
+        const out = [...(splitSettingOf(b.info)?.out ?? [])].sort();
+        const changed = f.setSettings({ currency: currencyOf(b.info), out: out.join() });
+        if (changed.currency) f.log({ ...stamp, type: "group.currency", currency: currencyOf(b.info) });
+        if (changed.out) f.log({ ...stamp, type: "group.split", out });
         return;
+      }
       default:
         return;
     }

@@ -100,6 +100,26 @@ function preloadTrays(): Plugin {
   };
 }
 
+/**
+ * The display face (src/styles/type.css) is asked for as soon as the page is, not once the stylesheet has
+ * been read and a heading drawn: on Slow 4G it arrived at 6 s and every heading and figure changed width
+ * then. Only the Latin file: the rest of the alphabet is rarer and comes when a name needs it.
+ */
+function preloadFont(): Plugin {
+  return {
+    name: "preload-font",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const font = Object.values(ctx.bundle ?? {}).find((f) => f.type === "asset" && /bricolage-grotesque-latin-wght-normal.*\.woff2$/.test(f.fileName));
+        if (!font) throw new Error("preload-font: the Latin display face isn't in the build");
+        return html.replace("</head>", `    <link rel="preload" as="font" type="font/woff2" crossorigin href="/${font.fileName}">\n  </head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __COMMIT__: JSON.stringify(commit),
@@ -133,6 +153,7 @@ export default defineConfig({
     },
     icons(),
     preloadTrays(),
+    preloadFont(),
     // `cloudflare()` runs the Worker and its Durable Objects inside `vite dev`, the same as in production.
     cloudflare(),
     VitePWA({

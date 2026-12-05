@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { activityFeed, type FeedEntry } from "../../core/index.ts";
-import { rich, t, useLocale } from "../../i18n";
+import { list, rich, t, useLocale } from "../../i18n";
 import { timeAgo, type Group } from "./group";
 import { Waiting } from "./Expenses";
 import { useWindow } from "../windowed";
@@ -70,6 +70,8 @@ function line(a: FeedEntry, { name, who, pair, money }: Say) {
       return rich("activity.group.title", { ...by, title: a.title });
     case "group.currency":
       return rich("activity.group.currency", { ...by, currency: a.currency });
+    case "group.split":
+      return rich("activity.group.split", { ...by, n: a.out.length, names: list(a.out.map(name)) });
     case "member.join": {
       if (a.founder) return rich("activity.started", by);
       const key = a.was === "placeholder" ? "activity.member.ownSpot" : a.was ? "activity.member.back" : "activity.joined";

@@ -26,7 +26,7 @@ export function Balances({ group, id }: { group: Group; id: string }) {
                 <div className="row-title">{m.id === me ? rich("person.youMuted", { name: displayName(m) }) : displayName(m)}</div>
                 {spent > 0 && (
                   <div className="row-sub" data-testid="paid-share">
-                    {t("balances.paidShare", { paid: money(paid.get(m.id) ?? 0), share: money(share.get(m.id) ?? 0) })}
+                    {rich("balances.paidShare", { paid: money(paid.get(m.id) ?? 0), share: money(share.get(m.id) ?? 0) })}
                   </div>
                 )}
                 {goneNote(m) && <div className="row-sub">{goneNote(m)}</div>}
@@ -67,12 +67,7 @@ export function Balances({ group, id }: { group: Group; id: string }) {
           </ul>
         </section>
       )}
-      {/* Settling up lives here, under the lines it goes through: one at a time, yours first. Not there when everyone is square. */}
-      {canEdit && transfers.length > 0 && (
-        <button className="button settle-up" data-testid="settle-up" onClick={() => go(`/g/${id}/settle`)}>
-          {t("settle.up")}
-        </button>
-      )}
+      {/* Settling up is this tab's black button, floating at the bottom (GroupScreen.tsx): one at a time, yours first. */}
       {canEdit && people.length > 1 && (
         <button className="text-button quiet" onClick={() => go(`/g/${id}/pay`)}>
           {t("balances.record")}

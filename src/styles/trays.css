@@ -97,7 +97,9 @@ html[data-motion="full"].keyboard-up .tray-size {
 /* As tall as what's in it (measured in src/ui/tray.tsx), and it grows and shrinks between steps.
    Taller than the room there is, what's in it gives way (below); only when that isn't enough does it scroll. */
 .tray-size {
-  transition: height 270ms cubic-bezier(0.25, 1, 0.5, 1);
+  /* The sheet's own curve, a little longer than a fade: the change of height is the step's motion, and
+     what's inside glides on the same curve over the same time (src/ui/tray.tsx, `timing`). */
+  transition: height 360ms var(--ease-sheet);
   max-height: calc(100dvh - var(--safe-top) - max(8px, var(--safe-bottom)) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -165,11 +167,53 @@ html[data-motion="full"].keyboard-up .tray-size {
   gap: 18px;
 }
 
-/* A long list inside a tray scrolls on its own, so the button under it stays in reach. */
+/* A long list inside a tray scrolls on its own, so the button under it stays in reach. It reaches a little
+   way out into the tray's margin (`--pad`) and gives the room back as padding: a scrolling box cuts off
+   whatever is drawn outside it, and the ring around a row with the focus is drawn a little outside the row. */
 .tray-scroll {
-  max-height: min(38vh, 320px, var(--tray-scroll-max, 100vh));
+  --pad: 6px;
+  --fade: 44px;
+  max-height: min(38svh, 320px, var(--tray-scroll-max, 100svh));
+  margin: calc(-1 * var(--pad));
+  padding: var(--pad);
+  scroll-padding-block: var(--pad) var(--fade);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* What scrolls on under the foot of the list blurs out into the tray, over the last stretch before the
+   end: a blur that thickens downwards, fading to the tray's colour. Only while there's more to scroll to
+   (a timeline of the list's own scroll): scrolled to the end, it's gone, and the last row is plain. A
+   list that doesn't scroll has no timeline, and no fade. (The pictures have one of their own, picker below.) */
+.tray-scroll:not(.picker)::after {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: calc(-1 * var(--pad));
+  height: var(--fade);
+  margin: calc(-1 * var(--fade)) calc(-1 * var(--pad)) 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 45%, var(--tray));
+  backdrop-filter: blur(6px);
+  mask-image: linear-gradient(to bottom, transparent, black 80%);
+  opacity: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  .tray-scroll:not(.picker)::after {
+    animation: scroll-fade linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: calc(100% - var(--fade)) 100%;
+  }
+}
+
+@keyframes scroll-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 .tray-text {

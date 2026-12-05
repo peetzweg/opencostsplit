@@ -41,11 +41,11 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     if (!title.trim() || !name.trim()) return;
     rememberCurrency(currency);
+    haptic(); // on the tap: iOS only ticks inside the gesture, and creating the group ends it
     // On this device only. Nothing reaches the server until the group is shared.
     const space = await createLocalSpace(title.trim().slice(0, 120), { info: { currency }, name: name.trim() });
     // The name you gave is your name in the groups you already have, too.
     void setMyName(name);
-    haptic();
     onClose();
     go(`/g/${space.id}`, { replace: new URLSearchParams(location.search).has("new") });
   }

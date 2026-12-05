@@ -58,11 +58,6 @@
   text-overflow: ellipsis;
 }
 
-/* Settling up, under the lines it goes through. The full width, and grey: the screen's black button is "Add expense". */
-.settle-up {
-  width: 100%;
-}
-
 .hero-crowd {
   margin-top: 14px;
 }
@@ -139,7 +134,16 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--label-2);
-  transition: color 200ms var(--ease-out);
+  transition:
+    color 200ms var(--ease-out),
+    opacity 300ms var(--ease-out);
+}
+
+/* A choice not yet chosen dims under the finger, as iOS's own segmented control does; the highlight then
+   slides to it when it's let go. */
+.segment:active:not([aria-selected="true"], [aria-checked="true"]) {
+  opacity: 0.5;
+  transition-duration: 0s;
 }
 
 .segment[aria-selected="true"],
@@ -195,7 +199,8 @@
   align-items: center;
   text-align: center;
   gap: 10px;
-  padding: 10vh 12px 0;
+  /* svh: in Safari with its bar showing, vh is the screen without it, and the space above grew past what's seen. */
+  padding: 10svh 12px 0;
 }
 
 .empty .thing {
@@ -214,4 +219,22 @@
   color: var(--label-2);
   max-width: 300px;
   margin-bottom: 14px;
+}
+
+/* A balance next to a name: when both don't fit ("Aleksandra Wiśniewska…" and "−€999,996,212.37" at 320 px),
+   the amount goes under the name, at the right, instead of the name breaking every few letters. */
+.balances .row-static,
+.transfers :is(.row-link, .row-static) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.balances .grow,
+.transfers .grow {
+  flex: 1 1 9em;
+}
+
+.balances .right,
+.transfers .amount {
+  margin-left: auto;
 }

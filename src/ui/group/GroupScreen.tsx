@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { forgetSpace } from "@peetzweg/spaces-kit/client";
+import { settle } from "../../core/index.ts";
 import { t } from "../../i18n";
 import { isArriving } from "../../platform/handover";
 import { entranceOf, go, markVisited, type Tab } from "../../platform/router";
@@ -63,6 +64,28 @@ export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; 
     );
 
   const started = state.expenses.length + state.payments.length > 0;
+  // The screen's one black button is what this tab is for: adding under Expenses, settling under Balances
+  // while there's something to settle, and nothing under Activity. Changing tab, one leaves and the other comes (Screen.tsx).
+  const dock =
+    tab === "expenses"
+      ? {
+          key: "add",
+          button: (
+            <button className="button primary big" onClick={() => go(`/g/${id}/add`)}>
+              <PlusIcon size={20} /> {t("group.add")}
+            </button>
+          ),
+        }
+      : tab === "balances" && settle(group.net).length > 0
+        ? {
+            key: "settle",
+            button: (
+              <button className="button primary big" data-testid="settle-up" onClick={() => go(`/g/${id}/settle`)}>
+                {t("settle.up")}
+              </button>
+            ),
+          }
+        : undefined;
   return (
     <Screen
       title={space.title || t("group.untitled")}
@@ -74,13 +97,8 @@ export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; 
           <PeopleIcon />
         </button>
       }
-      dock={
-        canEdit ? (
-          <button className="button primary big" onClick={() => go(`/g/${id}/add`)}>
-            <PlusIcon size={20} /> {t("group.add")}
-          </button>
-        ) : undefined
-      }
+      dockKey={dock?.key}
+      dock={canEdit ? (dock?.button ?? null) : undefined}
     >
       {space.denied && (
         <div className="notice">

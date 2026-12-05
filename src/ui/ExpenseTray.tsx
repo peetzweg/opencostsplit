@@ -1,8 +1,8 @@
 import { useIsPresent } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { uid } from "@peetzweg/spaces-kit/client";
 import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { currencyDigits, draftExpense, isDate, mayChange, parseAmount, plainAmount, sum, today, trim, type Expense, type ExpenseDraft } from "../core/index.ts";
+import { currencyDigits, draftExpense, isDate, mayChange, parseAmount, plainAmount, sum, today, trim, usualAmong, type Expense, type ExpenseDraft } from "../core/index.ts";
 import { language, rich, shortDay, t } from "../i18n";
 import { back } from "../platform/router";
 import { useKeyboardUp } from "../platform/viewport";
@@ -54,7 +54,9 @@ function ExpenseDetails({ group, expense, onClose }: { group: Group; expense: Ex
     <Tray title={expense.description} onClose={onClose}>
       <div className="entry">
         <Thing id={picture.concept} variant={picture.variant} size={72} />
-        <Money className="figure" minor={expense.amount} currency={currency} />
+        <div className="figure">
+          <Money minor={expense.amount} currency={currency} />
+        </div>
         <p className="tray-text">{t("expense.paidOn", { who: who(expense.payer), name: name(expense.payer), day: dayLabel(expense.date) })}</p>
       </div>
       <ul className="people">
@@ -91,7 +93,13 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   // Shares can't be made here any more; an expense that was split that way keeps it until its split is touched.
   const [mode, setMode] = useState<"equal" | "exact" | "shares">(existing?.split.mode ?? "equal");
   // New people who join while the tray is open are in an equal split unless taken out: track who's out, not who's in.
-  const [excluded, setExcluded] = useState<Set<string>>(() => new Set(existing ? candidates.filter((m) => !(m.id in existing.owed)).map((m) => m.id) : []));
+  // A new expense starts from the group's usual split (everyone, unless its settings leave someone out), never from
+  // the last expense's: a split changed here is this expense's alone (GroupSettings.tsx sets the usual one).
+  const [excluded, setExcluded] = useState<Set<string>>(() => {
+    if (existing) return new Set(candidates.filter((m) => !(m.id in existing.owed)).map((m) => m.id));
+    const usual = new Set(usualAmong(candidates.map((m) => m.id), group.space?.info));
+    return new Set(candidates.filter((m) => !usual.has(m.id)).map((m) => m.id));
+  });
   const [exact, setExact] = useState<Record<string, string>>(() => (existing?.split.mode === "exact" ? Object.fromEntries(Object.entries(existing.owed).map(([k, v]) => [k, trim(plainAmount(v, currency))])) : {}));
   const [selected, setSelected] = useState<string>();
   // Whether the description has the caret right now.
@@ -102,8 +110,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   // there's nothing to make room for.
   const squeezed = useKeyboardUp();
   const [query, setQuery] = useState("");
-  // The picture pops in when the words being typed point to a new one, not each time this step comes back.
-  const [popped, setPopped] = useState<string>();
+  // The words the picture goes by: the description once the typing has paused, or the field has been left.
+  // Following every key, the picture flickered through a new object at each letter ("T", "Ta", "Tax": 2026-12-05).
+  const [settled, setSettled] = useState(description);
+  useEffect(() => {
+    if (settled === description) return;
+    const timer = setTimeout(() => setSettled(description), PAUSE);
+    return () => clearTimeout(timer);
+  }, [description, settled]);
   // "Next" was pressed where the description field wasn't on screen: it takes the focus once it is.
   const [wanted, setWanted] = useState(false);
   const thing = useRef<HTMLButtonElement>(null);
@@ -122,13 +136,10 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const among = candidates.filter((m) => !excluded.has(m.id)).map((m) => m.id);
   const split: ExpenseDraft["split"] = mode === "equal" ? { mode, among } : mode === "exact" ? { mode, amounts: exactAmounts } : { mode, weights: existing?.split.mode === "shares" ? existing.split.weights : {} };
   const shownFor = (words: string) => pictureOf({ id: expenseId, icon: chosen, description: words }, learned);
+  // What's kept with the expense goes by the words as they are; what's on screen by the words once settled.
+  // (A picture picked by hand is `chosen`, in both: it's there at once.)
   const picture = shownFor(description);
-  const pictureKey = (p: Picture) => `${p.concept}--${p.variant}`;
-  // The picture pops in when the words point to another concept.
-  const popIfNew = (words: string) => {
-    const next = shownFor(words);
-    if (next.concept !== picture.concept) setPopped(pictureKey(next));
-  };
+  const seen = shownFor(settled);
   // Stored with the expense when it's a choice: picked here or before, or what you taught it. Then everyone
   // in the group sees it, and the group learns it too. Not when the others would see the same without it.
   const icon = (picture.why === "picked" || picture.why === "taught") && picture.concept !== pictureOf({ id: expenseId, description }, { group: learned.group }).concept ? picture.concept : undefined;
@@ -198,6 +209,8 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     if (pickedHere && chosen) void taught.pick(description.trim(), chosen);
     // The object leaves the tray for its place in the list; the row that gets it calls `land`.
     if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("img"));
+    // On the tap itself: iOS only ticks inside the gesture, and the store write below ends it.
+    haptic();
     // Stored and shown at once; sent when there's a connection.
     try {
       if (existing) await client.dispatch("expense.edit", { id: existing.id, ...body });
@@ -206,13 +219,12 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
       saving.current = false;
       throw e;
     }
-    haptic();
     back(home);
   }
   async function remove() {
     if (!existing) return;
-    await client.dispatch("expense.remove", { id: existing.id });
     haptic();
+    await client.dispatch("expense.remove", { id: existing.id });
     back(home);
   }
 
@@ -225,7 +237,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
       // (Something in the tray that has the focus. What's behind the tray is out of reach, and doesn't count.
       // By amount, a person is where the typing goes, not a button of their own: Enter is still the tray's.)
       const at = e.target as HTMLElement | null;
-      const busy = at?.closest?.("#overlays :is(input, select, textarea, button, a)");
+      const busy = at?.closest?.("#overlays :is(input:not(.pad-field), select, textarea, button, a)");
       if (busy && !(mode === "exact" && step === "split" && busy.matches(".person"))) return;
       if (e.key === "Enter") {
         e.preventDefault();
@@ -237,7 +249,13 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   });
 
   const everyone = mode === "equal" && among.length === candidates.length;
-  const splitLabel = mode === "exact" ? t("split.exact") : mode === "shares" ? t("split.shares") : everyone ? t("split.equal") : t("split.between", { n: among.length });
+  // Who paid and who it's for read differently on purpose: "Paid by you", "For everyone" (or "For 2 of 3", or "By amount").
+  const splitLabel = mode === "exact" ? t("split.exact") : mode === "shares" ? t("split.shares") : everyone ? t("split.equal") : t("split.between", { n: among.length, total: candidates.length });
+  // From the chips, also with the keyboard up: the words let go of the caret (and the keyboard goes) as the step opens.
+  const open = (next: Step) => {
+    if (document.activeElement === what.current) what.current?.blur();
+    setStep(next);
+  };
   const formatted = group.money(amount);
   // The button says what it will do. Until there's an amount and a word for it, that's "Next"; only then "Add €25.00".
   const ready = amount > 0 && description.trim() !== "";
@@ -256,11 +274,9 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
           {/* With the keyboard up the entry is laid out as it will be in the list: the picture, the words, a line
               under them, the amount (styles/money.css, "the entry as a row"). The same pieces, gliding there (tray.tsx). */}
           <div className="entry" data-row={squeezed ? "" : undefined}>
-            {/* The picture changes with the words: the new one pops in (a CSS animation, restarted by the key). Tap it to choose another. */}
+            {/* The picture changes with the words, once they've settled: the old one blurs away and the new one comes into focus. Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label={t("expense.picture")} onClick={() => (setQuery(""), setStep("object"))}>
-              <span key={pictureKey(picture)} data-pop={popped === pictureKey(picture) ? "" : undefined}>
-                <Thing id={picture.concept} variant={picture.variant} size={72} still />
-              </span>
+              <PictureSwap picture={seen} />
             </button>
             <div className="figure" ref={figure} data-testid="amount" data-long={squeezed && formatted.replace(/\D/g, "").length > 5 ? "" : undefined}>
               {mode === "exact" ? (
@@ -271,26 +287,25 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => (setDescription(e.target.value), popIfNew(e.target.value))} onFocus={() => setInWords(true)} onBlur={() => setInWords(false)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
-            {/* What the chips say, quietly, while they wait for the keyboard to go: who paid, the split if it isn't everyone, the day. */}
-            {squeezed && <p className="entry-sub">{[t("chip.paid", { who: who(payer), name: group.short(payer) }), everyone ? undefined : splitLabel, shortDay(date)].filter(Boolean).join(" · ")}</p>}
+            <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => setInWords(true)} onBlur={() => (setInWords(false), setSettled(description))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
-          {/* While typing there's the keyboard to fit above: the chips wait until it's gone. */}
-          {/* One line, always (styles/money.css, "chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
-          <div className="chips chips-line" hidden={squeezed}>
-            <button type="button" className="chip" aria-label={t("chip.paid", { who: who(payer), name: name(payer) })} onClick={() => setStep("payer")}>
+          {/* Who paid, who it's for, when: each a tap from being changed, before the amount, after it, and with the keyboard
+              up for the words, where they sit under the entry's row a size smaller (styles/money.css, "data-compact").
+              One line, always ("chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
+          <div className="chips chips-line" data-compact={squeezed ? "" : undefined}>
+            <button type="button" className="chip" data-chip="payer" aria-label={t("chip.paid", { who: who(payer), name: name(payer) })} onClick={() => open("payer")}>
               {rich("chip.paid", { who: who(payer), name: <span className="chip-name">{group.short(payer)}</span> })}
             </button>
-            <button type="button" className="chip" onClick={() => setStep("split")}>
+            <button type="button" className="chip" data-chip="split" onClick={() => open("split")}>
               {splitLabel}
             </button>
-            <button type="button" className="chip" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => setStep("date")}>
+            <button type="button" className="chip" data-chip="date" aria-label={`${t("date.when")}: ${dayLabel(date)}`} onClick={() => open("date")}>
               {shortDay(date)}
             </button>
           </div>
           {/* While the keyboard is up for the description, the pad steps aside and the tray shrinks to fit. It comes back when
               the keyboard has gone, so the tap that ended the typing lands on what was under the finger. */}
-          {!squeezed && mode !== "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} />}
+          {!squeezed && mode !== "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} value={amountText} />}
           {action}
           {existing && (
             <button type="button" className="text-button quiet" onClick={() => setStep("delete")}>
@@ -359,14 +374,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
               );
             })}
           </ul>
-          {mode === "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} />}
+          {mode === "exact" && <Keypad onKey={type} onPaste={paste} decimals={decimals} value={selected ? (exact[selected] ?? "") : ""} />}
           {action}
         </>
       )}
 
       {step === "date" && <DateStep value={date} onPick={(day) => (setDate(day), setStep("amount"))} />}
 
-      {step === "object" && <PicturePicker description={description} current={picture.concept} query={query} onQuery={setQuery} onPick={(concept) => (setChosen(concept), setPickedHere(true), setPopped(pictureKey(pictureOf({ id: expenseId, icon: concept, description }, learned))), setStep("amount"))} />}
+      {step === "object" && <PicturePicker description={description} current={picture.concept} query={query} onQuery={setQuery} onPick={(concept) => (setChosen(concept), setPickedHere(true), setStep("amount"))} />}
 
       {step === "delete" && (
         <>
@@ -385,6 +400,43 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
  * typed, first what the description could be and what you picked lately, then everything. One tap picks,
  * and the line above says it's remembered for the name.
  */
+/** How long the typing pauses before the picture goes by the new words. Long enough to sit between two keys
+ * typed at an ordinary pace, short enough to feel like the answer to the word just finished. */
+const PAUSE = 400;
+
+/**
+ * The expense's picture, and the change to another: the old one blurs and fades away, quickly, and the
+ * new one comes into focus in its place (styles/money.css). One element per picture, so the old one goes
+ * from where it is. Not when the step comes back or the tray opens: then it's simply there.
+ */
+function PictureSwap({ picture }: { picture: Picture }) {
+  const key = `${picture.concept}--${picture.variant}`;
+  const [state, setState] = useState<{ key: string; changed: boolean; leaving?: { key: string; picture: Picture } }>({ key, changed: false });
+  const last = useRef(picture);
+  if (state.key !== key) setState({ key, changed: true, leaving: { key: state.key, picture: last.current } });
+  useLayoutEffect(() => {
+    last.current = picture;
+  });
+  const leaving = state.leaving;
+  useEffect(() => {
+    if (!leaving) return;
+    // A little longer than its fade. A timer, not the transition's end: that never comes in a hidden window.
+    const timer = setTimeout(() => setState((s) => (s.leaving === leaving ? { ...s, leaving: undefined } : s)), 200);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  // In the same order whatever happens, so React never moves one (a moved element starts its fade again).
+  const shown = [...(leaving && leaving.key !== key ? [{ key: leaving.key, picture: leaving.picture, gone: true }] : []), { key, picture, gone: false }].sort((a, b) => (a.key < b.key ? -1 : 1));
+  return (
+    <>
+      {shown.map((p) => (
+        <span key={p.key} data-leaving={p.gone ? "" : undefined} data-enter={!p.gone && state.changed ? "" : undefined} aria-hidden={p.gone ? true : undefined}>
+          <Thing id={p.picture.concept} variant={p.picture.variant} size={72} still />
+        </span>
+      ))}
+    </>
+  );
+}
+
 function PicturePicker({ description, current, query, onQuery, onPick }: { description: string; current: string; query: string; onQuery: (q: string) => void; onPick: (concept: string) => void }) {
   const saved = useTaught();
   const lang = language();
@@ -425,6 +477,13 @@ function PicturePicker({ description, current, query, onQuery, onPick }: { descr
             {grid(ids(searchObjects("")), t("picker.all"))}
           </>
         )}
+        {/* Over the bottom of the list as it scrolls, so what's below blurs out into the tray (styles/day.css). */}
+        <div className="picker-fade" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
       </div>
     </>
   );

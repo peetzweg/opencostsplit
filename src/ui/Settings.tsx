@@ -21,6 +21,8 @@ import { haptic } from "../platform/haptics";
 import { ChevronIcon, MinusIcon, OutsideIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
 import { taught, useTaught } from "../pictures/pictures";
+// Ko-fi's own cup, the file the site and opendisplay.app use, unaltered (161×130).
+import kofiMark from "../../site/brand/kofi-mark.webp";
 import { language } from "../i18n";
 import { Tray } from "./tray";
 import { finePointer } from "../platform/wide";
@@ -113,6 +115,7 @@ export function SettingsTray({ onClose }: { onClose: () => void }) {
           <ul className="list support">
             <li>
               <a className="row-link" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" onClick={(e) => installedOnIos(installed) && (e.preventDefault(), (location.href = `x-safari-${SUPPORT_URL}`))}>
+                <img className="kofi-mark" src={kofiMark} alt="" width={30} height={24} decoding="async" />
                 <span className="grow">
                   <span>{t("settings.support", { app: APP_NAME })}</span>
                   <span className="row-sub">{t("settings.support.note")}</span>

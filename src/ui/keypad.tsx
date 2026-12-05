@@ -1,8 +1,9 @@
 import { useIsPresent } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackspaceIcon } from "./icons";
 import { decimalMark, t } from "../i18n";
 import { padKey, type Key } from "./pad";
+import { finePointer } from "../platform/wide";
 
 export { padKey, press, type Key } from "./pad";
 
@@ -18,15 +19,50 @@ export { padKey, press, type Key } from "./pad";
  * The keys on screen never take the focus. Clicked with a mouse, Chrome would leave it on the key, and
  * Enter or Space would then press that key a second time instead of being the tray's button. With a
  * keyboard there's no need to Tab through twelve keys: the keyboard has them all.
+ *
+ * With a mouse, the focus waits in a field of the pad's own that can't be seen (`.pad-field`), not on
+ * the page: a browser extension that drives the page from the keyboard (Vimium and its kind) takes
+ * every key typed with the focus nowhere, and the digits never reached the pad. In a text field it lets
+ * them be. After a click anywhere that isn't another field, the focus goes back there. Not on a phone,
+ * where a field with the focus would bring up the keyboard the pad is there to replace.
  */
-export function Keypad({ onKey, onPaste, decimals }: { onKey: (key: Key) => void; onPaste?: (text: string) => void; decimals: number }) {
+export function Keypad({ onKey, onPaste, decimals, value = "" }: { onKey: (key: Key) => void; onPaste?: (text: string) => void; decimals: number; value?: string }) {
   const pad = useRef<HTMLDivElement>(null);
   // A step that's on its way out of the tray is still in the page for a moment, pad and all, next to the
   // step that's arriving. Only the pad that's staying listens: a key typed in that moment goes in once.
   const present = useIsPresent();
+  const field = useRef<HTMLInputElement>(null);
+  const [fine] = useState(finePointer);
+  useEffect(() => {
+    if (!present || !fine) return;
+    const take = () => {
+      const el = field.current;
+      if (!el?.isConnected || el.closest("[inert], [data-leaving], [data-gone]") || typingIn(document.activeElement)) return;
+      el.focus({ preventScroll: true });
+    };
+    // A click that moves the tray on a step leaves this pad on its way out: a moment later it mustn't take the focus back.
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = () => {
+      const timer = setTimeout(() => (timers.delete(timer), take()));
+      timers.add(timer);
+    };
+    take();
+    // A click on nothing in particular lets go of the focus as the button goes down: it's back at once.
+    // A click on something that takes the focus (a button) has it back once the click has done its work.
+    const onOut = (e: FocusEvent) => e.relatedTarget === null && later();
+    const onUp = (e: PointerEvent) => e.pointerType !== "touch" && later();
+    const el = field.current;
+    el?.addEventListener("focusout", onOut);
+    addEventListener("pointerup", onUp, true);
+    return () => {
+      el?.removeEventListener("focusout", onOut);
+      removeEventListener("pointerup", onUp, true);
+      timers.forEach(clearTimeout);
+    };
+  }, [present, fine]);
   useEffect(() => {
     if (!present) return;
-    const elsewhere = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable);
+    const elsewhere = (e: Event) => e.target !== field.current && typingIn(e.target);
     const onDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || elsewhere(e) || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const key = padKey(e);
@@ -51,9 +87,19 @@ export function Keypad({ onKey, onPaste, decimals }: { onKey: (key: Key) => void
       removeEventListener("paste", onPasted);
     };
   }, [onKey, onPaste, present, decimals]);
+  const composed = (text: string) => {
+    for (const c of text.normalize("NFKC")) {
+      const key = /^\d$/.test(c) ? (c as Key) : c === "." || c === "," ? "." : undefined;
+      if (key && !(key === "." && decimals === 0)) onKey(key);
+    }
+  };
   const keys: (Key | undefined)[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", decimals > 0 ? "." : undefined, "0", "back"];
   return (
     <div className="keypad" ref={pad} data-gone={present ? undefined : ""}>
+      {/* Its value is the amount as typed, so a screen reader landing in it reads what's there, not "blank". */}
+      {/* With an input method on (Japanese, Chinese), a digit starts a composition and never comes as a key: what it
+          comes to is typed when it's done, full-width digits as digits. */}
+      {fine && <input ref={field} className="pad-field" value={value} onChange={() => {}} onCompositionEnd={(e) => composed(e.data)} inputMode="none" tabIndex={-1} aria-label={t("keypad.field")} autoComplete="off" />}
       {keys.map((key, i) =>
         key ? (
           <button
@@ -78,3 +124,6 @@ export function Keypad({ onKey, onPaste, decimals }: { onKey: (key: Key) => void
     </div>
   );
 }
+
+/** Whether this is somewhere text is typed (a field, a menu, an editable block): its keys are its own. */
+const typingIn = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);

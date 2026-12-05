@@ -2,6 +2,36 @@
 
 /* The display face, for headings and figures: Bricolage Grotesque (SIL OFL), served by the app itself
    and kept by the service worker. Text stays in the system's own font. */
+
+/* Until it has arrived (the first visit, on a slow line: 6 s on Slow 4G), headings and figures are drawn in
+   Arial made the same size as Bricolage: 3 % wider, and as tall above and below the line. When Bricolage
+   swaps in, the letters change and nothing around them moves. Measured in Chrome (2026-12-05) against the
+   app's own words and figures at 400, 700 and 800: Bricolage 0.93 em above the baseline and 0.27 below,
+   1.6 to 4 % wider than Arial. Overrides are relative to the adjusted size, hence 93 / 1.03 and 27 / 1.03.
+   Where there's no Arial (Android), the system's font stands in, as before. Only for the letters Bricolage
+   has (the ranges of its two files below): Cyrillic or Greek, which it never draws, stay in the system's
+   font, not Arial. */
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 599;
+  size-adjust: 103%;
+  ascent-override: 90.3%;
+  descent-override: 26.2%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 900;
+  size-adjust: 103%;
+  ascent-override: 90.3%;
+  descent-override: 26.2%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 @font-face {
   font-family: "Bricolage Grotesque";
   font-style: normal;

@@ -63,6 +63,13 @@
   display: block;
 }
 
+/* Ko-fi's cup leads the row, at its own proportions (161×130), never squeezed by a long translation. */
+.support .kofi-mark {
+  flex: none;
+  width: 30px;
+  height: 24px;
+}
+
 .row-value {
   flex: none;
   color: var(--label-2);
