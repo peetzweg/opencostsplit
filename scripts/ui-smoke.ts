@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { unreadableInBoth } from "./readable.ts";
 
 // The browsers run in UTC wherever the suite runs, as on CI: a new group's currency follows the time zone
 // where the language doesn't say (an "en-US" phone in Berlin starts in euros, core/currencies.ts).
@@ -26,10 +27,16 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
 const seen = (p: Promise<unknown>) => p.then(() => true, () => false);
 const visible = (page: Page, text: string | RegExp, timeout = 8000) => seen(page.getByText(text, typeof text === "string" ? { exact: true } : undefined).first().waitFor({ timeout }));
 const gone = (page: Page, text: string | RegExp, timeout = 8000) => seen(page.getByText(text).first().waitFor({ state: "detached", timeout }));
+/**
+ * A screen worth a look: every line on it is read against what's behind it, in light and in dark (4.5:1,
+ * 3:1 when large; scripts/readable.ts), and with SHOTS it's saved.
+ */
 const shot = async (page: Page, name: string) => {
-  if (!SHOTS) return;
   // Let a sheet finish sliding in, and a toast leave.
   await page.waitForTimeout(700);
+  const faint = await unreadableInBoth(page);
+  check(`${name}: every line on screen is readable, light and dark`, faint.light.length + faint.dark.length === 0, faint);
+  if (!SHOTS) return;
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 

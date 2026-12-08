@@ -21,6 +21,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { unreadable } from "../../scripts/readable.ts";
 
 /** The built page; SITE_DIST points it at another build (to compare one with another). */
 const DIST = process.env.SITE_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
@@ -165,69 +166,8 @@ for (const width of [390, 1440]) {
     check(`${tag}: no script errors`, errors.length === 0, errors.join(" | "));
 
     // ---------- Readable text: every line at least 4.5:1 (3:1 when large) against what's behind it ----------
-    const low = await page.evaluate(() => {
-      type RGBA = [number, number, number, number];
-      const parse = (c: string): RGBA | null => {
-        const m = c.match(/rgba?\(([^)]+)\)/);
-        if (!m) return null;
-        const [r, g, b, a = "1"] = m[1]!.split(/[,\s/]+/).filter(Boolean);
-        return [Number(r), Number(g), Number(b), Number(a)];
-      };
-      const over = (top: RGBA, bottom: RGBA): RGBA => {
-        const a = top[3];
-        return [
-          top[0] * a + bottom[0] * (1 - a),
-          top[1] * a + bottom[1] * (1 - a),
-          top[2] * a + bottom[2] * (1 - a),
-          1,
-        ];
-      };
-      const lum = ([r, g, b]: RGBA) => {
-        const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-      };
-      const ratio = (a: RGBA, b: RGBA) => {
-        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
-        return (x + 0.05) / (y + 0.05);
-      };
-      const backdrop = (el: Element): RGBA | null => {
-        const chain: Element[] = [];
-        for (let e: Element | null = el; e; e = e.parentElement) chain.push(e);
-        let bg: RGBA = parse(getComputedStyle(document.documentElement).backgroundColor) ?? [255, 255, 255, 1];
-        if (bg[3] < 1) bg = over(bg, [255, 255, 255, 1]);
-        for (const e of chain.reverse()) {
-          const s = getComputedStyle(e);
-          if (s.backgroundImage !== "none") return null; // a picture or gradient: not judged here
-          const c = parse(s.backgroundColor);
-          if (c && c[3] > 0) bg = over(c, bg);
-        }
-        return bg;
-      };
-      const out: string[] = [];
-      for (const el of document.querySelectorAll("body *")) {
-        if (el.closest(".support-toast, svg, [hidden]")) continue;
-        const text = [...el.childNodes]
-          .filter((n) => n.nodeType === 3 && n.textContent!.trim())
-          .map((n) => n.textContent!.trim())
-          .join(" ");
-        // Words and figures; a lone glyph (the terminal's quiet "$") isn't read, as in Lighthouse's own check.
-        if (!/[\p{L}\p{N}]/u.test(text)) continue;
-        const r = el.getBoundingClientRect();
-        const s = getComputedStyle(el);
-        if (r.width < 1 || r.height < 1 || s.visibility !== "visible") continue;
-        const fg = parse(s.color);
-        const bg = backdrop(el);
-        if (!fg || !bg) continue;
-        const size = parseFloat(s.fontSize);
-        const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
-        const k = ratio(over(fg, bg), bg);
-        if (k < (large ? 3 : 4.5))
-          out.push(
-            `${el.tagName.toLowerCase()}.${(el.className || "").toString().split(" ")[0]} "${text.slice(0, 24)}" ${k.toFixed(2)}:1`,
-          );
-      }
-      return out;
-    });
+    // The whole page, not only what's on screen (scripts/readable.ts); the toast is a copy of the pill.
+    const low = await unreadable(page, { skip: ".support-toast", onScreen: false });
     check(
       `${tag}: every line of text is readable (4.5:1, or 3:1 when large)`,
       low.length === 0,

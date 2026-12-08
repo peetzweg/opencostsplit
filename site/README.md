@@ -30,7 +30,7 @@ Nothing of the app's bundle is in it: no React, no service worker, no manifest. 
 
 ## First paint
 
-The first frame is already the right one: nothing shows and then hides, nothing restyles, nothing moves (the owner's rule, from opendisplay.app). Whatever depends on scroll, platform or motion is set before the first paint, in the head (`page.ts`, `FIRST_PAINT`): the hero's arrival (`data-ready`, only for more motion), the install guide's phone (`data-guide`, Android visitors get Android), the bar's button (`data-cta-here`) and no transitions until the stylesheet has applied (`data-settling`). A script at the end of the page (`barSync`) keeps the bar right from the first frame when the page opens scrolled. The display face is preloaded. Secondary text is at least 4.5:1 (`--label-2` at 60 %, darker than the app's 52 %). `pnpm site:check` holds the page's script back in Chrome to check all of it.
+The first frame is already the right one: nothing shows and then hides, nothing restyles, nothing moves (the owner's rule, from opendisplay.app). Whatever depends on scroll, platform or motion is set before the first paint, in the head (`page.ts`, `FIRST_PAINT`): the hero's arrival (`data-ready`, only for more motion), the install guide's phone (`data-guide`, Android visitors get Android), the bar's button (`data-cta-here`) and no transitions until the stylesheet has applied (`data-settling`). A script at the end of the page (`barSync`) keeps the bar right from the first frame when the page opens scrolled. The display face is preloaded. Every line of text is at least 4.5:1 against what's behind it, in light and dark (the app's own colours, `src/styles/tokens.css`). `pnpm site:check` holds the page's script back in Chrome to check all of it.
 
 ## Motion
 

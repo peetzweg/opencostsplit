@@ -196,8 +196,9 @@ textarea {
   appearance: none;
 }
 
+/* A placeholder is read: --label-2, 4.5:1 and more (--label-3 is for marks, tokens.css). */
 input::placeholder {
-  color: var(--label-3);
+  color: var(--label-2);
 }
 
 /* A ring shows where the keyboard is, for someone using one (src/platform/keys.ts says when). A finger or a

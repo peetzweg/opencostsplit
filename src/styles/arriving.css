@@ -159,7 +159,11 @@
     background: var(--fill-2);
   }
 
-  .button.primary:hover:not(:disabled),
+  .button.primary:hover:not(:disabled) {
+    background: var(--label);
+    opacity: 0.84;
+  }
+
   .button.danger:hover:not(:disabled) {
     background: var(--bad);
     opacity: 0.88;

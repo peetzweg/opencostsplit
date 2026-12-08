@@ -44,9 +44,10 @@
   color: var(--bg);
 }
 
+/* White on red, and black on the lighter red of dark: each 4.5:1 and more (tokens.css). */
 .button.danger {
   background: var(--bad);
-  color: #fff;
+  color: var(--bg);
 }
 
 /* Nothing to go on with yet. Still a button: pressed, it points at what's missing. */

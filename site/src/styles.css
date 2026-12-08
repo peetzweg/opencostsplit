@@ -9,16 +9,6 @@
   --pad: 20px;
   --radius-stage: 40px;
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  /* Secondary text, read here at body size and smaller (the lede, kickers, the footer, the drawn screens' small
-     print): at least 4.5:1, WCAG AA for text of any size. The app's 52 % is 3.9:1 on white; 60 % is 5.3:1 on the
-     page and 5.0:1 on --fill. Dark is already 6.5:1 (56 % white on black). */
-  --label-2: rgba(10, 10, 10, 0.6);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --label-2: rgba(255, 255, 255, 0.56);
-  }
 }
 
 @media (min-width: 760px) {
