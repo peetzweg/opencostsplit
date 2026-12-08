@@ -21,7 +21,7 @@ import { haptic } from "../platform/haptics";
 import { ChevronIcon, MinusIcon, OutsideIcon } from "./icons";
 import { conceptName, normalize, variantOf } from "../pictures/objects";
 import { taught, useTaught } from "../pictures/pictures";
-// Ko-fi's own cup, the file the site and opendisplay.app use, unaltered (161×130).
+// Ko-fi's own cup, unaltered (161×130). The landing page draws the same cup inline (site/src/kofi/marks.ts).
 import kofiMark from "../../site/brand/kofi-mark.webp";
 import { language } from "../i18n";
 import { Tray } from "./tray";
