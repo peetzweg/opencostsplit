@@ -36,6 +36,34 @@ const literal = (s: string) => JSON.stringify(s).replace(/</g, "\\u003c");
  */
 const forward = `<script>(function(){var l=location;if(/^\\/(join\\/|transfer\\b)/.test(l.pathname)){document.documentElement.setAttribute("data-forwarding","");l.replace(${literal(SITE.app)}+l.pathname+l.search+l.hash);return}var t=document.createElement("template");t.innerHTML=${literal(SITE.analytics)};var s=document.createElement("script");[].forEach.call(t.content.firstChild.attributes,function(a){s.setAttribute(a.name,a.value)});document.head.appendChild(s)})()</script>`;
 
+/**
+ * llms.txt (llmstxt.org): the site in a few lines for language models and agents, from the same settings and words
+ * as the page, so its links can't drift. The protocol is open, so this mostly says where it's written down.
+ */
+function llms() {
+  const c = COPY[SITE.languages[0]];
+  return `# Open Cost Split
+
+> ${c.meta.description}
+
+Free and open source (MIT). No accounts: a device makes its own key, and a group is shared by a link. The server keeps each shared group's history to check every change; it is not end-to-end encrypted. It records who owes whom and never moves money.
+
+- [The app](${SITE.app}): in a browser, or added to the Home Screen
+- [Source code](${SITE.repo}): the app, its server, the CLI and this page
+- CLI: \`${SITE.cli.install}\`, then \`${SITE.cli.alias}\` (or \`${SITE.cli.command}\`)
+
+## The open protocol
+
+- [spaces.v1](${SITE.protocol}): the wire protocol, JSON over HTTPS and one WebSocket, written down for a client in any language
+- [Cost-split spec](${SITE.spec}): what the operations inside a group mean (expenses, payments, money)
+
+## Optional
+
+- [Licence](${SITE.license})
+- [Support the project](${SITE.kofi})
+`;
+}
+
 function landing(): Plugin {
   return {
     name: "landing",
@@ -59,6 +87,7 @@ function landing(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: "asset", fileName: "og.jpg", source: readFileSync(OG_FILE) });
+      this.emitFile({ type: "asset", fileName: "llms.txt", source: llms() });
     },
     configureServer(server) {
       // The preview picture in dev, at the address the page names.

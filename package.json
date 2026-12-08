@@ -41,7 +41,7 @@
     "site:dev": "vite --config site/vite.config.ts",
     "site:build": "tsc --noEmit -p site && vite build --config site/vite.config.ts",
     "site:preview": "vite preview --config site/vite.config.ts",
-    "site:check": "tsx site/scripts/check.ts"
+    "site:check": "tsx site/scripts/check.ts && tsx site/scripts/check-browser.ts"
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",

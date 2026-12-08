@@ -34,9 +34,8 @@ export const en = {
     protocol: "Protocol",
     github: "GitHub",
     openApp: "Open the app",
-    /** The bar's link to "Support the project", always there; on a phone it's the Ko-fi cup alone, named by `supportLabel`. */
+    /** The bar's link to "Support the project", on wide screens (on a phone the Ko-fi pill and its toast carry it). */
     support: "Support",
-    supportLabel: "Support the project",
   },
 
   hero: {
@@ -47,10 +46,16 @@ export const en = {
     note: "Free. In your browser, or on your Home Screen.",
   },
 
-  /** The slim link right after the hero, down to "Support the project". */
+  /**
+   * The Ko-fi pill right after the hero, and the toast that brings it back once it has scrolled away, down to
+   * "Support the project" (as on opendisplay.app). One line: `short` under 420 px, no sentence under 360 px.
+   */
   nudge: {
     text: "Free, and built by one person.",
-    cta: "Support",
+    short: "Built by one person.",
+    cta: "Buy Me a Coffee",
+    /** The toast's name for screen readers, with how to hide it (it has no close button). */
+    toast: "Support Open Cost Split (swipe down or press Escape to hide)",
   },
 
   /** The drawn app. What the app itself says, with a made-up group. */
@@ -203,9 +208,8 @@ export const en = {
     costsAfter: "On top of that go a lot of unpaid evenings and weekends, and a lot of love.",
     why: "Support on Ko-fi keeps it running and free for everyone, including the people who can't chip in.",
     thanks: "Thank you.",
-    button: "Support on Ko-fi",
-    /** Ko-fi's wordmark, above the heading. */
-    logo: "Ko-fi",
+    /** Followed by Ko-fi's wordmark (named "Ko-fi"), so the button reads "Support on Ko-fi". */
+    button: "Support on",
   },
 
   end: {

@@ -31,9 +31,49 @@ const image = meta(index, "og:image") ?? "";
 check("og:image is an absolute https address on the site, with its hash", image.startsWith(`${SITE.url}/og.jpg?v=`), image);
 check("og:url is the site", meta(index, "og:url") === `${SITE.url}/`);
 check('<link rel="canonical"> is the site', index.includes(`<link rel="canonical" href="${SITE.url}/"`));
+{
+  // A preview says what the site is, not only its name (as on opendisplay.app): og and twitter titles are the page's.
+  const title = index.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  const named = (n: string) => index.match(new RegExp(`<meta name="${n}" content="([^"]*)"`))?.[1];
+  check("og:title and twitter:title are the page's title, a pitch, not just the name", title.length > "Open Cost Split".length && meta(index, "og:title") === title && named("twitter:title") === title, title);
+  check("twitter:description and twitter:image are there, the same as og's", named("twitter:description") === meta(index, "og:description") && named("twitter:image") === meta(index, "og:image"));
+}
+{
+  // Structured data: the site's name for search (Google shows it above the result). Deliberately no
+  // SoftwareApplication: Google wants ratings or reviews for it, and flags it in Search Console without them.
+  const ld = [...index.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => {
+    try {
+      return JSON.parse(m[1]!) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  });
+  const site = ld.find((j) => j?.["@type"] === "WebSite");
+  check("the JSON-LD parses: a WebSite with the site's name and address", ld.length > 0 && ld.every(Boolean) && site?.name === "Open Cost Split" && site?.url === `${SITE.url}/`, JSON.stringify(ld).slice(0, 160));
+  check("no SoftwareApplication or WebApplication data (Search Console wants ratings for those)", !ld.some((j) => /Application/.test(String(j?.["@type"]))));
+}
+check("llms.txt says what the site is and links the app, the code and the protocol", ((t) => t.startsWith("# Open Cost Split") && [SITE.app, SITE.repo, SITE.protocol, SITE.spec].every((u) => t.includes(`(${u})`)))(read("llms.txt")));
 const og = join(DIST, "og.jpg");
 check("og.jpg is a JPEG under 300 KB", existsSync(og) && statSync(og).size < 300 * 1024 && readFileSync(og).subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])));
 check("the preview tags are inside the first 300 KB", index.indexOf('property="og:image"') < 300 * 1024);
+
+// First paint: set before it, so the first frame is already the right one (page.ts, FIRST_PAINT and barSync).
+{
+  const headHtml = index.slice(0, index.indexOf("</head>"));
+  const first = headHtml.indexOf("data-settling");
+  const sheet = headHtml.indexOf('<link rel="stylesheet"');
+  check("the first-paint script is in the head, before the stylesheet", first > 0 && sheet > first);
+  check("…it keys the arrival (only for more motion), the install guide's phone, the bar's button and the settling", ["prefers-reduced-motion: reduce", "data-ready", "data-guide", "data-cta-here", "data-settling", "data-main"].every((k) => headHtml.includes(k)));
+  check("the bar follows the scroll from the first frame (a script at the end of the page)", /data-scrolled[\s\S]*data-cta-here[\s\S]*data-live[^<]*<\/script>\s*<\/body>/.test(index));
+  check("the page's own script is an async module, so it never holds back DOMContentLoaded (a #link's scroll)", /<script async type="module" crossorigin src="\/assets\/main-[\w-]+\.js"><\/script>/.test(index));
+  const preload = index.match(/<link rel="preload" href="(\/assets\/bricolage-grotesque-latin-wght-normal-[\w-]+\.woff2)" as="font" type="font\/woff2" crossorigin/)?.[1] ?? "";
+  const css = readdirSync(join(DIST, "assets")).filter((f) => f.endsWith(".css")).map((f) => readFileSync(join(DIST, "assets", f), "utf8")).join("");
+  check("the display face is preloaded, the same file the stylesheet uses (no font swap in the first frame)", preload !== "" && existsSync(join(DIST, preload)) && css.includes(preload), preload);
+  check("the sections a link takes you to have a focusable heading (tabindex=-1), where the quick trip lands", ["how-title", "support-title"].every((id) => new RegExp(`id="${id}" tabindex="-1"`).test(index)));
+  check("no 100vh (wrong on phones; svh or dvh instead)", !/100vh/.test(css));
+  check("no tap-highlight flash", /-webkit-tap-highlight-color:\s*transparent/.test(css));
+  check("the viewport reaches under the notch (viewport-fit=cover)", index.includes("viewport-fit=cover"));
+}
 
 // Analytics: the owner's tag, exactly, on the page; on the 404 only after it's clear the address carries no secret.
 check("index.html has the analytics tag exactly as given", index.includes(SITE.analytics));
@@ -61,9 +101,10 @@ check("the sections are in the owner's order", order.join(" ") === ORDER.join(" 
 
 // Support: a slim link right after the hero, and one in the bar, always; both go to the section.
 const bar = index.match(/<header class="bar">([\s\S]*?)<\/header>/)?.[1] ?? "";
-const nudge = index.match(/<a class="support-nudge" href="([^"]*)"/);
-check("the nudge comes right after the hero and goes to #support", nudge?.[1] === "#support" && /<\/section>\s*<a class="support-nudge"/.test(index) && index.indexOf("support-nudge") < index.indexOf('<section class="how"'));
-check("the bar has a Support link to #support, with a label for when it's the cup alone", /<a class="nav-support" href="#support" aria-label="[^"]+"/.test(bar));
+const nudge = index.match(/<a class="kofi-pill support-nudge" href="([^"]*)"/);
+check("the Ko-fi pill comes right after the hero and goes to #support", nudge?.[1] === "#support" && /<\/section>\s*<a class="kofi-pill support-nudge"/.test(index) && index.indexOf("support-nudge") < index.indexOf('<section class="how"'));
+check("the bar has a plain Support link to #support, and no second cup (the pill carries it)", /<a class="nav-link" href="#support">/.test(bar) && !bar.includes("data-kf"));
+check("the toast isn't in the page's HTML (main.ts makes it from the pill)", !index.includes("support-toast"));
 check('the bar keeps its "Open the app"', bar.includes(`class="button small" href="${SITE.app}"`));
 
 // The CLI: the owner's tap, and what to type after.
@@ -74,31 +115,20 @@ check("both install lines (install section and the CLI tile) and their copy butt
 check("no install line without the tap", !/brew install opencostsplit/.test(index));
 check(`each is followed by "then ${SITE.cli.alias} (or ${SITE.cli.command})"`, (index.match(new RegExp(`<p class="then">[^<]*<code>${SITE.cli.alias}</code>[^<]*<code>${SITE.cli.command}</code>`, "g")) ?? []).length === 2);
 
-// Ko-fi's own marks: served from the build, with a width and height (nothing shifts), sharp at 2x, unaltered.
-/** A PNG's or WebP's size in pixels, from its header. */
-function size(file: Buffer): [number, number] | undefined {
-  if (file.subarray(1, 4).toString() === "PNG") return [file.readUInt32BE(16), file.readUInt32BE(20)];
-  if (file.subarray(0, 4).toString() !== "RIFF" || file.subarray(8, 12).toString() !== "WEBP") return;
-  const kind = file.subarray(12, 16).toString();
-  if (kind === "VP8L") {
-    const b = file.readUInt32LE(21);
-    return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1];
-  }
-  if (kind === "VP8X") return [file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1];
-  if (kind === "VP8 ") return [file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff];
-}
-const BRAND = join(dirname(fileURLToPath(import.meta.url)), "..", "brand");
-const kofi = [...index.matchAll(/<img src="(\/assets\/kofi-[^"]+)"([^>]*)>/g)].map((m) => ({
-  src: m[1]!,
-  width: Number(m[2]!.match(/ width="(\d+)"/)?.[1]),
-  height: Number(m[2]!.match(/ height="(\d+)"/)?.[1]),
-}));
-check("the Ko-fi cup is in the bar, the nudge and the button; the wordmark in the support section", kofi.filter((k) => k.src.includes("kofi-mark")).length === 3 && kofi.filter((k) => k.src.includes("kofi-logo")).length === 1, kofi.map((k) => k.src).join(", "));
-for (const k of kofi) {
-  const file = existsSync(join(DIST, k.src)) ? readFileSync(join(DIST, k.src)) : Buffer.alloc(0);
-  const [w, h] = size(file) ?? [0, 0];
-  const original = readFileSync(join(BRAND, k.src.includes("kofi-mark") ? "kofi-mark.webp" : "kofi-logo.png"));
-  check(`${k.src} is served, ${k.width}×${k.height}, sharp at 2x (${w}×${h}), unaltered, at its own proportions`, file.length > 0 && file.equals(original) && k.width > 0 && k.height > 0 && w >= 2 * k.width && h >= 2 * k.height && Math.abs(k.width / k.height - w / h) < 0.03);
+// Ko-fi's own marks, inline (src/kofi/marks.ts): the cup in the pill, the wordmark in the Support button, nowhere else.
+{
+  const svgs = [...index.matchAll(/<svg[^>]*>[\s\S]*?<\/svg>/g)].map((m) => m[0]).filter((svg) => svg.includes("data-kf"));
+  const cups = svgs.filter((svg) => svg.includes('viewBox="0 0 241 194"'));
+  const words = svgs.filter((svg) => svg.includes('viewBox="0 0 738 202"'));
+  const pill = index.match(/<a class="kofi-pill support-nudge"[\s\S]*?<\/a>/)?.[0] ?? "";
+  const button = index.match(/<a class="button support-button"[\s\S]*?<\/a>/)?.[0] ?? "";
+  check("Ko-fi's cup is in the pill, its wordmark in the Support button, and nowhere else", cups.length === 1 && words.length === 1 && pill.includes('viewBox="0 0 241 194"') && button.includes('viewBox="0 0 738 202"'), `${cups.length} cups, ${words.length} wordmarks`);
+  check("no Ko-fi image files left (the marks are drawn inline, there in the first frame)", !/<img[^>]*kofi/.test(index));
+  const fills = new Set(svgs.flatMap((svg) => [...svg.matchAll(/fill="([^"]*)"/g)].map((m) => m[1]!.toLowerCase())));
+  check("only Ko-fi's own colours in its marks (#202020, white, #ff5a16)", [...fills].every((f) => ["#202020", "#fff", "#ffffff", "#ff5a16"].includes(f)), [...fills].join(" "));
+  check("no ids in the marks, so each can appear more than once", svgs.every((svg) => !/ id="/.test(svg)));
+  check('the cup is decoration beside its words; the wordmark is named "Ko-fi", so the button reads "Support on Ko-fi"', cups.every((svg) => svg.includes('aria-hidden="true"')) && words.every((svg) => svg.includes('role="img" aria-label="Ko-fi"')) && /<span>Support on<\/span><svg/.test(button));
+  check("no Ko-fi wordmark above the Support section's heading", !/<section class="support"[^>]*>[\s\S]*?738 202[\s\S]*?<h2/.test(index.replace(button, "")));
 }
 
 // Not the app.
