@@ -1,11 +1,11 @@
 # opencostsplit.app, the landing page
 
-A static page for Open Cost Split: what it is, how it works, how to put it on your Home Screen, the idea, what "open" means here, what lives where, and how to support it (a slim link right after the hero and one in the bar lead there). It builds to a plain folder (`dist/`) for GitHub Pages at the apex domain. The app itself lives at https://app.opencostsplit.app.
+A static page for Open Cost Split: what it is, how it works, how to put it on your Home Screen, the idea, what "open" means here, what lives where, and how to support it (the Ko-fi pill right after the hero, its toast once that has scrolled away, and the bar's Support link lead there). It builds to a plain folder (`dist/`) for GitHub Pages at the apex domain. The app itself lives at https://app.opencostsplit.app.
 
 ```sh
 pnpm site:dev       # http://localhost:5291 (never 5173 or 5183: those are the app's)
 pnpm site:build     # typecheck, then dist/
-pnpm site:check     # checks dist/: previews, CNAME, 404, analytics, nothing of the app's bundle
+pnpm site:check     # checks dist/: previews, CNAME, 404, analytics, nothing of the app's bundle; then in Chrome: first paint, layout shift, contrast, Ko-fi
 pnpm site:preview   # dist/ on http://localhost:5292
 ```
 
@@ -17,14 +17,20 @@ pnpm site:preview   # dist/ on http://localhost:5292
 | `site.config.ts` | Addresses (site, app, repo, protocol, spec, licence, Ko-fi), the CLI's install line and whether it's live yet (`cli.ready`), the analytics tag |
 | `src/page.ts` | The page as HTML, written at build time. The drawn screens are the app's own, in HTML with its tokens, type and pictures |
 | `src/styles.css` | Imports the app's `tokens.css` and `type.css`, so the page follows the app's colours and display face |
-| `src/main.ts` | Motion and presses only: things rising into view, the boop, the typed name, settling up, the install guide (loaded when its section is near), copy |
+| `src/main.ts` | Motion and presses only: things rising into view, the boop, the typed name, settling up, the install guide (loaded when its section is near), copy, and the Ko-fi pieces below. Loaded async, so it never holds back DOMContentLoaded (when the browser scrolls to a #link) |
+| `src/kofi/` | Ko-fi, as on opendisplay.app, without a framework: `marks.ts` (Ko-fi's official cup and wordmark, inline SVG, regrouped so parts can move), `wake.ts` (the cup notices a mouse, leans, boops; the wordmark's letters hop), `toast.ts` (the pill again from the bottom, swipe or Esc to hide for the page view, nothing stored), `goto.ts` (the quick trip to a section, the same short length from anywhere). Written to be lifted into a shared package once a third app wants them |
 | `public/` | `CNAME`, `robots.txt`, `sitemap.xml`, copied as they are |
-| `brand/` | Ko-fi's official marks, the same files opendisplay.app uses (`kofi-mark.webp`, the cup, 161×130; `kofi-logo.png`, the wordmark, 492×135). Unaltered: shown at their own proportions, at most half their size (sharp at 2x), on white where the page is dark. The only colour on the page |
+| `brand/` | `kofi-mark.webp`, Ko-fi's official cup (161×130), unaltered: the app's Settings uses it for its quiet support line. The page itself draws Ko-fi's marks inline (`src/kofi/marks.ts`) |
 | `404.html` | GitHub Pages serves it for any unknown address. A link to the app opened here by mistake (`/join/…#secret`, `/transfer#…`) goes on to the app, secret and all, before anything else runs, and the analytics tag is never added to such an address |
-| `scripts/check.ts` | `pnpm site:check` |
+| `scripts/check.ts` | `pnpm site:check`, the built files: previews, structured data, `llms.txt`, the first-paint scripts, analytics, Ko-fi's marks |
+| `scripts/check-browser.ts` | `pnpm site:check`, then in Chrome: the first paint with the script held back (nothing shows and then hides, nothing restyles, no shift; top, mid-page, #link; phone and desktop; less motion; slow CPU), layout shift scrolling through, contrast (4.5:1) in light and dark, the Ko-fi pill, toast, trip and cup |
 | `../.github/workflows/pages.yml` | Builds, checks and publishes it on every push to `main` that touches it |
 
-Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 3 KB gzipped) and the install guide (`@peetzweg/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`.
+Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 5 KB gzipped) and the install guide (`@peetzweg/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`. The build also writes `llms.txt` (what the site is, for language models and agents) from `site.config.ts`, and the head carries the site's name as WebSite structured data (deliberately not SoftwareApplication: Google wants ratings for that, and flags it without them).
+
+## First paint
+
+The first frame is already the right one: nothing shows and then hides, nothing restyles, nothing moves (the owner's rule, from opendisplay.app). Whatever depends on scroll, platform or motion is set before the first paint, in the head (`page.ts`, `FIRST_PAINT`): the hero's arrival (`data-ready`, only for more motion), the install guide's phone (`data-guide`, Android visitors get Android), the bar's button (`data-cta-here`) and no transitions until the stylesheet has applied (`data-settling`). A script at the end of the page (`barSync`) keeps the bar right from the first frame when the page opens scrolled. The display face is preloaded. Every line of text is at least 4.5:1 against what's behind it, in light and dark (the app's own colours, `src/styles/tokens.css`). `pnpm site:check` holds the page's script back in Chrome to check all of it.
 
 ## Motion
 
@@ -33,7 +39,8 @@ Off for anyone who asked for less motion. Otherwise, on the app's curves:
 - the hero's lines rise one after another, the drawn screen comes up, and the figure rolls in digit by digit, like typed amounts in the app;
 - a picture wobbles when it's pointed at or touched (a boop on the app's spring);
 - step 1 types the group's name with the app's caret;
-- step 3 pays each person, then the list gives way to "All settled" and the mugs clink: the app's one big moment, played once when it's scrolled to, again with "Play it again".
+- step 3 pays each person, then the list gives way to "All settled" and the mugs clink: the app's one big moment, played once when it's scrolled to, again with "Play it again";
+- Ko-fi's cup notices a mouse coming near and leans its way, boops on hover, and the wordmark's letters pass a hop along; on a phone it wakes once as it scrolls into view and boops when pressed (`src/kofi/wake.ts`, as on opendisplay.app; no steam, which was opendisplay.app's one exception).
 
 ## Claims
 

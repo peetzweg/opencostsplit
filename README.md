@@ -1,20 +1,15 @@
-<p align="center">
-  <img src="public/og.jpg" alt="A Basque cheesecake with one slice pulled out, beside the words Open Cost Split" width="600">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.png">
+  <img src="docs/readme/hero-light.png" alt="Open Cost Split. Split costs. Open protocol. No accounts. Who paid, who owes whom, and the fewest payments to settle up. A Lisbon trip of 3 people: Dinner €90.00, you paid; Taxi €25.00, Anna paid; Wine €30.00, Bob paid. Settled in 2 payments: Anna pays you €23.33, Bob pays you €18.34." width="1280">
+</picture>
 
 # Open Cost Split
-
-**Split costs. Open protocol. No accounts.**
 
 Who paid, who owes whom, and the fewest payments to settle up. For trips, flats and dinners, with whoever was there.
 
 **[Open the app](https://app.opencostsplit.app)** · [opencostsplit.app](https://opencostsplit.app) · [The protocol](docs/protocol.md)
 
 Free. In your browser, or on your Home Screen.
-
-<p align="center">
-  <img src="docs/screens/group.png" alt="A group called Lisbon trip: you're owed €41.67, with Wine, Taxi and Dinner listed below and an Add expense button" width="300">
-</p>
 
 ## The idea
 

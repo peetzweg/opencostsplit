@@ -4,13 +4,24 @@
  * buttons. Everything is already on the page without this; it only adds motion and presses.
  */
 import touchIcon from "../../public/icons/basque/apple-touch-icon.png";
+import { quickLink } from "./kofi/goto.ts";
+import { mountToast } from "./kofi/toast.ts";
+import { register as wake } from "./kofi/wake.ts";
+
+// Loaded async (index.html), so it never holds DOMContentLoaded back: the browser scrolls to a #link at
+// DOMContentLoaded, and on a slow line a script that held it showed the top of the page first, then jumped. It may
+// arrive before the page is parsed, so it waits for that.
+if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
 
 const root = document.documentElement;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const moving = () => !calm.matches;
 
-// The page is drawn: start the arrival (styles.css runs it only for those who haven't asked for less motion).
-requestAnimationFrame(() => root.setAttribute("data-ready", ""));
+// The arrival is keyed before the first paint (page.ts: data-ready). This says the script did run, so the head's
+// safety net (lift data-ready if it never does) stays out of the way. On the 404 page, where there's no bar to
+// sync, it also lifts data-settling once the page has painted.
+root.setAttribute("data-main", "");
+requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-settling")));
 
 // ---------- Focus rings only while the keyboard is used ----------
 addEventListener("keydown", (e) => {
@@ -18,21 +29,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("pointerdown", () => root.removeAttribute("data-keys"));
 
-// ---------- The bar turns into a material once the page scrolls ----------
-const bar = document.querySelector(".bar");
-if (bar) {
-  const edge = document.createElement("div");
-  edge.style.cssText = "position:absolute;top:0;height:8px;width:1px;pointer-events:none";
-  document.body.prepend(edge);
-  new IntersectionObserver(([e]) => root.toggleAttribute("data-scrolled", !e!.isIntersecting)).observe(edge);
-}
-
-// ---------- The bar's "Open the app" only once the hero's own has scrolled away: one per screen ----------
-const heroActions = document.querySelector(".hero .actions");
-if (heroActions) {
-  root.setAttribute("data-cta-here", "");
-  new IntersectionObserver(([e]) => root.toggleAttribute("data-cta-here", e!.isIntersecting || e!.boundingClientRect.top > 0)).observe(heroActions);
-}
+// (The bar's material and its "Open the app" follow the scroll from the first frame: page.ts, barSync.)
 
 // ---------- Rise into view, once ----------
 const seen = new IntersectionObserver(
@@ -71,9 +68,12 @@ document.querySelectorAll("[data-boop]").forEach((el) => {
 
 // ---------- Step 1: the group's name types itself, once ----------
 const typed = document.querySelector<HTMLElement>(".typed[data-type]");
-if (typed && moving()) {
+// Only when the arrival is keyed (data-ready): then the name was never shown (styles.css), so emptying it hides
+// nothing.
+if (typed && moving() && root.hasAttribute("data-ready")) {
   const text = typed.dataset.type ?? "";
   typed.textContent = "";
+  typed.setAttribute("data-typing", "");
   new IntersectionObserver(([e], io) => {
     if (!e!.isIntersecting) return;
     io.disconnect();
@@ -120,8 +120,9 @@ const guide = document.querySelector<HTMLElement>("install-guide");
 const segmented = document.querySelector<HTMLElement>(".segmented");
 if (guide) {
   guide.setAttribute("icon", touchIcon);
-  // The visitor's own phone first.
-  if (/Android/i.test(navigator.userAgent)) choose("android");
+  // The visitor's own phone first: page.ts chose it before the first paint (data-guide); here the tabs' state
+  // and the guide follow.
+  choose(root.getAttribute("data-guide") === "android" ? "android" : "ios");
   new IntersectionObserver(
     ([e], io) => {
       if (!e!.isIntersecting) return;
@@ -134,7 +135,7 @@ if (guide) {
 function choose(platform: "ios" | "android") {
   if (!guide || !segmented) return;
   guide.setAttribute("platform", platform);
-  segmented.dataset.on = platform;
+  root.setAttribute("data-guide", platform);
   segmented.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
     const on = b.dataset.platform === platform;
     b.setAttribute("aria-selected", String(on));
@@ -149,7 +150,7 @@ segmented?.addEventListener("click", (e) => {
 });
 segmented?.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  const next = segmented.dataset.on === "android" ? "ios" : "android";
+  const next = root.getAttribute("data-guide") === "android" ? "ios" : "android";
   choose(next);
   segmented.querySelector<HTMLButtonElement>(`[data-platform="${next}"]`)?.focus();
 });
@@ -180,3 +181,23 @@ document.querySelectorAll<HTMLButtonElement>("button[data-copy]").forEach((butto
     timer = window.setTimeout(() => swap(idle), 1600);
   });
 });
+
+// ---------- Support: the Ko-fi pill, its toast, and the quick trip down ----------
+// As on opendisplay.app. The pill after the hero and the bar's Support link go to the Support section (more about
+// where the money goes than Ko-fi's page says), whose button then goes on to Ko-fi; a plain click takes the quick
+// trip (kofi/goto.ts), the same short length from anywhere, landing on the section's heading. So does "How it
+// works". Ko-fi's marks wake as a mouse comes near (kofi/wake.ts); never for less motion.
+document.querySelectorAll<HTMLAnchorElement>('a[href="#support"], a[href="#how"]').forEach(quickLink);
+document.querySelectorAll<HTMLElement>(".support-nudge, .support-button").forEach((el) => wake(el));
+const nudge = document.querySelector<HTMLAnchorElement>(".support-nudge");
+if (nudge) {
+  mountToast({
+    nudge,
+    away: [document.querySelector("#support"), document.querySelector("footer.foot")],
+    label: nudge.dataset.toast ?? "",
+    wire: (link) => {
+      quickLink(link);
+      wake(link);
+    },
+  });
+}

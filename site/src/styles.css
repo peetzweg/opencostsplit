@@ -23,6 +23,15 @@
   box-sizing: border-box;
 }
 
+/* While the page settles into its first paint (page.ts sets data-settling before this stylesheet, and lifts it
+   two frames after the page has painted), nothing transitions: whatever the browser styled before this
+   stylesheet arrived takes its look at once, not as a fade. */
+html[data-settling] *,
+html[data-settling] *::before,
+html[data-settling] *::after {
+  transition: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -192,6 +201,13 @@ html[data-keys] :focus-visible {
   transition: background-color 200ms ease, box-shadow 200ms ease;
 }
 
+/* Until the page has loaded (page.ts: barSync sets data-live), the bar takes the position it opens at without a
+   transition, so a reload mid-page never plays as motion. */
+html:not([data-live]) .bar,
+html:not([data-live]) .bar .button.small {
+  transition: none;
+}
+
 html[data-scrolled] .bar {
   background: var(--material);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -249,8 +265,8 @@ html[data-scrolled] .bar {
   }
 }
 
-/* The bar's button waits until the hero's has scrolled away (main.ts: data-cta-here), so a screen never
-   shows two. Without the script it's simply there. */
+/* The bar's button waits until the hero's has scrolled away (data-cta-here, set before the first paint and kept
+   by page.ts's barSync), so a screen never shows two. Without scripts it's simply there. */
 .bar .button.small {
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), background-color 140ms ease;
 }
@@ -263,49 +279,9 @@ html[data-cta-here] .bar .button.small {
   transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s 160ms;
 }
 
-/* Support, always there: the Ko-fi cup and a word; on a phone the cup alone (its name is the link's label). */
-.nav-support {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 8px;
-  border-radius: 999px;
-  color: var(--label-2);
-  font-weight: 600;
-  font-size: 16px;
-  text-decoration: none;
-  transition: color 140ms ease, transform 140ms var(--ease-out);
-}
-
-.nav-support:active {
-  transform: scale(0.94);
-}
-
-.nav-support > span:last-child {
-  display: none;
-}
-
-@media (min-width: 720px) {
-  .nav-support {
-    padding: 0 14px 0 10px;
-  }
-
-  .nav-support > span:last-child {
-    display: inline;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .nav-support:hover {
-    color: var(--label);
-  }
-}
-
-/* On a phone the bar holds the name, the cup and "Open the app" in one row: a little tighter, and the name
-   never gives way. Under 390 px the wordmark keeps its name and the bar's button gives way. */
+/* On a phone the bar holds the name and "Open the app" in one row: a little tighter, and the name never gives
+   way. Under 390 px the wordmark keeps its name and the bar's button gives way. (Support is the Ko-fi pill's on a
+   phone: inline after the hero, then the toast.) */
 .wordmark {
   flex: none;
 }
@@ -322,11 +298,6 @@ html[data-cta-here] .bar .button.small {
 
   .bar nav {
     gap: 2px;
-  }
-
-  .nav-support {
-    min-width: 40px;
-    padding: 0 4px;
   }
 
   .bar .button.small {
@@ -640,24 +611,71 @@ h1 .line {
   display: block;
 }
 
-/* ---------- The nudge: a slim link down to "Support the project", right after the hero ---------- */
-
-/* A quiet pill on a wide screen; on a phone a band across the page between two hairlines. */
-main > .support-nudge {
+/* ---------- The Ko-fi pill (page.ts: kofiPill), inline after the hero and in the toast ----------
+   As on opendisplay.app. One markup for both places, so they match: the sentence, the call, then Ko-fi's cup, as
+   one tight group with the same gaps, centred, with even padding at both ends, on one line. */
+.kofi-pill {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-  width: fit-content;
-  max-width: calc(100% - 2 * var(--pad));
-  margin: clamp(64px, 9vw, 104px) auto 0;
-  padding: 10px 22px 10px 12px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--separator);
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
   color: var(--label);
   font-size: 15px;
   line-height: 1.3;
   text-decoration: none;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  /* A tap opens it at once: no double-tap-zoom wait. */
+  touch-action: manipulation;
+}
+
+.kofi-pill-text {
+  color: var(--label-2);
+}
+
+/* Narrower screens: a shorter sentence, then none; never a wrap. */
+.kofi-pill-short {
+  display: none;
+}
+
+@media (max-width: 419px) {
+  .kofi-pill-long {
+    display: none;
+  }
+
+  .kofi-pill-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 359px) {
+  .kofi-pill-text {
+    display: none;
+  }
+}
+
+.kofi-pill-cta {
+  font-weight: 700;
+}
+
+.kofi-pill-cup svg {
+  width: 25px;
+  height: 20px;
+}
+
+/* ---------- The inline nudge, right after the hero ----------
+   A quiet pill on a wide screen; on a phone a band between two hairlines. It stays where it is; the toast takes
+   over once it has scrolled away. */
+main > .support-nudge {
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--pad));
+  margin: clamp(64px, 9vw, 104px) auto 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--separator);
   transition: background-color 140ms ease, transform 140ms var(--ease-out);
 }
 
@@ -665,45 +683,18 @@ main > .support-nudge {
   transform: scale(0.98);
 }
 
-.nudge-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.nudge-text {
-  color: var(--label-2);
-}
-
-.nudge-cta {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.nudge-arrow {
-  display: inline-block;
-  margin-left: 6px;
-  color: var(--label-2);
-  transition: transform 200ms var(--ease-out);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .support-nudge:hover {
     background: var(--fill);
-  }
-
-  .support-nudge:hover .nudge-arrow {
-    transform: translateY(3px);
   }
 }
 
 @media (max-width: 599px) {
   main > .support-nudge {
-    gap: 8px 14px;
     width: auto;
     max-width: none;
-    padding: 12px calc(var(--pad) + var(--safe-right)) 12px calc(var(--pad) + var(--safe-left));
+    min-height: 52px;
+    padding: 0 calc(var(--pad) + var(--safe-right)) 0 calc(var(--pad) + var(--safe-left));
     border-radius: 0;
     box-shadow: inset 0 1px 0 var(--separator), inset 0 -1px 0 var(--separator);
   }
@@ -714,34 +705,94 @@ main > .support-nudge {
   }
 }
 
-/* ---------- Ko-fi's marks ---------- */
+/* ---------- The Ko-fi toast (kofi/toast.ts) ----------
+   Fixed at the bottom, clear of the home indicator and Safari's bottom bar. It comes up on the spring and leaves
+   quickly downwards; transitions, so a change of mind mid-way retargets instead of restarting. Swipe it down and
+   out; the drag owns the vertical axis on it (touch-action: none). */
+.support-toast {
+  position: fixed;
+  /* Centred by margins, not left: 50% (which would leave it only half the screen to size itself in). */
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 12px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+  margin-inline: auto;
+  border-radius: 999px;
+  background: var(--material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 0 0 0.5px var(--separator), 0 6px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(100% + 16px + var(--safe-bottom)));
+  transition:
+    transform 280ms var(--ease-out),
+    opacity 200ms ease,
+    visibility 0s 280ms;
+}
 
-/* Unaltered and at their own proportions (page.ts). Both are dark on transparent, so on a dark page they sit
-   on white, like a sticker. Nothing else on the page has colour. */
-.kofi-mark,
-.kofi-logo {
+.support-toast[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 560ms var(--spring),
+    opacity 200ms ease,
+    visibility 0s;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .support-toast {
+    background: var(--tray);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Less motion: it fades in place. */
+@media (prefers-reduced-motion: reduce) {
+  .support-toast,
+  .support-toast[data-visible] {
+    transform: none;
+  }
+}
+
+/* The toast is the pill itself: its padding is the pill's, even at both ends. */
+.support-toast .kofi-pill {
+  /* The drag owns the toast, link included; still no double-tap wait. */
+  touch-action: none;
+  border-radius: 999px;
+  transition: background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .support-toast .kofi-pill:hover {
+    background: var(--fill);
+  }
+}
+
+/* ---------- Ko-fi's marks (kofi/marks.ts) ----------
+   Ko-fi's own drawings, inline, at their own proportions and colours, the only colour on the page. Their white
+   sticker outline is part of the drawing: invisible on the light page, the sticker's edge on the dark one. Their
+   parts may move a little past the edge (a leaning cup, a hopping letter), so nothing clips them. */
+.kofi-mark {
   display: inline-flex;
   flex: none;
 }
 
-.kofi-mark img,
-.kofi-logo img {
+.kofi-mark svg,
+svg.support-wordmark {
   display: block;
-  object-fit: contain;
-}
-
-@media (prefers-color-scheme: dark) {
-  .kofi-mark {
-    padding: 2px 3px;
-    border-radius: 8px;
-    background: #fff;
-  }
-
-  .kofi-logo {
-    padding: 10px 14px;
-    border-radius: 16px;
-    background: #fff;
-  }
+  overflow: visible;
 }
 
 /* ---------- Steps ---------- */
@@ -1467,8 +1518,26 @@ h3 .soon {
   transition: transform 260ms var(--ease-out);
 }
 
-.segmented[data-on="android"] .seg-thumb {
+/* The chosen phone is on <html> (data-guide), set before the first paint for Android visitors (page.ts) and by a
+   tap (main.ts), so the tab, its thumb and the steps are right in the first frame. */
+html[data-guide="android"] .seg-thumb {
   transform: translateX(100%);
+}
+
+html[data-guide="android"] .segmented [data-platform="ios"] {
+  color: var(--label-2);
+}
+
+html[data-guide="android"] .segmented [data-platform="android"] {
+  color: var(--label);
+}
+
+html[data-guide="android"] .steps-line[data-for="ios"] {
+  display: none;
+}
+
+html[data-guide="android"] .steps-line[data-for="android"] {
+  display: block;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1574,10 +1643,6 @@ install-guide:not(:defined) {
   background: var(--fill);
 }
 
-.support .kofi-logo {
-  margin-bottom: 24px;
-}
-
 .support h2 {
   font-size: clamp(34px, 5vw, 56px);
 }
@@ -1610,24 +1675,31 @@ install-guide:not(:defined) {
   letter-spacing: -0.03em;
 }
 
-/* White in light and dark, as on opendisplay.app, so the cup reads as it is. */
+/* "Support on" and Ko-fi's wordmark, as on opendisplay.app. White in light and dark, with a hairline, so the
+   wordmark reads as Ko-fi draws it; even padding at both ends. */
 .support-button {
-  gap: 12px;
+  gap: 8px;
   margin-top: 28px;
-  padding-left: 22px;
+  padding: 0 24px;
   background: #fff;
   color: #0a0a0a;
+  box-shadow: inset 0 0 0 1px rgba(10, 10, 10, 0.14), 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-.support-button .kofi-mark {
-  padding: 0;
-  background: none;
+/* Sized to the label: the name's letters about cap height, on its baseline (the drawing carries a little air
+   above and below). */
+.support-wordmark {
+  flex: none;
+  width: 80px;
+  height: 22px;
+  transform: translateY(0.5px);
 }
 
+/* Hovering it, the wordmark itself answers (kofi/wake.ts), so the button keeps its colours: Ko-fi's marks are
+   never faded or recoloured. */
 @media (hover: hover) and (pointer: fine) {
   .support-button:hover {
     background: #fff;
-    opacity: 0.86;
   }
 }
 
@@ -1777,7 +1849,12 @@ html[data-forwarding] .lost {
     transition-delay: calc(var(--i, 0) * 70ms);
   }
 
-  /* Step 1: the name is typed, with the app's caret. */
+  /* Step 1: the name is typed, with the app's caret. Until main.ts starts typing it, it isn't there (it was shown in
+     full in the first frame, then emptied). */
+  html[data-ready] .typed[data-type]:not([data-typing]) {
+    display: none;
+  }
+
   .caret {
     animation: blink 1s steps(1) infinite;
   }

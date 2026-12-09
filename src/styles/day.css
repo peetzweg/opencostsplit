@@ -62,7 +62,7 @@
 .month-days {
   font-size: 12px;
   font-weight: 700;
-  color: var(--label-3);
+  color: var(--label-2);
   padding-bottom: 2px;
 }
 
@@ -193,14 +193,15 @@
   transition-duration: 0s;
 }
 
-/* In: a solid circle. Out: smaller and faint, still there to tap back in. */
+/* In: a solid circle. Out: a smaller, faint circle and the name in grey, still readable and there to tap
+   back in. */
 .person[aria-pressed="true"] .avatar {
   background: var(--label);
   color: var(--bg);
 }
 
 [data-mode="equal"] .person[aria-pressed="false"] {
-  color: var(--label-3);
+  color: var(--label-2);
 }
 
 [data-mode="equal"] .person[aria-pressed="false"] .avatar {

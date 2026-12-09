@@ -12,8 +12,13 @@
   --bg: #ffffff;
   --tray: #ffffff;
   --label: #0a0a0a;
-  --label-2: rgba(10, 10, 10, 0.52);
-  --label-3: rgba(10, 10, 10, 0.26);
+  /* Every colour text is set in is readable on every surface it sits on: the page, a tray, --fill on
+     either, --fill-2 on the page. Text of any size at least 4.5:1 (WCAG AA); --label-3, for the faint
+     marks that aren't read as words (a chevron, an ×, an underline, the 0 of an amount set large), at
+     least 3:1. At worst, light: --label-2 4.9:1, --label-3 3.1:1. scripts/contrast.test.ts holds every
+     pair to it, and the UI suite reads every line on screen (scripts/ui-smoke.ts, `readable`). */
+  --label-2: rgba(10, 10, 10, 0.6);
+  --label-3: rgba(10, 10, 10, 0.46);
   --separator: rgba(10, 10, 10, 0.1);
   --fill: rgba(10, 10, 10, 0.06);
   --fill-2: rgba(10, 10, 10, 0.11);
@@ -21,9 +26,11 @@
   --material: rgba(255, 255, 255, 0.8);
   /* Selected text: the label's colour, faint enough to read through. */
   --selection: rgba(10, 10, 10, 0.16);
-  --bad: #d92d20;
+  /* Red for something that can't be undone, and for what went wrong. A danger button's text is the page's
+     own colour on it: white here, black in dark (5.9:1 and 7.4:1). */
+  --bad: #c1281c;
   /* A balance: you owe (red), you're owed (green). Calm, not signal colours: at least 4.7:1 on the page,
-     on --fill and on --fill-2 (WCAG AA for text of any size). */
+     on --fill and on --fill-2, light and dark (WCAG AA for text of any size). */
   --owe: #b42318;
   --owed: #137146;
   --float: 0 10px 30px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -53,15 +60,17 @@
     --bg: #000000;
     --tray: #171717;
     --label: #ffffff;
-    --label-2: rgba(255, 255, 255, 0.56);
-    --label-3: rgba(255, 255, 255, 0.3);
+    /* At worst (--fill in a tray): --label-2 5.9:1, --label-3 3.5:1. */
+    --label-2: rgba(255, 255, 255, 0.6);
+    --label-3: rgba(255, 255, 255, 0.4);
     --separator: rgba(255, 255, 255, 0.14);
     --fill: rgba(255, 255, 255, 0.1);
     --fill-2: rgba(255, 255, 255, 0.17);
     --thumb: #3d3d3d;
     --material: rgba(0, 0, 0, 0.72);
     --selection: rgba(255, 255, 255, 0.28);
-    --bad: #f04438;
+    /* The same red as --owe: #f04438 was 3.6:1 on --fill in a tray, and white on it 3.8:1. */
+    --bad: #f47067;
     --owe: #f47067;
     --owed: #4cc382;
     --float: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);

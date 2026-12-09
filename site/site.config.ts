@@ -16,8 +16,9 @@ export const SITE = {
   spec: "https://github.com/peetzweg/opencostsplit/blob/main/docs/spec.md",
   license: "https://github.com/peetzweg/opencostsplit/blob/main/LICENSE",
   /**
-   * Where support goes. A plain link in the site's own style: no Ko-fi widget or script. Ko-fi's own marks
-   * (brand/, as on opendisplay.app) are shown unaltered, at their own proportions.
+   * Where support goes: the Support section's button and the footer. A plain link in the site's own style: no Ko-fi
+   * widget or script. Ko-fi's own marks (src/kofi/marks.ts, the drawing opendisplay.app uses) are drawn inline,
+   * unaltered, at their own proportions.
    */
   kofi: "https://ko-fi.com/peetzweg",
   /**

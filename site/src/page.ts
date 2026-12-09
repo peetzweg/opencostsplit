@@ -8,6 +8,7 @@
  */
 import { SITE } from "../site.config.ts";
 import type { Copy } from "../copy/index.ts";
+import { kofiCup, kofiWordmark } from "./kofi/marks.ts";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fill = (s: string, vars: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? `{${k}}`);
@@ -29,15 +30,6 @@ const icon = {
   copy: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.6"/><path d="M15.5 5.6V5a1.5 1.5 0 0 0-1.5-1.5H6A2.5 2.5 0 0 0 3.5 6v8A1.5 1.5 0 0 0 5 15.5h.6"/></g></svg>`,
   key: `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7L20 3M16.5 6.5l2.5 2.5M14 9l2 2"/></g></svg>`,
 };
-
-/**
- * Ko-fi's own marks (brand/, the ones opendisplay.app uses), unaltered, at their own proportions (the cup is
- * 161×130, the wordmark 492×135) and never shown above half their size, so they're sharp at 2x. Both are dark on
- * transparent: styles.css sets them on white where the page is dark. The one bit of colour on the page.
- */
-const KOFI = { mark: "./brand/kofi-mark.webp", logo: "./brand/kofi-logo.png" };
-const kofiMark = (height: 22 | 24 | 28) =>
-  `<span class="kofi-mark" aria-hidden="true"><img src="${KOFI.mark}" alt="" width="${Math.round((height * 161) / 130)}" height="${height}" decoding="async"></span>`;
 
 /** Two initials, like the app's avatars ("Phil" → "Ph"). */
 const initials = (name: string) => name.slice(0, 2);
@@ -187,6 +179,20 @@ function openTile(c: Copy, item: Copy["open"]["items"][number], n: number) {
   </li>`;
 }
 
+/**
+ * The Ko-fi pill (as on opendisplay.app): the sentence, the call, then Ko-fi's cup, one line, down to "Support the
+ * project", whose button then goes on to Ko-fi. Inline right after the hero; main.ts copies it into the toast, so
+ * the two always match. Narrower screens get a shorter sentence rather than a wrap (styles.css).
+ */
+function kofiPill(c: Copy) {
+  const n = c.nudge;
+  return `<a class="kofi-pill support-nudge" href="#support" data-toast="${esc(n.toast)}">
+      <span class="kofi-pill-text"><span class="kofi-pill-long">${esc(n.text)}</span><span class="kofi-pill-short">${esc(n.short)}</span></span>
+      <span class="kofi-pill-cta">${esc(n.cta)}</span>
+      <span class="kofi-pill-cup kofi-mark">${kofiCup()}</span>
+    </a>`;
+}
+
 function support(c: Copy, costs: readonly (readonly [string, string])[]) {
   const s = c.support;
   const list = costs.length
@@ -194,16 +200,53 @@ function support(c: Copy, costs: readonly (readonly [string, string])[]) {
     : `<p>${esc(s.costsIntro)} ${esc(s.costsPlain)}</p>`;
   return `<section class="support" id="support" aria-labelledby="support-title" data-reveal>
     <div class="support-inner">
-      <span class="kofi-logo"><img src="${KOFI.logo}" alt="${esc(s.logo)}" width="146" height="40" loading="lazy" decoding="async"></span>
-      <h2 id="support-title">${esc(s.title)}</h2>
+      <h2 id="support-title" tabindex="-1">${esc(s.title)}</h2>
       <p class="hook">${esc(s.hook)}</p>
       <p>${esc(s.who)}</p>
       ${list}
       <p>${esc(s.why)} ${esc(s.thanks)}</p>
-      <a class="button support-button" href="${SITE.kofi}">${kofiMark(28)}<span>${esc(s.button)}</span></a>
+      <a class="button support-button" href="${SITE.kofi}"><span>${esc(s.button)}</span>${kofiWordmark("support-wordmark")}</a>
     </div>
   </section>`;
 }
+
+/**
+ * Set before the first paint, so the first frame is already the right one (nothing shows and then hides; nothing
+ * restyles once the script has run). They come before the stylesheet, as plain inline scripts:
+ *
+ * - data-ready: the hero's arrival and the rise into view are keyed now, not a frame after the first paint (which
+ *   showed the hero, hid it, then let it rise). Only for those who haven't asked for less motion. If main.ts hasn't
+ *   run 4 s later (it failed to load), it's lifted again, and everything simply shows.
+ * - data-guide: the install guide starts on the visitor's own phone (Android), so the tab and its steps are right
+ *   in the first frame instead of switching after.
+ * - data-cta-here: the page starts at its top, where the hero's "Open the app" is on screen, so the bar's waits.
+ *   The script at the end of the page (barSync) corrects it from the first frame if the page opens scrolled.
+ * - data-settling: nothing transitions until the page has painted with its stylesheet (styles.css), so whatever
+ *   the browser styled before the stylesheet arrived takes its look at once, not as a fade. barSync lifts it two
+ *   frames after it ran.
+ */
+const FIRST_PAINT = `<script>(function(){var r=document.documentElement;if(!matchMedia("(prefers-reduced-motion: reduce)").matches){r.setAttribute("data-ready","");setTimeout(function(){if(!r.hasAttribute("data-main"))r.removeAttribute("data-ready")},4000)}if(/Android/i.test(navigator.userAgent))r.setAttribute("data-guide","android");r.setAttribute("data-cta-here","");r.setAttribute("data-settling","")})()</script>`;
+
+/**
+ * At the end of the page: the bar follows the scroll from the very first frame, not once main.ts has loaded. The
+ * page may open scrolled (a reload mid-page, a #link), and a restored scroll fires "scroll" before it paints, so
+ * the bar's material and its "Open the app" (once the hero's has gone) are right in every frame. Until the page
+ * has loaded they switch without transitions (html:not([data-live]), styles.css), so an opening position never
+ * plays as motion.
+ */
+const barSync = `<script>(function(){var r=document.documentElement;function sync(){var cta=document.querySelector(".hero .actions");r.toggleAttribute("data-scrolled",scrollY>8);if(cta)r.toggleAttribute("data-cta-here",cta.getBoundingClientRect().bottom>0)}sync();addEventListener("scroll",sync,{passive:true});addEventListener("resize",sync);requestAnimationFrame(function(){requestAnimationFrame(function(){r.removeAttribute("data-settling")})});addEventListener("load",function(){requestAnimationFrame(function(){requestAnimationFrame(function(){sync();r.setAttribute("data-live","")})})})})()</script>`;
+
+/** What search engines read about the site: its name (Google shows it above the result). */
+const structured = (c: Copy) =>
+  `<script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Open Cost Split",
+    alternateName: ["OpenCostSplit", "opencostsplit.app"],
+    url: `${SITE.url}/`,
+    inLanguage: c.lang,
+    description: c.meta.description,
+  }).replace(/</g, "\\u003c")}</script>`;
 
 /** The head every page shares: words, colours, icons, link previews, the analytics tag. */
 export function head(c: Copy, { path, analytics, ogImage }: { path: string; analytics: boolean; ogImage: string }) {
@@ -211,6 +254,8 @@ export function head(c: Copy, { path, analytics, ogImage }: { path: string; anal
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <style>html{background:#fff}@media (prefers-color-scheme:dark){html{background:#000}}</style>
+    ${FIRST_PAINT}
+    <link rel="preload" href="../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <title>${esc(c.meta.title)}</title>
@@ -218,7 +263,7 @@ export function head(c: Copy, { path, analytics, ogImage }: { path: string; anal
     <link rel="canonical" href="${SITE.url}${path}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Open Cost Split" />
-    <meta property="og:title" content="Open Cost Split" />
+    <meta property="og:title" content="${esc(c.meta.title)}" />
     <meta property="og:description" content="${esc(c.meta.description)}" />
     <meta property="og:url" content="${SITE.url}${path}" />
     <meta property="og:image" content="${ogImage}" />
@@ -228,9 +273,13 @@ export function head(c: Copy, { path, analytics, ogImage }: { path: string; anal
     <meta property="og:image:alt" content="${esc(c.meta.ogAlt)}" />
     <meta property="og:locale" content="${c.lang === "en" ? "en_US" : c.lang}" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${esc(c.meta.title)}" />
+    <meta name="twitter:description" content="${esc(c.meta.description)}" />
+    <meta name="twitter:image" content="${ogImage}" />
     <meta name="twitter:image:alt" content="${esc(c.meta.ogAlt)}" />
     <link rel="icon" type="image/png" sizes="64x64" href="../public/icons/basque/favicon.png" />
     <link rel="apple-touch-icon" href="../public/icons/basque/apple-touch-icon.png" />
+    ${structured(c)}
     ${analytics ? SITE.analytics : ""}`;
 }
 
@@ -241,7 +290,7 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
   <header class="bar">
     <a class="wordmark" href="/" aria-label="${esc(c.nav.home)}"><img src="../public/icons/basque/app.png" alt="" width="32" height="32">Open Cost Split</a>
     <nav>
-      <a class="nav-support" href="#support" aria-label="${esc(c.nav.supportLabel)}">${kofiMark(24)}<span>${esc(c.nav.support)}</span></a>
+      <a class="nav-link" href="#support">${esc(c.nav.support)}</a>
       <a class="nav-link" href="${SITE.protocol}">${esc(c.nav.protocol)}</a>
       <a class="nav-link" href="${SITE.repo}">${esc(c.nav.github)}</a>
       <a class="button small" href="${SITE.app}">${esc(c.nav.openApp)}</a>
@@ -262,14 +311,11 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
       <div class="hero-art">${groupScreen(c)}</div>
     </section>
 
-    <a class="support-nudge" href="#support">
-      <span class="nudge-left">${kofiMark(24)}<span class="nudge-text">${esc(c.nudge.text)}</span></span>
-      <span class="nudge-cta">${esc(c.nudge.cta)}<span class="nudge-arrow" aria-hidden="true">↓</span></span>
-    </a>
+    ${kofiPill(c)}
 
     <section class="how" id="how" aria-labelledby="how-title">
       <p class="kicker">${esc(c.how.kicker)}</p>
-      <h2 id="how-title">${esc(c.how.title)}</h2>
+      <h2 id="how-title" tabindex="-1">${esc(c.how.title)}</h2>
       <ol class="steps">${c.how.steps
         .map(
           (s, i) => `<li class="step" data-reveal style="--i:${i}">
@@ -348,7 +394,8 @@ export function page(c: Copy, costs: readonly (readonly [string, string])[]) {
       <li><a href="${SITE.kofi}">${esc(c.footer.support)}</a></li>
     </ul>
     <p>${esc(c.footer.note)}</p>
-  </footer>`;
+  </footer>
+  ${barSync}`;
 }
 
 /** The 404 page. A link to the app that landed here by mistake (/join/…, /transfer) is sent on to the app, secret and all, before anything else runs. */
