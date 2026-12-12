@@ -5,8 +5,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "@peetzweg/spaces-kit/client";
-import { isPresent } from "@peetzweg/spaces-kit/protocol";
+import { acceptLink, acceptTransfer, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, isOtherMember, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "spaces-kit/client";
+import { isPresent } from "spaces-kit/protocol";
 import { deviceCurrency } from "../src/core/currencies.ts";
 import { balances, currencyOf, draftExpense, groupReducer, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
 import { CliError, EXIT, flagText, NAME, usage, type Parsed } from "./args.ts";
@@ -114,11 +114,27 @@ async function link(command: "link" | "join", args: string[], flags: Flags) {
       name = await need(undefined, () => ask.text("Your name in the group", { initial: suggested, validate: (v) => (v ? undefined : "A name, so the others know who you are") }), `${preview?.invite?.invitedBy ?? "Someone"} invited you to "${preview?.space?.title}". Join with: ${NAME} join '<url>' --name <you>`);
     }
   }
-  const added = as ? (await waiting("Joining", joinSpace(url, name, { as })), [(parsed as { spaceId: string }).spaceId]) : await waiting("Adding", acceptLink(url, name));
+  // In a group already as someone else: the link is for another member, and nothing changes (spaces-kit 1.1.0).
+  const other = (member?: string) => `This link is for another member of this group. You're already in it${member ? ` as ${member}` : ""}, and nothing changed.`;
+  if (kind !== "transfer" && preview?.member && preview.invite?.memberId && preview.invite.memberId !== preview.member.id && preview.status === "ok") throw new CliError(other(preview.member.name));
+  // Groups this machine is in already: a link of your own for one of them changes nothing there (spaces-kit 1.1.0).
+  const had = new Set((await store.spaces()).filter((s) => s.key && !s.denied && !s.viewToken).map((s) => s.id));
+  const transfer = kind === "transfer" ? await waiting("Adding", acceptTransfer(url)) : undefined;
+  const added = transfer
+    ? transfer.spaces
+    : await waiting("Joining", as ? joinSpace(url, name, { as }).then(() => [(parsed as { spaceId: string }).spaceId]) : acceptLink(url, name)).catch((e: unknown) => {
+        throw isOtherMember(e) ? new CliError(other(e.member.name)) : e;
+      });
+  if (transfer?.otherMember.length) {
+    const titles = await Promise.all(transfer.otherMember.map(async (id) => `"${(await store.space(id))?.title ?? id.slice(0, 8)}"`));
+    aside(`This link is for another member of ${titles.join(" and ")}. You're already in ${titles.length === 1 ? "it" : "them"}, and nothing changed there: a link like this only works for the person who made it.`);
+  }
+  // Only refused for that reason: it said why already.
+  if (!added.length && transfer?.otherMember.length && transfer.otherMember.length === transfer.failed) throw new CliError("Nothing was added.");
   if (!added.length) throw new CliError("Nothing was added: the link was already used, or is more than an hour old. Make a new one in the app.");
   const rows = await Promise.all(added.map(async (id) => ({ id, space: await store.space(id) })));
-  for (const { id, space } of rows) done(`${space?.viewToken ? "watching" : "joined"}  ${id.slice(0, 8)}  ${space?.title}`);
-  data({ added: rows.map(({ id, space }) => ({ id, title: space?.title, role: space?.role, watching: Boolean(space?.viewToken) })) });
+  for (const { id, space } of rows) done(`${space?.viewToken ? "watching" : had.has(id) ? "already in" : "joined"}  ${id.slice(0, 8)}  ${space?.title}`);
+  data({ added: rows.map(({ id, space }) => ({ id, title: space?.title, role: space?.role, watching: Boolean(space?.viewToken), ...(had.has(id) ? { already: true } : {}) })) });
 }
 
 // ---- groups ----
@@ -408,7 +424,10 @@ async function invite(args: string[], flags: Flags) {
       });
       // Someone added a moment ago has to have reached the server before a link can be made for them.
       if (target && client.view.pending > 0) await client.whenSynced(8000);
-      return createInvite(space.id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) });
+      // Refused by the group (too many links that work, made too fast, a full group): its own sentence, never the wait for a new group.
+      return createInvite(space.id, { role: "editor", kind, ...(target ? { memberId: target.id } : {}) }).catch((e: Error & { status?: number }) => {
+        throw e.status ? new CliError(`Couldn't make the link: ${e.message}.`) : e;
+      });
     })(),
   );
   say(made.url);

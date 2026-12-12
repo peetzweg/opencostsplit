@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { lastName } from "@peetzweg/spaces-kit/client";
+import { lastName } from "spaces-kit/client";
 import { APP_NAME } from "../../app.config";
 import { rich, t } from "../i18n";
 import { iconImage, useIcon } from "../icon";
@@ -12,6 +12,7 @@ import { go } from "../platform/router";
 import { createStore, useStore } from "../platform/store";
 import { InstallSteps } from "./install";
 import { Screen } from "./Screen";
+import { refusal } from "./refusals";
 import { Thing } from "./Thing";
 import { toast } from "./toast";
 
@@ -42,7 +43,8 @@ export function MoveTray({ onClose }: { onClose: () => void }) {
       if (installed) setState({});
     } catch (e) {
       const why = e instanceof MoveError ? e.why : navigator.onLine ? "server" : "offline";
-      setState({ error: why === "offline" ? t("error.offline") : t(why === "unsent" ? "move.unsent" : "move.server") });
+      // The server refused the link (made too fast): its own sentence, as the kit now throws it.
+      setState({ error: why === "offline" ? t("error.offline") : (refusal(e) ?? t(why === "unsent" ? "move.unsent" : "move.server")) });
     }
   }
   return (

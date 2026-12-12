@@ -26,7 +26,7 @@ pnpm site:preview   # dist/ on http://localhost:5292
 | `scripts/check-browser.ts` | `pnpm site:check`, then in Chrome: the first paint with the script held back (nothing shows and then hides, nothing restyles, no shift; top, mid-page, #link; phone and desktop; less motion; slow CPU), layout shift scrolling through, contrast (4.5:1) in light and dark, the Ko-fi pill, toast, trip and cup |
 | `../.github/workflows/pages.yml` | Builds, checks and publishes it on every push to `main` that touches it |
 
-Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 5 KB gzipped) and the install guide (`@peetzweg/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`. The build also writes `llms.txt` (what the site is, for language models and agents) from `site.config.ts`, and the head carries the site's name as WebSite structured data (deliberately not SoftwareApplication: Google wants ratings for that, and flags it without them).
+Nothing of the app's bundle is in it: no React, no service worker, no manifest. One script of our own (about 5 KB gzipped) and the install guide (`@spaces-kit/install-guide`, about 12 KB gzipped, loaded late). Pictures come from the app's `public/` and are copied and hashed by the build. The link preview picture is the app's own `public/og.jpg` (made by `pnpm og`), served at `/og.jpg?v=<hash>`. The build also writes `llms.txt` (what the site is, for language models and agents) from `site.config.ts`, and the head carries the site's name as WebSite structured data (deliberately not SoftwareApplication: Google wants ratings for that, and flags it without them).
 
 ## First paint
 
@@ -80,9 +80,9 @@ These are true when the landing page goes live with the move, not today:
 ### Left out, because they aren't true or can't be checked
 
 - **End-to-end encryption**, or "the server can't read your expenses". It can and must, to validate.
-- **Self-hosting**: the kit isn't on npm yet (this repo carries a packed copy in `vendor/`), and the server is Cloudflare-only.
+- **Self-hosting**: the kit is on npm (`spaces-kit`), but the server is Cloudflare-only.
 - **"Your data, only on your device"**: the server keeps each shared group's history.
-- **"No limits"**: the kit has limits (ops per group, groups per hour per address). The app's manifest and page description said it until 2026-12-01; they don't any more.
+- **"No limits"**: the kit has limits (ops and bytes per group, members per group, links that work per person and per group, groups per hour per address; a full group takes no new people). Since spaces-kit 1.1.0 they hold for its own changes (names, roles, settings) too. The app's manifest and page description said it until 2026-12-01; they don't any more.
 - **Uptime or retention**: deliberately not promised (`docs/open-protocol.md`, "Never"). The unused rule says when a group is removed, not that any other is kept forever.
 
 ## Hosting

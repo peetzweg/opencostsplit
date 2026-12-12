@@ -1,7 +1,7 @@
 // One name in every group (src/identity/me.ts): what's sent to a group, and that sending it settles the matter.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyMemberOp, cleanName, type Member } from "@peetzweg/spaces-kit/protocol";
+import { applyMemberOp, cleanName, type Member } from "spaces-kit/protocol";
 import { changesFor } from "./identity.ts";
 
 const me = (name: string): Member => ({ id: "me-000001", name, role: "editor", status: "active", joinedAt: 0 });

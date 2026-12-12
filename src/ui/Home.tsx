@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { openSpace, peekSpace, type LocalSpace } from "@peetzweg/spaces-kit/client";
-import { useSpaces } from "@peetzweg/spaces-kit/react";
+import { openSpace, peekSpace, type LocalSpace } from "spaces-kit/client";
+import { useSpaces } from "spaces-kit/react";
 import { APP_NAME } from "../../app.config";
 import { money, t } from "../i18n";
 import { currencyOf, groupReducer } from "../core/index.ts";

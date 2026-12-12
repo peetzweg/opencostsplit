@@ -1,5 +1,5 @@
-import "@peetzweg/install-guide";
-import type {} from "@peetzweg/install-guide/react";
+import "@spaces-kit/install-guide";
+import type {} from "@spaces-kit/install-guide/react";
 import { APP_NAME, APP_TAGLINE } from "../../app.config";
 import { language, rich, t } from "../i18n";
 import { iconImage, iconSquare, useIcon } from "../icon";

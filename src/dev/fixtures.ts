@@ -6,7 +6,7 @@
 // and nothing in a component is special-cased. Values are realistic, or the protocol's own limits: names 40
 // code points (the kit's `cleanName`), group titles 120, descriptions 140 (`MAX_DESCRIPTION`), amounts up to
 // 100 000 000 000 minor units (`MAX_AMOUNT`).
-import { createLocalSpace, openSpace } from "@peetzweg/spaces-kit/client";
+import { createLocalSpace, openSpace } from "spaces-kit/client";
 import { draftExpense, groupReducer, today } from "../core/index.ts";
 
 export const FIXTURES = ["demo", "worst", "empty", "one", "huge"] as const;

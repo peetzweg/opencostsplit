@@ -68,6 +68,11 @@ jobs:
           CLI_BIN="$PWD/cli/build/costsplit" pnpm exec tsx scripts/e2e-cli.ts
         env:
           BASE: http://localhost:5181
+      # Links for another member, refused links (spaces-kit 1.1.0), on the app's own screens in headless Chrome.
+      - name: Links for another member, in the browser
+        run: pnpm links
+        env:
+          BASE: http://localhost:5181
       - name: Server log
         if: failure()
         run: tail -n 200 /tmp/costsplit.log

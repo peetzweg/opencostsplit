@@ -9,7 +9,7 @@ import { APP_DESCRIPTION, APP_NAME, OG_IMAGE, OLD_HOSTS, SITE_URL, THEME } from 
 import { moveHeadScript } from "./src/platform/move-link";
 import { DEFAULT_ICON, ICONS, iconFiles, prePaintScript, SPLASH_SCREENS, splashFile, type IconId } from "./icons.config";
 import { webManifest } from "./manifest.config";
-import { handoffHeadScript } from "@peetzweg/spaces-kit/handoff";
+import { handoffHeadScript } from "spaces-kit/handoff";
 
 /** Short commit of the build, shown under Settings so you can tell which version a phone runs. */
 const commit = (() => {

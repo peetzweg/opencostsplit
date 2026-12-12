@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Member } from "@peetzweg/spaces-kit/protocol";
+import type { Member } from "spaces-kit/protocol";
 import { t } from "../../i18n";
 import type { Group } from "../group/group";
 

@@ -1,5 +1,5 @@
-import { handleSpacesApi, SpaceDO, SPACE_DEFAULTS, type ApplyContext, type KitEnv, type SpaceConfig } from "@peetzweg/spaces-kit/server";
-import type { Op } from "@peetzweg/spaces-kit/protocol";
+import { handleSpacesApi, SpaceDO, SPACE_DEFAULTS, type ApplyContext, type KitEnv, type SpaceConfig } from "spaces-kit/server";
+import type { Op } from "spaces-kit/protocol";
 import { canApply, canChangeSettings, entryChange } from "../src/core/index.ts";
 import { GROUP_MIGRATIONS } from "./tables.ts";
 

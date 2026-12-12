@@ -20,7 +20,6 @@ on:
       - "app.config.ts"
       - "package.json"
       - "pnpm-lock.yaml"
-      - "vendor/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

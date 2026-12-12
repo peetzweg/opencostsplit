@@ -1,4 +1,4 @@
-import { acceptLink, acceptTransfer, createTransferLink, inviteUrl, lastName, openSpace, parseLink, peekSpace, publishSpace, store, type LocalSpace } from "@peetzweg/spaces-kit/client";
+import { acceptLink, acceptTransfer, createTransferLink, inviteUrl, lastName, openSpace, parseLink, peekSpace, publishSpace, store, type LocalSpace } from "spaces-kit/client";
 import { OLD_HOSTS, SITE_URL } from "../../app.config";
 import { ICON_KEY, isIcon } from "../../icons.config";
 import { groupReducer } from "../core/index.ts";

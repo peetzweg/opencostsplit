@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useSpaces } from "@peetzweg/spaces-kit/react";
+import { useSpaces } from "spaces-kit/react";
 import { useLocale } from "../i18n";
 import { lastShownGroup, paneKey, tabBehind, useRoute, type Route } from "../platform/router";
 import { useWide } from "../platform/wide";

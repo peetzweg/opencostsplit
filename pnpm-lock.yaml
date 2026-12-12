@@ -17,12 +17,9 @@ importers:
       '@number-flow/react':
         specifier: ^0.6.2
         version: 0.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@peetzweg/install-guide':
-        specifier: file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz
-        version: file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz(@types/react@19.3.0)
-      '@peetzweg/spaces-kit':
-        specifier: file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz
-        version: file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz(react@19.3.1)
+      '@spaces-kit/install-guide':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/react@19.3.0)
       intl-messageformat:
         specifier: ^12.2.1
         version: 12.2.1
@@ -35,6 +32,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      spaces-kit:
+        specifier: ^1.1.0
+        version: 1.1.0(react@19.3.1)
       uqr:
         specifier: ^0.1.3
         version: 0.1.3
@@ -1059,25 +1059,6 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
-  '@peetzweg/install-guide@file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz':
-    resolution: {integrity: sha512-o145E+aVv3B8DfcCXnLubR4jbvXBo7uXavivQtW290RUcdASZNoSLcVwBbMd2NwOKz+K/ktNIbGsN+AYd7RZrg==, tarball: file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz}
-    version: 0.1.0
-    peerDependencies:
-      '@types/react': '>=18'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-
-  '@peetzweg/spaces-kit@file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz':
-    resolution: {integrity: sha512-+YUYcQWI82HxkCxa26HHUVAQEDMCbPyjxvttBfZg7nVYDh4Z2jAKrPK7jgBmCMa/tPUJ91O9cD5n8s/4hOQJTA==, tarball: file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz}
-    version: 1.0.0
-    engines: {node: '>=22'}
-    peerDependencies:
-      react: ^18 || ^19
-    peerDependenciesMeta:
-      react:
-        optional: true
-
   '@poppinss/colors@4.1.6':
     resolution: {integrity: sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg==}
 
@@ -1384,6 +1365,14 @@ packages:
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
+
+  '@spaces-kit/install-guide@0.1.0':
+    resolution: {integrity: sha512-8wmcDCKQyaSJHK7Ej+2RjVHWXDVvTFlJpP+xsr0FxittQgLf0mI9elGbu6agHFsQSTS1A0RvWaFqT+fHsdtmCQ==}
+    peerDependencies:
+      '@types/react': '>=18'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
@@ -2482,6 +2471,15 @@ packages:
   source-map@0.8.0:
     resolution: {integrity: sha512-d8EqvL+k/SOXCreS/SUzg2ciyHqBBLcN/yuRjFsbvVhHTE2pgei7oAhmPM7kWFbkX6OSMQfUq4KbkF3au9lhYQ==}
     engines: {node: '>= 12'}
+
+  spaces-kit@1.1.0:
+    resolution: {integrity: sha512-tbzsqIXoDaNA4PK9cZf/kGs0nkAFD3P+LfphIbA1CIZH3yamWjc0LreFpoJdkO9FuWu3xH8wG1Pfrx0jbzahMQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   stop-iteration-iterator@1.1.0:
     resolution: {integrity: sha512-eLoXW/DHyl62zxY4SCaIgnRhuMr6ri4juEYARS8E6sCEqzKpOiE521Ucofdx+KnDZl5xmvGYaaKCk5FEOxJCoQ==}
@@ -3791,17 +3789,6 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
-  '@peetzweg/install-guide@file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz(@types/react@19.3.0)':
-    optionalDependencies:
-      '@types/react': 19.3.0
-
-  '@peetzweg/spaces-kit@file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz(react@19.3.1)':
-    dependencies:
-      idb: 8.0.4
-      partysocket: 1.3.0(react@19.3.1)
-    optionalDependencies:
-      react: 19.3.1
-
   '@poppinss/colors@4.1.6':
     dependencies:
       kleur: 4.1.5
@@ -3988,6 +3975,10 @@ snapshots:
     optional: true
 
   '@sindresorhus/is@7.2.0': {}
+
+  '@spaces-kit/install-guide@0.1.0(@types/react@19.3.0)':
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   '@speed-highlight/core@1.2.24': {}
 
@@ -5160,6 +5151,13 @@ snapshots:
   source-map@0.6.1: {}
 
   source-map@0.8.0: {}
+
+  spaces-kit@1.1.0(react@19.3.1):
+    dependencies:
+      idb: 8.0.4
+      partysocket: 1.3.0(react@19.3.1)
+    optionalDependencies:
+      react: 19.3.1
 
   stop-iteration-iterator@1.1.0:
     dependencies:

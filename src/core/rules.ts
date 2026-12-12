@@ -1,4 +1,4 @@
-import { RANK, type Member, type Op, type Role } from "@peetzweg/spaces-kit/protocol";
+import { RANK, type Member, type Op, type Role } from "spaces-kit/protocol";
 import { isCurrency } from "./money.ts";
 import { OP_VERSION, currencyOf, parseAvatar, parseExpense, parseExtension, parsePayment, parseRemoval, splitSettingProblem } from "./ops.ts";
 

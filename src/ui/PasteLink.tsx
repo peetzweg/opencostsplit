@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { parseLink } from "@peetzweg/spaces-kit/client";
+import { parseLink } from "spaces-kit/client";
 import { t } from "../i18n";
 import { haptic } from "../platform/haptics";
 import { go } from "../platform/router";
@@ -23,12 +23,14 @@ export function PasteLink({ onDone }: { onDone: () => void }) {
     if (!link) return setError(t("paste.notLink"));
     if (link.type === "transfer") {
       setBusy(true);
-      const { added, failed } = await acceptTransferLink(value.trim()).catch(() => ({ added: 0, failed: link.passes.length }));
+      const { added, failed, otherMember, other } = await acceptTransferLink(value.trim()).catch(() => ({ added: 0, failed: link.passes.length, otherMember: [] as string[], other: undefined }));
       setBusy(false);
+      // For another member of a group this device is in: said, and nothing changed there.
+      if (!added && other) return setError(other);
       // Used, or over an hour old: on a Home Screen on iOS, the way out is a new one from Safari, which has the groups.
-      if (!added) return setError(!navigator.onLine ? t("error.offline") : installedOnIos(installed) ? t("safari.stale", { n: failed }) : t("arrive.failed", { n: failed }));
+      if (!added) return setError(!navigator.onLine ? t("error.offline") : installedOnIos(installed) ? t("safari.stale", { n: failed - otherMember.length }) : t("arrive.failed", { n: failed - otherMember.length }));
       haptic();
-      toast(t("arrive.added", { n: added }));
+      toast([t("arrive.added", { n: added }), other].filter(Boolean).join(" "), other ? 6000 : undefined);
       onDone();
       return go("/", { replace: true });
     }

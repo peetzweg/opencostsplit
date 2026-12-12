@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { uid } from "@peetzweg/spaces-kit/client";
+import { uid } from "spaces-kit/client";
 import { currencyDigits, parseAmount, parsePayment, plainAmount, settle, today, trim, type Transfer } from "../core/index.ts";
 import { t } from "../i18n";
 import { back, tabBehind } from "../platform/router";

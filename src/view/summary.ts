@@ -1,4 +1,4 @@
-import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { isPresent, type Member } from "spaces-kit/protocol";
 import { balances, type GroupState } from "../core/index.ts";
 
 /** What the list of groups needs to know about a group to say where you stand in it. */

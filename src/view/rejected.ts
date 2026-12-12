@@ -1,4 +1,4 @@
-import type { RejectedOp } from "@peetzweg/spaces-kit/client";
+import type { RejectedOp } from "spaces-kit/client";
 import { REFUSED } from "../core/index.ts";
 import type { MessageKey } from "../i18n/en.ts";
 
@@ -21,6 +21,9 @@ export const REASONS: Record<string, MessageKey> = {
   [REFUSED.payer]: "reason.notMember",
   [REFUSED.among]: "reason.notMember",
   [REFUSED.between]: "reason.notMember",
+  // The kit's own (spaces-kit 1.1.0, docs/protocol.md "A full space, and renames").
+  "this space is full": "reason.full",
+  "you can change your name 20 times a day; try again tomorrow": "reason.renames",
 };
 
 /** What the refused change was, said the way the person who made it would recognise it. */

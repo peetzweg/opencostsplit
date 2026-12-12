@@ -5,8 +5,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configure, createInvite, createLocalSpace, deleteSpace, inspectLink, publishSpace } from "@peetzweg/spaces-kit/client";
-import { fileStorage } from "@peetzweg/spaces-kit/node";
+import { configure, createInvite, createLocalSpace, deleteSpace, inspectLink, publishSpace } from "spaces-kit/client";
+import { fileStorage } from "spaces-kit/node";
 import { OLD_HOSTS, SITE_URL } from "../app.config.ts";
 
 const NEW = (process.env.NEW ?? SITE_URL).replace(/\/$/, "");

@@ -1,7 +1,7 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { uid } from "@peetzweg/spaces-kit/client";
-import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { uid } from "spaces-kit/client";
+import { isPresent, type Member } from "spaces-kit/protocol";
 import { currencyDigits, draftExpense, isDate, mayChange, parseAmount, plainAmount, sum, today, trim, usualAmong, type Expense, type ExpenseDraft } from "../core/index.ts";
 import { language, rich, shortDay, t } from "../i18n";
 import { back } from "../platform/router";

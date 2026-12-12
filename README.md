@@ -65,7 +65,7 @@ It's free. If Open Cost Split saved you a spreadsheet, or an awkward talk about 
 ## How it works
 
 - **The app** is a React PWA (`src/`). A group starts on your device, in IndexedDB, and nothing is sent until you share it. It installs to the Home Screen and works offline.
-- **The server** is one Cloudflare Worker (`worker/`) with one Durable Object per group, each with its own SQLite. It's built on [spaces-kit](https://github.com/peetzweg/spaces-kit), which does the sync, the invite links and the member keys; this repo carries a packed copy of it in [`vendor/`](vendor/README.md) until it's on npm.
+- **The server** is one Cloudflare Worker (`worker/`) with one Durable Object per group, each with its own SQLite. It's built on [spaces-kit](https://github.com/peetzweg/spaces-kit) (from npm), which does the sync, the invite links and the member keys.
 - **The rules** live in one plain module, `src/core` (ops, money, balances, settle-up), used by the app, the CLI and the server alike. The server runs `canApply` (`src/core/rules.ts`) on every change, so a client can't write an expense that doesn't add up.
 - **The CLI** (`cli/`) is a second client on the same core, and the proof that you can write a third.
 - **The landing page** (`site/`) is a static page for opencostsplit.app, on GitHub Pages.

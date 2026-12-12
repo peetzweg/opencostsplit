@@ -1,5 +1,5 @@
-import { lastName, onSpacesChanged, openSpace, peekSpace, store } from "@peetzweg/spaces-kit/client";
-import { cleanName } from "@peetzweg/spaces-kit/protocol";
+import { lastName, onSpacesChanged, openSpace, peekSpace, store } from "spaces-kit/client";
+import { cleanName } from "spaces-kit/protocol";
 import { groupReducer } from "../core/index.ts";
 import { readLocal, writeLocal } from "../platform/local";
 import { animalsOn, isAnimal, lastAnimal, rememberAnimal, type Animal } from "./animals";

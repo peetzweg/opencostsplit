@@ -1,6 +1,6 @@
 import { useIsPresent } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { uid } from "@peetzweg/spaces-kit/client";
+import { uid } from "spaces-kit/client";
 import { currencyDigits, mayChange, parseAmount, parsePayment, plainAmount, today } from "../core/index.ts";
 import { rich, shortDay, t } from "../i18n";
 import { back } from "../platform/router";

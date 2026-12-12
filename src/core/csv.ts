@@ -1,4 +1,4 @@
-import type { Member } from "@peetzweg/spaces-kit/protocol";
+import type { Member } from "spaces-kit/protocol";
 import { balances } from "./balances.ts";
 import { plainAmount } from "./money.ts";
 import type { GroupState } from "./ops.ts";

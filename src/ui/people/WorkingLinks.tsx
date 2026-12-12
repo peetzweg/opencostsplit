@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api } from "@peetzweg/spaces-kit/client";
-import type { Invite } from "@peetzweg/spaces-kit/protocol";
+import { api } from "spaces-kit/client";
+import type { Invite } from "spaces-kit/protocol";
 import { t } from "../../i18n";
 import type { Group } from "../group/group";
 

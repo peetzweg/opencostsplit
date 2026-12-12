@@ -124,7 +124,17 @@ check("link - on the other device: the same group", linked.code === 0 && linked.
 const both = await Promise.all([phil.run(["show", G, "--json"]), phone.run(["show", G, "--json"])]);
 check("…as the same member, and the first device stays signed in", both.every((r) => r.code === 0 && r.json?.me === philId && r.json.synced === true) && both[1]!.json.role === "owner", both.map((r) => [r.code, r.json?.me, r.json?.synced]));
 const again = await phone.run(["link", handed.json?.url ?? ""]);
-check("a transfer link works once", again.code === 1 && /already used|more than an hour/.test(again.err), again);
+// Opened again on the device that used it, which is that member already: nothing changes (spaces-kit 1.1.0 counts it as added).
+check("a transfer link used once: opened again where it was used, it changes nothing and says so", (again.code === 0 && /already in/.test(again.out)) || (again.code === 1 && /already used|more than an hour/.test(again.err)), again);
+// Anna's own device link, opened on Phil's machine (spaces-kit 1.1.0): refused, said so, and Phil still runs the group.
+const annas = await anna.run(["device", "--json"]);
+const swapped = await phil.run(["link", annas.json?.url ?? ""]);
+check("someone else's device link: refused, it says it's for another member, exit code 1", swapped.code === 1 && /for another member of "Road trip"/.test(swapped.err) && /Nothing was added/.test(swapped.err), swapped);
+const annasJoin = annas.json?.url ? `${BASE}/join/${groupId}#${String(annas.json.url).split("#")[1]!.split(".")[1]}` : "";
+const swappedJoin = await phil.run(["join", annasJoin]);
+check("…and as a /join link: refused, as Phil", swappedJoin.code === 1 && /another member of this group\. You're already in it as Phil/.test(swappedJoin.err), swappedJoin);
+const stillPhil = await phil.run(["show", G, "--json"]);
+check("…and Phil is still Phil, and runs the group", stillPhil.code === 0 && stillPhil.json?.me === philId && stillPhil.json.role === "owner", stillPhil.json && [stillPhil.json.me, stillPhil.json.role]);
 const fromPhone = await phone.run(["add", G, "8", "Parking", "--json"]);
 const seen = await phil.run(["show", G, "--json"]);
 check("what one device adds, the other shows", fromPhone.code === 0 && seen.json?.expenses?.some((e: any) => e.description === "Parking" && e.mine === true), seen.json?.expenses);
