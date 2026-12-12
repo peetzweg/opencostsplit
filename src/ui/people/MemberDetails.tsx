@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { RANK, isPresent, type Member } from "spaces-kit/protocol";
 import { t } from "../../i18n";
 import { useAnimals } from "../../identity/animals";
 import { setMyAnimal, setMyName } from "../../identity/me";

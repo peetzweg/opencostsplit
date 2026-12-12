@@ -5,9 +5,9 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { configure, openSpace, parseLink, peekSpace, store, type LocalSpace, type SpaceClient } from "@peetzweg/spaces-kit/client";
-import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
-import { fileStorage } from "@peetzweg/spaces-kit/node";
+import { configure, openSpace, parseLink, peekSpace, store, type LocalSpace, type SpaceClient } from "spaces-kit/client";
+import { isPresent, type Member } from "spaces-kit/protocol";
+import { fileStorage } from "spaces-kit/node";
 import { OLD_HOSTS, SITE_URL } from "../app.config.ts";
 import { balances, currencyDigits, currencyOf, formatMoney, groupReducer, mayChange, parseAmount, settle, totals, usualAmong, type Activity, type Expense, type ExpenseDraft, type GroupState, type Payment } from "../src/core/index.ts";
 import { CliError, NAME, usage } from "./args.ts";

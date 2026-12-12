@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { lastName } from "@peetzweg/spaces-kit/client";
+import { lastName } from "spaces-kit/client";
 import { APP_NAME } from "../../app.config";
 import { rich, t } from "../i18n";
 import { iconImage, useIcon } from "../icon";

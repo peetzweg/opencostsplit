@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isPresent } from "@peetzweg/spaces-kit/protocol";
+import { isPresent } from "spaces-kit/protocol";
 import { splitSettingOf, usualAmong } from "../../core/index.ts";
 import { t } from "../../i18n";
 import { boop, shake } from "../../platform/play";

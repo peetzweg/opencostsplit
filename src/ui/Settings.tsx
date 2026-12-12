@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { store } from "@peetzweg/spaces-kit/client";
+import { store } from "spaces-kit/client";
 import { setMyName } from "../identity/me";
-import { useSpaces } from "@peetzweg/spaces-kit/react";
+import { useSpaces } from "spaces-kit/react";
 import { APP_NAME, SUPPORT_URL } from "../../app.config";
 import { ICONS, SQUIRCLE, type IconId } from "../../icons.config";
 import { iconImage, setIcon, useIcon } from "../icon";

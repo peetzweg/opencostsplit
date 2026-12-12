@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { parseLink } from "@peetzweg/spaces-kit/client";
+import { parseLink } from "spaces-kit/client";
 import { t } from "../i18n";
 import { haptic } from "../platform/haptics";
 import { go } from "../platform/router";

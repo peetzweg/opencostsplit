@@ -1,4 +1,4 @@
-import { deleteSpace, forgetSpace, leaveSpace } from "@peetzweg/spaces-kit/client";
+import { deleteSpace, forgetSpace, leaveSpace } from "spaces-kit/client";
 import { t } from "../../i18n";
 import type { Group } from "../group/group";
 

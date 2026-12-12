@@ -1,4 +1,4 @@
-import { cleanName, type Member } from "@peetzweg/spaces-kit/protocol";
+import { cleanName, type Member } from "spaces-kit/protocol";
 
 /**
  * What to send one group so it knows you as you are everywhere else (see `me.ts`): a rename where it has

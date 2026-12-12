@@ -127,7 +127,7 @@ if (guide) {
     ([e], io) => {
       if (!e!.isIntersecting) return;
       io.disconnect();
-      void import("@peetzweg/install-guide");
+      void import("@spaces-kit/install-guide");
     },
     { rootMargin: "600px 0px" },
   ).observe(guide);

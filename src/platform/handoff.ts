@@ -1,4 +1,4 @@
-import { HANDOFF_SECRET_KEY, handoffSecret, onSpacesChanged, postHandoff, store, takeHandoff } from "@peetzweg/spaces-kit/client";
+import { HANDOFF_SECRET_KEY, handoffSecret, onSpacesChanged, postHandoff, store, takeHandoff } from "spaces-kit/client";
 import { readLocal, writeLocal } from "./local";
 import { isIosSafari } from "./pwa";
 import { createStore } from "./store";

@@ -1,5 +1,5 @@
-import type { LocalSpace } from "@peetzweg/spaces-kit/client";
-import type { Member } from "@peetzweg/spaces-kit/protocol";
+import type { LocalSpace } from "spaces-kit/client";
+import type { Member } from "spaces-kit/protocol";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** From here on the app's line becomes a notice: the last few days. */

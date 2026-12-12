@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { useSpace } from "@peetzweg/spaces-kit/react";
-import { RANK, isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { useSpace } from "spaces-kit/react";
+import { RANK, isPresent, type Member } from "spaces-kit/protocol";
 import { balances, currencyOf, groupInitials, groupReducer } from "../../core/index.ts";
 import { money, t, useLocale } from "../../i18n";
 import { animalFor, isAnimal, useAnimals } from "../../identity/animals";

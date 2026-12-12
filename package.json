@@ -23,7 +23,7 @@
     "dev": "vite --host",
     "build": "pnpm typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p cli",
-    "test": "tsx --import @peetzweg/spaces-kit/testing/register --test --test-force-exit cli/*.test.ts src/platform/*.test.ts src/core/*.test.ts src/i18n/*.test.ts src/ui/*.test.ts src/pictures/*.test.ts src/identity/*.test.ts src/view/*.test.ts worker/*.test.ts scripts/*.test.ts",
+    "test": "tsx --import spaces-kit/testing/register --test --test-force-exit cli/*.test.ts src/platform/*.test.ts src/core/*.test.ts src/i18n/*.test.ts src/ui/*.test.ts src/pictures/*.test.ts src/identity/*.test.ts src/view/*.test.ts worker/*.test.ts scripts/*.test.ts",
     "deploy": "pnpm build && wrangler deploy",
     "cli": "tsx cli/index.ts",
     "cli:compile": "bun build cli/index.ts --compile --minify --outfile cli/build/costsplit && ln -sf costsplit cli/build/ocs",
@@ -48,12 +48,12 @@
     "@clack/prompts": "^1.9.0",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@number-flow/react": "^0.6.2",
-    "@peetzweg/install-guide": "file:vendor/peetzweg-install-guide-0.1.0-27ee4f2.tgz",
-    "@peetzweg/spaces-kit": "file:vendor/peetzweg-spaces-kit-1.0.0-27ee4f2.tgz",
+    "@spaces-kit/install-guide": "^0.1.0",
     "intl-messageformat": "^12.2.1",
     "motion": "^14.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "spaces-kit": "^1.1.0",
     "uqr": "^0.1.3"
   },
   "devDependencies": {

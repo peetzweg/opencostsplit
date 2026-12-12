@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { Sock, join, key, newAuth, req, serve, space, type Auth } from "@peetzweg/spaces-kit/testing";
+import { Sock, join, key, newAuth, req, serve, space, type Auth } from "spaces-kit/testing";
 import { draftExpense, type ExpenseBody } from "../src/core/index.ts";
 import worker, { ExpenseGroup } from "./index.ts";
 

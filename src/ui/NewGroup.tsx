@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createLocalSpace, lastName } from "@peetzweg/spaces-kit/client";
+import { createLocalSpace, lastName } from "spaces-kit/client";
 import { t } from "../i18n";
 import { deviceCurrency } from "../core/currencies.ts";
 import { readLocal } from "../platform/local";

@@ -1,4 +1,4 @@
-import type { Op } from "@peetzweg/spaces-kit/protocol";
+import type { Op } from "spaces-kit/protocol";
 import { MAX_AMOUNT, MAX_WEIGHT, splitByWeights, splitEqually, sum } from "./money.ts";
 
 /**

@@ -1,7 +1,7 @@
 // Unit tests for the shared core: `pnpm test` (node:test through tsx).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Member, Op } from "@peetzweg/spaces-kit/protocol";
+import type { Member, Op } from "spaces-kit/protocol";
 import {
   activityFeed,
   balances,

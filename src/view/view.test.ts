@@ -3,7 +3,7 @@
 // left them (review 2026-11-28, stage 2), so a later change to either shows up here first.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Member } from "@peetzweg/spaces-kit/protocol";
+import type { Member } from "spaces-kit/protocol";
 import { draftExpense, groupReducer, parseExpense, REFUSED, type Expense, type GroupState, type Payment } from "../core/index.ts";
 import { setLanguage, t } from "../i18n/index.tsx";
 import { expenseRows, expenseSections } from "./expenses.ts";

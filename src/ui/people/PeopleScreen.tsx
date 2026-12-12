@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { createInvite, isCreateLimit, publishSpace } from "@peetzweg/spaces-kit/client";
-import { isPresent, type Member } from "@peetzweg/spaces-kit/protocol";
+import { createInvite, isCreateLimit, publishSpace } from "spaces-kit/client";
+import { isPresent, type Member } from "spaces-kit/protocol";
 import { APP_NAME } from "../../../app.config";
 import { settle, toCsv } from "../../core/index.ts";
 import { rich, t } from "../../i18n";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { acceptTransfer, createTransferLink, parseLink } from "@peetzweg/spaces-kit/client";
+import { acceptTransfer, createTransferLink, parseLink } from "spaces-kit/client";
 import { APP_NAME } from "../../app.config";
 import { t } from "../i18n";
 import { taught } from "../pictures/pictures";

@@ -6,7 +6,7 @@ const root = repo;
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f === ".git" || f === "dist" || f === "public" ? [] : walk(p)) : [p]; });
 const files = walk(root).filter((f) => /\.(tsx?|html|mts)$/.test(f));
 const src = Object.fromEntries(files.map((f) => [f, readFileSync(f, "utf8")]));
-const guide = walk(repo + "/node_modules/@peetzweg/install-guide/src").map((f) => readFileSync(f, "utf8")).join("\n");
+const guide = walk(repo + "/node_modules/@spaces-kit/install-guide/src").map((f) => readFileSync(f, "utf8")).join("\n");
 const app = Object.entries(src).filter(([f]) => f.includes("/src/") || f.endsWith("index.html")).map(([, s]) => s).join("\n");
 const cssFiles = walk(root + "/src").filter((f) => f.endsWith(".css"));
 const css = cssFiles.map((f) => readFileSync(f, "utf8")).join("\n");

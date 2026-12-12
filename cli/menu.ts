@@ -2,7 +2,7 @@
  * `costsplit` with nothing after it, at a terminal: your groups, then a group, then what to do in it.
  * Each item runs the same command a script would, with the group filled in; the command asks for the rest.
  */
-import { store } from "@peetzweg/spaces-kit/client";
+import { store } from "spaces-kit/client";
 import { balances, settle } from "../src/core/index.ts";
 import { CliError, EXIT } from "./args.ts";
 import { balanceHint, record, run } from "./commands.ts";

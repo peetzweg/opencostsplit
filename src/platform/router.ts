@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { inviteFromLocation, transferFromLocation } from "@peetzweg/spaces-kit/client";
+import { inviteFromLocation, transferFromLocation } from "spaces-kit/client";
 import { isWide } from "./wide";
 import { readLocal, writeLocal } from "./local";
 import { MOVED_PATH } from "./move-link";

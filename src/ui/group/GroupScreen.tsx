@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { forgetSpace } from "@peetzweg/spaces-kit/client";
+import { forgetSpace } from "spaces-kit/client";
 import { settle } from "../../core/index.ts";
 import { t } from "../../i18n";
 import { isArriving } from "../../platform/handover";

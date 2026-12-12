@@ -1,4 +1,4 @@
-import type { RejectedOp } from "@peetzweg/spaces-kit/client";
+import type { RejectedOp } from "spaces-kit/client";
 import { REFUSED } from "../core/index.ts";
 import type { MessageKey } from "../i18n/en.ts";
 

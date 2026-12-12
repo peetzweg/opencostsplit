@@ -5,8 +5,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "@peetzweg/spaces-kit/client";
-import { isPresent } from "@peetzweg/spaces-kit/protocol";
+import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "spaces-kit/client";
+import { isPresent } from "spaces-kit/protocol";
 import { deviceCurrency } from "../src/core/currencies.ts";
 import { balances, currencyOf, draftExpense, groupReducer, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
 import { CliError, EXIT, flagText, NAME, usage, type Parsed } from "./args.ts";

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { acceptTransfer, lastName } from "@peetzweg/spaces-kit/client";
+import { acceptTransfer, lastName } from "spaces-kit/client";
 import { acceptArrivingRules } from "../pictures/pictures";
-import { useInvite } from "@peetzweg/spaces-kit/react";
+import { useInvite } from "spaces-kit/react";
 import { currencyOf, groupInitials } from "../core/index.ts";
 import { t, type MessageKey } from "../i18n";
 import { go } from "../platform/router";

@@ -8,9 +8,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configure, createLocalSpace, openSpace, peekSpace, publishSpace, store, uid } from "@peetzweg/spaces-kit/client";
-import { fileStorage } from "@peetzweg/spaces-kit/node";
-import { isInformationalKind, type Member, type Op } from "@peetzweg/spaces-kit/protocol";
+import { configure, createLocalSpace, openSpace, peekSpace, publishSpace, store, uid } from "spaces-kit/client";
+import { fileStorage } from "spaces-kit/node";
+import { isInformationalKind, type Member, type Op } from "spaces-kit/protocol";
 import { balances, currencyOf, draftExpense, groupReducer, settle, type ExpenseBody, type ExpenseDraft, type GroupState } from "../src/core/index.ts";
 
 const BASE = (process.env.BASE ?? "http://localhost:5175").replace(/\/$/, "");
