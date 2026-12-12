@@ -141,6 +141,9 @@ test("refused: a reason the app knows has its own message, in every language", (
   assert.deepEqual(rejectedWhy("this expense was deleted in the meantime"), { key: "reason.deleted" });
   assert.deepEqual(rejectedWhy("unknown op kind; update the app"), { key: "reason.update" });
   assert.deepEqual(rejectedWhy("a payment is between two people in this group"), { key: "reason.notMember" });
+  // The kit's own, from spaces-kit 1.1.0: a full group, and your own name changed too often.
+  assert.deepEqual(rejectedWhy("this space is full"), { key: "reason.full" });
+  assert.deepEqual(rejectedWhy("you can change your name 20 times a day; try again tomorrow"), { key: "reason.renames" });
 });
 
 test("refused: a reason it doesn't know is shown as it came, as a sentence", () => {

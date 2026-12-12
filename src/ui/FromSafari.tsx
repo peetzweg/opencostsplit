@@ -6,6 +6,7 @@ import { taught } from "../pictures/pictures";
 import { rulesFromLink, rulesToLink } from "../pictures/taught";
 import { haptic } from "../platform/haptics";
 import { isIosSafari } from "../platform/pwa";
+import { refusal, withOther } from "./refusals";
 
 /*
  * Between Safari and the app on the Home Screen, which on iOS keeps groups of its own and never sees a
@@ -13,9 +14,12 @@ import { isIosSafari } from "../platform/pwa";
  * these are the ways across for everything else, by copy and paste on the same phone.
  */
 
-/** A transfer link added here: its groups, as the same person, and the pictures it brought along. */
+/**
+ * A transfer link added here: its groups, as the same person, and the pictures it brought along. A group
+ * this device is in as someone else stays as it is (`otherMember`), and `other` says so.
+ */
 export async function acceptTransferLink(link: string) {
-  const result = await acceptTransfer(link);
+  const result = await withOther(await acceptTransfer(link));
   const rules = rulesFromLink(new URL(link, location.origin).hash);
   if (result.added && rules.length) void taught.add(rules);
   return result;
@@ -72,8 +76,8 @@ export function FromSafari({ onDone }: { onDone: (added: number) => void }) {
     try {
       const text = (await navigator.clipboard.readText()).trim();
       if (parseLink(text)?.type !== "transfer") return setState((s) => ({ ...s, busy: false, error: t("safari.notYet") }));
-      const { added, failed } = await acceptTransferLink(text);
-      if (!added) return setState((s) => ({ ...s, busy: false, error: navigator.onLine ? t("safari.stale", { n: failed }) : t("error.offline") }));
+      const { added, failed, otherMember, other } = await acceptTransferLink(text);
+      if (!added) return setState((s) => ({ ...s, busy: false, error: other ?? (navigator.onLine ? t("safari.stale", { n: failed - otherMember.length }) : t("error.offline")) }));
       haptic();
       onDone(added);
     } catch {
@@ -115,7 +119,7 @@ export function CopyForApp() {
       haptic();
       setState({ copied: true, skipped });
     } catch (e) {
-      setState({ error: !navigator.onLine ? t("error.offline") : /no shared spaces/.test((e as Error).message) ? t("safari.nothing") : (e as Error).message });
+      setState({ error: !navigator.onLine ? t("error.offline") : /no shared spaces/.test((e as Error).message) ? t("safari.nothing") : (refusal(e) ?? (e as Error).message) });
     }
   }
   return (

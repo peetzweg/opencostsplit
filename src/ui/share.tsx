@@ -4,6 +4,7 @@ import { APP_NAME } from "../../app.config";
 import { rich, t } from "../i18n";
 import { haptic } from "../platform/haptics";
 import { makeTransferLink } from "./FromSafari";
+import { refusal } from "./refusals";
 import { ShareIcon } from "./icons";
 import { toast } from "./toast";
 
@@ -74,7 +75,7 @@ export function DeviceLink({ spaceId }: { spaceId?: string }) {
           setError(undefined);
           // Your taught pictures go along, as one more part the kit leaves alone (taught.ts). Not with a link for one group.
           makeTransferLink({ spaceId })
-            .then(setMade, (e: Error) => setError(navigator.onLine ? e.message : t("error.offline")))
+            .then(setMade, (e: Error) => setError(navigator.onLine ? (refusal(e) ?? e.message) : t("error.offline")))
             .finally(() => setWorking(false));
         }}
       >

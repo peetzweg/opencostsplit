@@ -80,7 +80,7 @@ These are true when the landing page goes live with the move, not today:
 ### Left out, because they aren't true or can't be checked
 
 - **End-to-end encryption**, or "the server can't read your expenses". It can and must, to validate.
-- **Self-hosting**: the kit isn't on npm yet (this repo carries a packed copy in `vendor/`), and the server is Cloudflare-only.
+- **Self-hosting**: the kit is on npm (`spaces-kit`), but the server is Cloudflare-only.
 - **"Your data, only on your device"**: the server keeps each shared group's history.
 - **"No limits"**: the kit has limits (ops per group, groups per hour per address). The app's manifest and page description said it until 2026-12-01; they don't any more.
 - **Uptime or retention**: deliberately not promised (`docs/open-protocol.md`, "Never"). The unused rule says when a group is removed, not that any other is kept forever.

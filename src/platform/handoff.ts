@@ -68,7 +68,7 @@ export function keepHandoff(extra: () => string | undefined) {
         writeLocal(POSTED_KEY, null);
       } else writeLocal(POSTED_KEY, JSON.stringify({ at: Date.now(), shared, secret }));
     } catch {
-      // Offline, or the server is busy: next time.
+      // Offline, or the server refused (links made too fast, say): next time.
     } finally {
       busy = false;
     }
@@ -105,8 +105,11 @@ const LINK_KEY = "split.handoff.link";
  * In the installed app: bring the groups Safari left for it, if it was opened with a secret. `accept`
  * adds a transfer link (and whatever the app sent along). Tried at launch, and again when the app comes
  * back or the network does, until something has arrived or the app has groups of its own.
+ *
+ * Safe without a press: a group this device is in already stays who it is (the kit refuses a pass for
+ * another member, `otherMember`), and `onRefused` gets the sentence that says so.
  */
-export function takeHandoffs(accept: (link: string) => Promise<{ added: number; failed: number }>, onArrived: (added: number) => void) {
+export function takeHandoffs(accept: (link: string) => Promise<{ added: number; failed: number; other?: string }>, onArrived: (added: number) => void, onRefused?: (other: string) => void) {
   if (!installedNow()) return;
   const pending = () => {
     const kept = readLocal(ARRIVING_KEY);
@@ -124,10 +127,11 @@ export function takeHandoffs(accept: (link: string) => Promise<{ added: number; 
       if (secret) writeLocal(ARRIVING_KEY, link || (await store.spaces()).length ? `done:${secret}` : secret);
       if (link) {
         writeLocal(LINK_KEY, link);
-        const { added, failed } = await accept(link);
+        const { added, failed, other } = await accept(link);
         // Gone offline in between: the passes still work for a while, so try again then.
         if (!(failed && !added && !navigator.onLine)) writeLocal(LINK_KEY, null);
         if (added) onArrived(added);
+        if (other) onRefused?.(other);
       }
     } catch {
       // No connection: when it's back.

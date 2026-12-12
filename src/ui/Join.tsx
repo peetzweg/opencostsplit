@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { acceptTransfer, lastName } from "spaces-kit/client";
+import { acceptTransfer, isOtherMember, lastName } from "spaces-kit/client";
 import { acceptArrivingRules } from "../pictures/pictures";
 import { useInvite } from "spaces-kit/react";
 import { currencyOf, groupInitials } from "../core/index.ts";
@@ -15,6 +15,7 @@ import { haptic } from "../platform/haptics";
 import { appHere } from "../platform/handoff";
 import { isIosSafari, usePwa } from "../platform/pwa";
 import { ForTheApp } from "./FromSafari";
+import { refusal, withOther } from "./refusals";
 
 /** In a Safari tab on an iPhone: a link opened here could be meant for the app on the Home Screen, which keeps its own groups. */
 const useInSafari = () => isIosSafari && !usePwa((s) => s.installed);
@@ -75,15 +76,17 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
         () => (haptic(), open()),
         (err: Error & { status?: number }) => {
           // Someone else took that name a moment ago: back to joining as a new person.
-          if (as && err.status === 409) (setFailed(t("join.taken", { name: as.name })), setAs(undefined));
-          else setFailed(navigator.onLine ? err.message : t("error.joinOffline"));
+          if (as && err.status === 409 && !isOtherMember(err)) (setFailed(t("join.taken", { name: as.name })), setAs(undefined));
+          // In the group already as someone else (found out only now): nothing changed, and the link is unused.
+          else if (isOtherMember(err)) setFailed(t("join.other", { name: err.member.name ?? t("person.someone") }));
+          else setFailed(navigator.onLine ? (refusal(err) ?? err.message) : t("error.joinOffline"));
           setJoining(false);
         },
       );
   }
 
-  // Already in, and the link isn't about becoming someone else: just open the group.
-  if (member && !claim && invite.kind !== "device")
+  // Already in, and the link isn't for someone else (or doesn't work any more): just open the group.
+  if (member && (!invite.memberId || invite.memberId === member.id || preview.status !== "ok"))
     return (
       <Screen backTo="/">
         <section className="empty">
@@ -95,6 +98,42 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
         </section>
       </Screen>
     );
+
+  // In the group as one member, and the link is for another. A device link is somebody's own: only they
+  // should open it, so there's nothing to offer. A claim link may be meant for this person after all (added
+  // by name, they joined as a second person): then they can switch, knowing what it means. Never whoever
+  // runs the group: nobody could delete it or hand it over afterwards, and the server refuses it anyway.
+  if (member) {
+    const them = invite.forName || t("person.someone");
+    const owner = member.role === "owner";
+    const offer = invite.kind !== "device" && !owner;
+    const switchOver = () => {
+      setJoining(true);
+      setFailed(undefined);
+      accept(them, { switchMember: true }).then(
+        () => (haptic(), open()),
+        (err: Error) => (setFailed(isOtherMember(err) ? t("join.other", { name: err.member.name ?? member.name }) : navigator.onLine ? (refusal(err) ?? err.message) : t("error.joinOffline")), setJoining(false)),
+      );
+    };
+    return (
+      <Screen backTo="/">
+        <section className="empty">
+          <h2>{space.title}</h2>
+          <p>{invite.kind === "device" ? t("join.other", { name: member.name }) : t("join.other.for", { them, name: member.name })}</p>
+          <p className="footnote">{t(invite.kind === "device" ? "join.other.device" : owner ? "join.other.owner" : "join.other.switchText", { them, name: member.name })}</p>
+          <button className={offer ? "button" : "button primary"} onClick={open}>
+            {offer ? t("join.other.stay", { name: member.name }) : t("join.open")}
+          </button>
+          {offer && (
+            <button className="button primary" disabled={joining} onClick={switchOver}>
+              {joining ? t("join.switching") : t("join.other.switch", { them })}
+            </button>
+          )}
+          {failed && <p className="error-text center">{failed}</p>}
+        </section>
+      </Screen>
+    );
+  }
 
   const who = invite.invitedBy ?? t("person.someone");
   return (
@@ -154,7 +193,7 @@ export function Join({ spaceId, token }: { spaceId: string; token: string }) {
 
 /** The other end of "Use on another device". A press, not on page load, so a link preview can't use it up. */
 export function Arrive({ passes }: { passes: { spaceId: string; token: string }[] }) {
-  const [result, setResult] = useState<{ added: number; failed: number }>();
+  const [result, setResult] = useState<{ added: number; failed: number; otherMember: string[]; other?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   // In Safari, once the app on this phone has had groups from here: it's there, and the link is most likely meant for it.
@@ -169,8 +208,9 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
           <>
             <p>
               {t("arrive.added", { n: result.added })}
-              {result.failed > 0 && ` ${t("arrive.failed", { n: result.failed })}`}
+              {result.failed > result.otherMember.length && ` ${t("arrive.failed", { n: result.failed - result.otherMember.length })}`}
             </p>
+            {result.other && <p className="error-text">{result.other}</p>}
             <button className="button primary" onClick={() => go("/", { replace: true })}>
               {t("arrive.show")}
             </button>
@@ -184,7 +224,9 @@ export function Arrive({ passes }: { passes: { spaceId: string; token: string }[
               disabled={busy}
               onClick={() => {
                 setBusy(true);
-                acceptTransfer(passes).then((r) => (r.added > 0 && acceptArrivingRules(), setResult(r)), (e: Error) => (setError(e.message), setBusy(false)));
+                acceptTransfer(passes)
+                  .then(withOther)
+                  .then((r) => (r.added > 0 && acceptArrivingRules(), setResult(r)), (e: Error) => (setError(e.message), setBusy(false)));
               }}
             >
               {busy ? t("arrive.adding") : forApp ? t("safari.addHere") : t("arrive.add", { n: passes.length })}

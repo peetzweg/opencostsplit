@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { acceptLink, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "spaces-kit/client";
+import { acceptLink, acceptTransfer, createInvite, createLocalSpace, createTransferLink, deleteSpace, forgetSpace, inspectLink, isCreateLimit, isOtherMember, joinSpace, lastName, leaveSpace, parseLink, peekSpace, publishSpace, store, uid, type LocalSpace } from "spaces-kit/client";
 import { isPresent } from "spaces-kit/protocol";
 import { deviceCurrency } from "../src/core/currencies.ts";
 import { balances, currencyOf, draftExpense, groupReducer, formatMoney, isCurrency, isDate, MAX_DESCRIPTION, plainAmount, REFUSED, settle, sum, today, toCsv, type Expense, type ExpenseDraft, type Payment } from "../src/core/index.ts";
@@ -114,7 +114,21 @@ async function link(command: "link" | "join", args: string[], flags: Flags) {
       name = await need(undefined, () => ask.text("Your name in the group", { initial: suggested, validate: (v) => (v ? undefined : "A name, so the others know who you are") }), `${preview?.invite?.invitedBy ?? "Someone"} invited you to "${preview?.space?.title}". Join with: ${NAME} join '<url>' --name <you>`);
     }
   }
-  const added = as ? (await waiting("Joining", joinSpace(url, name, { as })), [(parsed as { spaceId: string }).spaceId]) : await waiting("Adding", acceptLink(url, name));
+  // In a group already as someone else: the link is for another member, and nothing changes (spaces-kit 1.1.0).
+  const other = (member?: string) => `This link is for another member of this group. You're already in it${member ? ` as ${member}` : ""}, and nothing changed.`;
+  if (kind !== "transfer" && preview?.member && preview.invite?.memberId && preview.invite.memberId !== preview.member.id && preview.status === "ok") throw new CliError(other(preview.member.name));
+  const transfer = kind === "transfer" ? await waiting("Adding", acceptTransfer(url)) : undefined;
+  const added = transfer
+    ? transfer.spaces
+    : await waiting("Joining", as ? joinSpace(url, name, { as }).then(() => [(parsed as { spaceId: string }).spaceId]) : acceptLink(url, name)).catch((e: unknown) => {
+        throw isOtherMember(e) ? new CliError(other(e.member.name)) : e;
+      });
+  if (transfer?.otherMember.length) {
+    const titles = await Promise.all(transfer.otherMember.map(async (id) => `"${(await store.space(id))?.title ?? id.slice(0, 8)}"`));
+    aside(`This link is for another member of ${titles.join(" and ")}. You're already in ${titles.length === 1 ? "it" : "them"}, and nothing changed there: a link like this only works for the person who made it.`);
+  }
+  // Only refused for that reason: it said why already.
+  if (!added.length && transfer?.otherMember.length && transfer.otherMember.length === transfer.failed) throw new CliError("Nothing was added.");
   if (!added.length) throw new CliError("Nothing was added: the link was already used, or is more than an hour old. Make a new one in the app.");
   const rows = await Promise.all(added.map(async (id) => ({ id, space: await store.space(id) })));
   for (const { id, space } of rows) done(`${space?.viewToken ? "watching" : "joined"}  ${id.slice(0, 8)}  ${space?.title}`);

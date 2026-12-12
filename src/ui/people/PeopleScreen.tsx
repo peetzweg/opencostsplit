@@ -14,6 +14,7 @@ import { displayName, statusNote, useGroup } from "../group/group";
 import { ChevronIcon, PlusIcon, ShareIcon } from "../icons";
 import { SettleSheet } from "../Settle";
 import { Tray, Trays } from "../tray";
+import { refusal } from "../refusals";
 import { MemberDetails } from "./MemberDetails";
 import { WorkingLinks } from "./WorkingLinks";
 import { GroupSettings } from "./GroupSettings";
@@ -65,10 +66,11 @@ export function PeopleScreen({ id }: { id: string }) {
               : { url, heading: t("invite.one.heading"), text: t("invite.group.text", { title, app: APP_NAME }), note: t("invite.one.note") },
       );
     } catch (e) {
-      // Over the limit on new groups from this address: how long to wait. The group is as it was, on this device.
+      // Over the limit on new groups from this address (only ever from putting it on the server): how long to wait.
+      // The group is as it was, on this device. A refused link (too many that work, too fast, a full group) says so.
       const limit = isCreateLimit(e);
       setCalm(Boolean(limit));
-      setError(limit ? t("error.createLimit", limit) : navigator.onLine ? (e as Error).message : t("error.linkOffline"));
+      setError(limit ? t("error.createLimit", limit) : navigator.onLine ? (refusal(e) ?? (e as Error).message) : t("error.linkOffline"));
     } finally {
       setWorking(undefined);
     }
