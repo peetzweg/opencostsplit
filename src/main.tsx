@@ -7,7 +7,7 @@ import "./platform/keys";
 // Before the router reads the address: the installed app's first one carries the handoff's secret.
 import { keepHandoff, takeHandoffs } from "./platform/handoff";
 import { arrive } from "./platform/handover";
-import { swapAtBoot } from "./platform/pwa";
+import { loadingParts } from "./platform/pwa";
 import { leaveOldOrigin, onOldOrigin } from "./platform/move";
 import "./icon";
 import "./identity/me";
@@ -24,8 +24,8 @@ import { t } from "./i18n";
 document.addEventListener("touchstart", () => {}, { passive: true });
 
 // On the address the app moved from, with nothing to move: the same address on the new one, and nothing drawn here.
-// A new version that was already waiting takes over before anything is drawn: only the page colour shows.
-if (!(await leaveOldOrigin()) && !(await swapAtBoot())) {
+// (A new version never holds the launch up: it takes over in the background, src/platform/pwa.ts.)
+if (!(await leaveOldOrigin())) {
   // Brought here by a handover to a new version: the app comes in like a fresh launch.
   arrive();
   createRoot(document.getElementById("root")!).render(
@@ -34,7 +34,8 @@ if (!(await leaveOldOrigin()) && !(await swapAtBoot())) {
     </StrictMode>,
   );
   // The trays, People, Settings, the install guide: fetched once the first screen is up and the page has a moment.
-  preloadLater();
+  // Once they're all in, a downloaded version may take over: this page needs nothing more from the old one.
+  loadingParts(preloadLater());
   // The groups go along when the app is added to the Home Screen on iOS: Safari keeps them ready, the app takes them.
   // (Not where the app used to live: that's not to be added to a Home Screen again.)
   if (!onOldOrigin) keepHandoff(() => rulesToLink(taught.get().rules));

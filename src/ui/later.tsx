@@ -46,11 +46,13 @@ class Missing extends ReactComponent<{ children: ReactNode; fallback: ReactNode 
   override render = () => (this.state.failed ? this.props.fallback : this.props.children);
 }
 
-/** Fetch everything that's loaded later, once the page has painted and has a moment. */
-export function preloadLater() {
-  const all = () => void Promise.allSettled(loads.map((load) => load()));
-  if ("requestIdleCallback" in window) requestIdleCallback(all, { timeout: 2500 });
-  else setTimeout(all, 1200);
+/** Fetch everything that's loaded later, once the page has painted and has a moment. Resolves once all of it has come (or failed). */
+export function preloadLater(): Promise<unknown> {
+  return new Promise((resolve) => {
+    const all = () => void Promise.allSettled(loads.map((load) => load())).then(resolve);
+    if ("requestIdleCallback" in window) requestIdleCallback(all, { timeout: 2500 });
+    else setTimeout(all, 1200);
+  });
 }
 
 /**

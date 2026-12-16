@@ -20,7 +20,7 @@ function tab(holds: Set<object>, { visible = true } = {}) {
       swap: (m) => void page.swapped.push(m),
       check: () => void page.checks++,
     },
-    { awayMs: AWAY, settleMs: 15_000 },
+    { awayMs: AWAY },
   );
   return Object.assign(page, {
     policy,
@@ -57,28 +57,20 @@ function clock() {
 
 test.afterEach(() => mock.timers.reset());
 
-test("a cold start swaps an update found before the first touch", async () => {
+test("a launch never swaps, touched or not: the next launch is the new version", async () => {
   const time = clock();
-  const a = tab(new Set());
+  const untouched = tab(new Set());
   await time.pass(3000);
-  a.policy.ready();
+  untouched.policy.ready();
   await settle();
-  assert.deepEqual(a.swapped, ["cold"]);
-});
+  await time.tickEvery(60_000, 5000, () => untouched.policy.tick());
+  assert.deepEqual(untouched.swapped, [], "not in the first seconds, while someone is about to tap");
 
-test("a cold start doesn't swap once someone has touched the app, or after SETTLE_MS", async () => {
-  const time = clock();
-  const touchedFirst = tab(new Set());
-  touchedFirst.policy.touch();
-  touchedFirst.policy.ready();
+  const touched = tab(new Set());
+  touched.policy.touch();
+  touched.policy.ready();
   await settle();
-  assert.deepEqual(touchedFirst.swapped, []);
-
-  const late = tab(new Set());
-  await time.pass(20_000);
-  late.policy.ready();
-  await settle();
-  assert.deepEqual(late.swapped, []);
+  assert.deepEqual(touched.swapped, []);
 });
 
 test("a quick switch to another app and back never swaps", async () => {
@@ -99,7 +91,7 @@ test("a quick switch to another app and back never swaps", async () => {
   assert.deepEqual(a.swapped, [], "and not because the last touch before leaving was long ago");
 });
 
-test("ten minutes away swaps, while hidden where timers run and on the way back where they don't", async () => {
+test("ten minutes away swaps while hidden where timers run; a phone, frozen meanwhile, isn't swapped on the way back", async () => {
   const time = clock();
   // A desktop tab: its timer fires while it's hidden.
   const desktop = tab(new Set());
@@ -109,18 +101,23 @@ test("ten minutes away swaps, while hidden where timers run and on the way back 
   await time.pass(AWAY + 1000);
   assert.deepEqual(desktop.swapped, ["away"]);
 
-  // A phone: frozen in the background, so nothing runs until it's back.
+  // A phone: frozen in the background, so nothing runs until it's woken. Its timers may come first, while
+  // the page still says it's hidden: much too late, they're a sign someone is coming back.
   const phone = tab(new Set());
   phone.policy.touch();
   phone.policy.ready();
   phone.hide();
-  mock.timers.setTime(Date.now() + 11 * MIN);
+  mock.timers.setTime(Date.now() + 30 * MIN);
+  await time.pass(1);
+  phone.policy.tick();
+  await settle();
+  assert.deepEqual(phone.swapped, [], "not by the timers that fire as it wakes");
   phone.show();
   await settle();
-  assert.deepEqual(phone.swapped, ["back"], "back after the cooldown counts as a fresh start");
+  assert.deepEqual(phone.swapped, [], "nor once it's on screen: someone has come back to use it");
 });
 
-test("back after the cooldown with nothing waiting: look for one, and swap it if it comes before the first touch", async () => {
+test("back after the cooldown with nothing waiting: look for one, for the next launch", async () => {
   const time = clock();
   const a = tab(new Set());
   a.policy.touch();
@@ -131,7 +128,7 @@ test("back after the cooldown with nothing waiting: look for one, and swap it if
   await time.pass(2000);
   a.policy.ready();
   await settle();
-  assert.deepEqual(a.swapped, ["back"]);
+  assert.deepEqual(a.swapped, []);
 });
 
 test("data-busy blocks every moment", async () => {
@@ -141,7 +138,7 @@ test("data-busy blocks every moment", async () => {
   await time.pass(1000);
   a.policy.ready();
   await settle();
-  assert.deepEqual(a.swapped, [], "not at a cold start");
+  assert.deepEqual(a.swapped, [], "not on screen");
   a.hide();
   await time.pass(AWAY + 1000);
   assert.deepEqual(a.swapped, [], "not hidden for the cooldown");
@@ -166,7 +163,7 @@ test("a second tab with an open form blocks the swap", async () => {
   a.policy.ready();
   b.policy.ready();
   await settle();
-  assert.deepEqual([a.swapped, b.swapped], [[], []], "a cold start in one tab doesn't reload the other's form");
+  assert.deepEqual([a.swapped, b.swapped], [[], []], "one tab doesn't reload the other's form");
   a.hide();
   await time.pass(AWAY + 1000);
   assert.deepEqual(a.swapped, [], "nor does an hour in the background");
@@ -217,16 +214,16 @@ test("a refused swap waits for the next safe moment", async () => {
   const time = clock();
   const a = tab(new Set());
   a.policy.ready();
-  await settle();
-  assert.deepEqual(a.swapped, ["cold"]);
+  await time.tickEvery(AWAY + 5000, 5000, () => a.policy.tick());
+  assert.deepEqual(a.swapped, ["idle"]);
   a.policy.reset();
   a.policy.touch();
   await time.pass(MIN);
   a.policy.tick();
   await settle();
-  assert.deepEqual(a.swapped, ["cold"], "not straight away");
+  assert.deepEqual(a.swapped, ["idle"], "not straight away");
   await time.tickEvery(AWAY, 5000, () => a.policy.tick());
-  assert.deepEqual(a.swapped, ["cold", "idle"]);
+  assert.deepEqual(a.swapped, ["idle", "idle"]);
 });
 
 test("the fresh app opens on the same group, on its first tab", () => {

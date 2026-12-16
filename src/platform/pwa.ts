@@ -62,29 +62,42 @@ export function dismissInstallHint() {
 }
 
 /*
- * Updates: when a downloaded version may take over is decided in src/platform/updates.ts (the rules, with their
- * tests); this is the page's side of it. The swap itself is a handover (src/platform/handover.ts): the screen
- * fades to the page colour, the new version loads under it, and comes in the way a fresh launch does.
+ * Updates: when the open page may reload into a downloaded version is decided in src/platform/updates.ts (the
+ * rules, with their tests); this is the page's side of it. The owner (2026-12-14): never interrupt someone
+ * using the app, and keep it as snappy as possible. So:
  *
- * - Look for a new version on launch, every hour while open, and on coming back after AWAY_MS.
+ * - A launch never waits for a version. A new one is looked for on launch, every hour while open, and on
+ *   coming back after AWAY_MS, and downloads in the background.
+ * - Once downloaded, it takes over at once (`activateEarly`), as soon as this page has every part of the
+ *   app it may still need (the trays and screens loaded after the first paint, ui/later.tsx): from then on
+ *   it serves every launch, so the next one simply is the new version, with nothing to swap and nothing to
+ *   reload. The open page keeps running the version it started with; nothing is taken from under it.
+ * - A page that stays open for a long time (the desktop tab) reloads into it at a safe moment: hidden or
+ *   untouched for AWAY_MS. The reload is a handover (src/platform/handover.ts): the screen fades to the
+ *   page colour, the new version loads under it, and comes in the way a fresh launch does.
  * - Every tab holds a Web Lock of its own while it is *not* at a safe moment (in use, a form open, a
- *   quick switch away). A swap happens only while no other tab holds one: the new version takes over
- *   every tab at once, and must never reload one that someone is using or typing in (review 2026-11-27, 22).
- * - When the new version takes over, each tab looks again for itself. One that isn't at a safe moment
- *   after all keeps going as it is, and reloads at its next one.
+ *   quick switch away), and another while it's still loading its parts. The new version takes over only
+ *   while no other tab is loading, and a page reloads only while no other tab holds the first: a reload
+ *   must never throw away another tab's typing (review 2026-11-27, 22).
+ * - Until 2026-12-14 a version found in the first seconds after a launch, or on coming back, was swapped in
+ *   there and then, and one left waiting held the next launch until it had taken over: the screen went
+ *   blank just as someone reached for it.
  */
 
 const CHECK_EVERY_MS = 60 * 60_000;
 const TICK_MS = 5000;
 /** This tab's lock, held while a reload here would be felt. Every tab has its own name; they share the prefix. */
 const HOLD = "split.hold.";
-const myHold = HOLD + Math.random().toString(36).slice(2);
+const tabId = Math.random().toString(36).slice(2);
+const myHold = HOLD + tabId;
+/** This tab's lock while it's still loading parts of the app: a new version taking over then would leave it without them. */
+const LOADING = "split.loading.";
 
 let registration: ServiceWorkerRegistration | undefined;
-/** The page this one was loaded under had a service worker: a new one taking over means a new version. */
-const hadController = "serviceWorker" in navigator && navigator.serviceWorker.controller !== null;
 /** Set once this page is on its way to the new version: what the reload does. */
 let leaving: { arrive: boolean; fresh: boolean } | undefined;
+/** This page asked the waiting version to take over, to reload into it as soon as it has. */
+let asked = false;
 /** The new version has taken over, but this page kept going: reload at the next safe moment. */
 let stale = false;
 
@@ -103,25 +116,29 @@ function hold(on: boolean) {
   void locks.request(myHold, () => new Promise<void>((resolve) => (release = resolve))).catch(() => {});
 }
 
-/** Another tab isn't at a safe moment. Without Web Locks (Safari before 15.4) there's no telling: this tab decides alone. */
-async function othersHold() {
+/** Another tab holds a lock of this kind. Without Web Locks (Safari before 15.4) there's no telling: this tab decides alone. */
+async function othersHave(prefix: string) {
   try {
     const { held = [] } = (await navigator.locks?.query()) ?? {};
-    return held.some((lock) => lock.name?.startsWith(HOLD) && lock.name !== myHold);
+    return held.some((lock) => lock.name?.startsWith(prefix) && lock.name !== prefix + tabId);
   } catch {
     return false;
   }
 }
+/** Another tab isn't at a safe moment. */
+const othersHold = () => othersHave(HOLD);
 
 /** Hand over to the new version: cover the screen, let the new version take over, reload into it. */
-async function swap(moment: Moment | "asked") {
+// (Every swap is after a while away or untouched, or asked for: the new version opens as a fresh start.)
+async function swap(_moment: Moment | "asked") {
   const drawn = document.querySelector("#root .screen") !== null;
   const shown = document.visibilityState === "visible";
-  // On a cold start the person is where they just opened the app; after a while away, a fresh start.
-  leaving = { arrive: drawn, fresh: moment !== "cold" };
+  leaving = { arrive: drawn, fresh: true };
   if (drawn && shown) await cover();
+  // Mostly the new version has taken over already (`activateEarly`): straight into it.
   if (stale || !registration?.waiting) return reloadInto(leaving);
-  void updateServiceWorker(true);
+  asked = true;
+  registration.waiting.postMessage({ type: "SKIP_WAITING" });
   // The new version takes over in a moment (`takenOver`); if it never does, the old one comes back up.
   setTimeout(() => leaving && reloadInto(leaving), 4000);
 }
@@ -138,15 +155,47 @@ const policy = createUpdatePolicy({
 
 const check = () => navigator.onLine && registration?.update().catch(() => {});
 
-/** The new version controls this page now (a tab here started it, or another one did). */
+/**
+ * The new version controls this page now: it took over early (this tab or another let it), or a swap
+ * here asked it to. (Heard twice: the plugin's event and the page's own.)
+ */
 function takenOver() {
-  if (leaving) return reloadInto(leaving);
-  if (stale) return;
-  const moment = policy.moment();
-  // Another tab swapped while this one was safe too (it asked): follow it, behind the same handover.
-  if (moment) return void swap(moment);
+  if (asked && leaving) return reloadInto(leaving);
+  if (stale || leaving) return;
   stale = true;
   pwa.set({ update: "ready" });
+  // Already at a safe moment (a tab in the background for a while): reload now, unseen.
+  policy.ready();
+}
+
+/**
+ * The downloaded version takes over as soon as nothing needs the old one: this page has loaded every part
+ * it may still ask for, and no other tab is still loading its own. Nothing reloads: the open pages carry
+ * on as they are (`stale`), and every launch from now on is the new version.
+ */
+let complete = false;
+let activating = false;
+async function activateEarly() {
+  const waiting = registration?.waiting;
+  if (!complete || activating || !waiting) return;
+  activating = true;
+  try {
+    if (await othersHave(LOADING)) return void setTimeout(() => void activateEarly(), 2000);
+    waiting.postMessage({ type: "SKIP_WAITING" });
+  } finally {
+    activating = false;
+  }
+}
+
+/** Called once with the loading of every part the first screen left for later (main.tsx, ui/later.tsx). */
+export function loadingParts(done: Promise<unknown>) {
+  const settled = done.catch(() => {});
+  // Held until they're in.
+  void navigator.locks?.request(LOADING + tabId, () => settled).catch(() => {});
+  void settled.then(() => {
+    complete = true;
+    void activateEarly();
+  });
 }
 
 let lastTouch = 0;
@@ -160,10 +209,11 @@ for (const type of ["pointerdown", "keydown", "wheel", "pointermove"]) window.ad
 document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? policy.hidden() : policy.shown()));
 setInterval(() => policy.tick(), TICK_MS);
 
-const updateServiceWorker = registerSW({
+registerSW({
   onNeedRefresh() {
     pwa.set({ update: "ready" });
     policy.ready();
+    void activateEarly();
   },
   // Instead of the plugin's own plain reload.
   onNeedReload: takenOver,
@@ -171,6 +221,8 @@ const updateServiceWorker = registerSW({
     if (!reg) return;
     registration = reg;
     setInterval(check, CHECK_EVERY_MS);
+    // One found on an earlier visit and still waiting.
+    void activateEarly();
   },
 });
 // A change of controller is a new version taking over, unless the page had none before: the first visit,
@@ -185,33 +237,6 @@ if ("serviceWorker" in navigator) {
     if (had || leaving) takenOver();
   });
 }
-
-/**
- * At launch, before anything is drawn: a version that was downloaded last time and is still waiting
- * takes over now, so the person only ever sees the launch screen's colour and then the new app. Waits
- * at most a moment for the answer.
- */
-export async function swapAtBoot(): Promise<boolean> {
-  if (!hadController) return false;
-  const reg = await Promise.race([navigator.serviceWorker.getRegistration().catch(() => undefined), wait(200)]);
-  const waiting = reg?.waiting;
-  if (!waiting || busy()) return false;
-  // Never twice in a row, should the new version not take: the app starts as it is.
-  try {
-    const last = Number(sessionStorage.getItem(BOOT_KEY));
-    if (Date.now() - last < 60_000) return false;
-    sessionStorage.setItem(BOOT_KEY, String(Date.now()));
-  } catch {
-    return false;
-  }
-  if (await Promise.race([othersHold(), wait(100).then(() => true)])) return false;
-  leaving = { arrive: false, fresh: false };
-  waiting.postMessage({ type: "SKIP_WAITING" });
-  setTimeout(() => location.reload(), 3000);
-  return true;
-}
-const BOOT_KEY = "split.bootSwap";
-const wait = (ms: number) => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms));
 
 /** Entries in a group this version can't read: look for a newer one now, once (it's swapped in at the next safe moment). */
 let askedForNewer = false;

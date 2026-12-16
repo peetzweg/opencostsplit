@@ -1,21 +1,24 @@
 /**
- * When a downloaded version may take over: the decision alone, with no service worker, page or clock
- * of its own, so it can be tested with fake time (updates.test.ts). src/platform/pwa.ts feeds it the page's
- * events and does the swap.
+ * When the open page may reload into a downloaded version: the decision alone, with no service worker,
+ * page or clock of its own, so it can be tested with fake time (updates.test.ts). src/platform/pwa.ts feeds
+ * it the page's events and does the swap.
  *
  * The owner (2026-11-28): update at safe moments, never while someone is just flipping to another app
- * to check something and coming back; then hand over gracefully, as if the app had started from scratch.
+ * to check something and coming back. And (2026-12-14): never interrupt someone using the app; it should
+ * be as snappy as possible. A launch never waits for a version and the screen never blanks while it's
+ * being looked at: the new version takes over in the background (pwa.ts, `activateEarly`), and the next
+ * launch simply is it. What's left here is the page that stays open for a long time.
  *
  * A moment is safe when nothing is `data-busy` and one of these holds:
- * - `cold`: the app has just started, within SETTLE_MS, and nobody has touched it yet;
- * - `back`: the same, for an app that has come back after AWAY_MS hidden (as good as a fresh start);
- * - `away`: it has been hidden for AWAY_MS or more (a phone's Home Screen, another tab);
+ * - `away`: it has been hidden for AWAY_MS or more (a desktop tab in the background: its timers still run);
  * - `idle`: it's on screen but nobody has touched it for AWAY_MS (the desktop tab that stays open for
- *   days: it never gets a cold start or a long absence, so it would keep the old version for good).
- * A quick switch away and back is none of these: the app is exactly as it was left.
+ *   days: it never gets a launch, so it would keep the old version for good).
+ * Not just after a launch, nor on coming back after a while: that's exactly when someone is about to tap
+ * (until 2026-12-14 both counted, and the screen went blank a second or two into a launch after a deploy).
+ * A phone's page is frozen in the background, so it gets no `away`: it's new at its next launch.
  *
- * Every other tab must be at a safe moment too (`othersHold`): the new version takes over all of them at
- * once, and a reload must never throw away another tab's open form.
+ * Every other tab must be at a safe moment too (`othersHold`): a reload must never throw away another
+ * tab's open form.
  */
 
 /**
@@ -29,13 +32,17 @@ export function freshPath({ pathname, search, hash }: { pathname: string; search
   return pathname + search + hash;
 }
 
-/** Away (or untouched) this long, coming back is treated like opening the app. Debug builds may shorten it (vite.config.ts). */
+/** Hidden or untouched this long, a reload is felt by nobody. Debug builds may shorten it (vite.config.ts). */
 export const AWAY_MS = typeof __AWAY_MS__ === "number" ? __AWAY_MS__ : 10 * 60_000;
-/** How long after a (re)start a found update may still take over, if nobody has touched the app. */
-export const SETTLE_MS = 15_000;
 
-/** `back`: the same as `cold`, for an app that has come back after the cooldown rather than been launched. */
-export type Moment = "cold" | "back" | "away" | "idle";
+/**
+ * A timer this much later than it should be was frozen with the page: a phone in the background, being
+ * woken because someone is coming back, and its timers can run before the page says it's visible.
+ * (A desktop tab in the background still gets its timers at least once a minute.)
+ */
+export const FROZEN_MS = 90_000;
+
+export type Moment = "away" | "idle";
 
 export interface UpdateEnv {
   now(): number;
@@ -52,24 +59,20 @@ export interface UpdateEnv {
   check(): void;
 }
 
-export function createUpdatePolicy(env: UpdateEnv, { awayMs = AWAY_MS, settleMs = SETTLE_MS } = {}) {
-  let startedAt = env.now();
-  let touched = false;
-  /** The last start was a return after the cooldown, not a launch. */
-  let returned = false;
-  /** The last sign that someone is looking: a touch, a key, or the app coming back on screen. */
-  let lastSeen = startedAt;
-  let hiddenAt: number | undefined = env.visible() ? undefined : startedAt;
+export function createUpdatePolicy(env: UpdateEnv, { awayMs = AWAY_MS } = {}) {
+  /** The last sign that someone is looking: the launch, a touch, a key, or the app coming back on screen. */
+  let lastSeen = env.now();
+  let hiddenAt: number | undefined = env.visible() ? undefined : lastSeen;
   let ready = false;
   let swapping = false;
   let deciding = false;
   let awayTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastTick = lastSeen;
 
   function moment(): Moment | undefined {
     if (env.busy()) return undefined;
     const now = env.now();
     if (!env.visible()) return hiddenAt !== undefined && now - hiddenAt >= awayMs ? "away" : undefined;
-    if (!touched && now - startedAt < settleMs) return returned ? "back" : "cold";
     if (now - lastSeen >= awayMs) return "idle";
     return undefined;
   }
@@ -103,7 +106,6 @@ export function createUpdatePolicy(env: UpdateEnv, { awayMs = AWAY_MS, settleMs 
     },
     /** A tap, click or key press. */
     touch() {
-      touched = true;
       lastSeen = env.now();
       syncHold();
     },
@@ -112,27 +114,27 @@ export function createUpdatePolicy(env: UpdateEnv, { awayMs = AWAY_MS, settleMs 
       syncHold();
       clearTimeout(awayTimer);
       // A desktop tab's timers still run, slowly, while it's hidden: then it can be swapped before
-      // anyone comes back, and arrives fresh. A phone's are frozen: it's swapped on the way back instead.
-      awayTimer = setTimeout(() => void consider(), awayMs + 1000);
+      // anyone comes back, and arrives fresh. A phone's are frozen: it's new at its next launch.
+      const due = env.now() + awayMs + 1000;
+      awayTimer = setTimeout(() => env.now() - due < FROZEN_MS && void consider(), awayMs + 1000);
     },
     shown() {
       clearTimeout(awayTimer);
       const away = hiddenAt !== undefined && env.now() - hiddenAt >= awayMs;
       hiddenAt = undefined;
       lastSeen = env.now();
-      if (!away) return syncHold();
-      // Back after the cooldown: as good as a fresh start.
-      startedAt = env.now();
-      touched = false;
-      returned = true;
-      if (ready) void consider();
-      else {
-        syncHold();
-        env.check();
-      }
+      syncHold();
+      // Back after a while: look for a new version, to have it for the next launch. Not swapped now:
+      // someone has just come back to use the app.
+      if (away && !ready) env.check();
     },
     /** Every few seconds while open: time alone can make a moment safe (the idle tab), or busy can end. */
-    tick: () => void consider(),
+    tick() {
+      const now = env.now();
+      const late = now - lastTick > FROZEN_MS;
+      lastTick = now;
+      if (!late) void consider();
+    },
     /** The swap didn't happen after all (it was refused or failed): wait for the next safe moment. */
     reset() {
       swapping = false;

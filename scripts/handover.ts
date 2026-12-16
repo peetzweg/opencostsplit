@@ -1,9 +1,12 @@
-// A real update, handed over: a production build served by `vite preview`, a second version of the
-// service worker, and the page's clock moved on. At phone size (390 × 844), in light and in dark:
-// - a quick switch to another app and back doesn't swap, even with the new version waiting;
-// - with another tab's form open, coming back after the cooldown doesn't swap either (the Web Lock);
-// - coming back after the cooldown hands over: the screen goes to the page colour, never the other
-//   one, and the new version comes in on the same group's first tab.
+// A real update: a production build served by `vite preview`, new versions of the service worker, and the
+// page's clock moved on. At phone size (390 × 844), in light and in dark (src/platform/pwa.ts):
+// - a new version downloads and takes over in the background: the open app is never reloaded, never blank;
+// - not on a quick switch to another app and back, nor on coming back after the cooldown;
+// - the next launch is the new version at once: one load, nothing waiting;
+// - another tab's open form is left alone;
+// - a tab hidden for the cooldown reloads while hidden; one left on screen untouched for it hands over:
+//   the screen goes to the page colour, never the other one, and the new version comes in on the same
+//   group's first tab.
 // Every frame is read for a flash; RECORD=<dir> also writes the frames as a video per colour scheme.
 //   pnpm exec vite build && pnpm handover           (serves dist/ on PORT, 5186 by default)
 import { spawn, type ChildProcess } from "node:child_process";
@@ -161,6 +164,15 @@ async function setUp(context: BrowserContext) {
 
 // ---- the run ----
 
+/** Listen for the new version taking over this page (it isn't reloaded for it). */
+const listen = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __takenOver?: number };
+    w.__takenOver = 0;
+    navigator.serviceWorker.addEventListener("controllerchange", () => void (w.__takenOver! += 1));
+  });
+const takenOver = (page: Page, n = 1) => seen(page.waitForFunction((n) => ((window as unknown as { __takenOver?: number }).__takenOver ?? 0) >= n, n, { timeout: 20_000, polling: 100 }));
+
 try {
   await serve();
   for (const [scheme, reduced] of [["light", false], ["dark", false], ["dark", true]] as const) {
@@ -168,52 +180,89 @@ try {
     console.log(`\n${name}`);
     const context = await phone(scheme, reduced ? "reduce" : "no-preference");
     const { page, id } = await setUp(context);
+    // Every part of the app is in (the trays were opened), so nothing holds a new version back.
+    await page.waitForTimeout(3000);
+    await mark(page);
+    await listen(page);
+
+    // A deploy while the app is open and in use.
+    const quiet = await screencast(page);
     await nextVersion();
     await checkNow(page);
-    check(`${name}: a new version is downloaded and waits`, await seen(page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting), null, { timeout: 20_000, polling: 250 })));
-    await mark(page);
+    check(`${name}: a new version downloads and takes over in the background`, (await takenOver(page)) && !(await waiting(page)));
+    await page.waitForTimeout(1000);
+    await quiet.stop();
+    const quietStats = await Promise.all(quiet.frames.map((f) => read(f, scheme)));
+    check(`${name}: …without reloading the open app, which never goes blank`, !(await reloaded(page)) && page.url().endsWith("/balances") && quietStats.length > 0 && quietStats.every((s) => s.content > 0.005), { frames: quietStats.length });
 
     // A quick switch: to the bank app and back in three minutes.
     await setVisible(page, false);
     await awayFor(page, 3 * MIN);
     await setVisible(page, true);
     await page.waitForTimeout(1500);
-    check(`${name}: back from a quick switch, the app is exactly as it was left`, !(await reloaded(page)) && page.url().endsWith("/balances") && (await waiting(page)));
+    check(`${name}: back from a quick switch, the app is exactly as it was left`, !(await reloaded(page)) && page.url().endsWith("/balances"));
+    // A phone: frozen in the background for a while, woken by someone who wants to use it.
+    await setVisible(page, false);
+    await awayFor(page, 12 * MIN);
+    await setVisible(page, true);
+    await page.waitForTimeout(2500);
+    check(`${name}: back after the cooldown, it isn't reloaded either: nobody is interrupted`, !(await reloaded(page)) && page.url().endsWith("/balances"));
 
-    // Another tab has the expense form open: back after the cooldown, nothing is swapped.
+    // The next launch.
+    await page.close();
+    const launch = await context.newPage();
+    await launch.addInitScript(() => sessionStorage.setItem("__loads", String(Number(sessionStorage.getItem("__loads")) + 1)));
+    await launch.goto(`${BASE}/g/${id}`);
+    await launch.locator(".large-title").first().waitFor();
+    await launch.waitForTimeout(800);
+    const boot = await launch.evaluate(async () => ({ loads: sessionStorage.getItem("__loads"), waiting: Boolean((await navigator.serviceWorker.getRegistration())?.waiting), controlled: navigator.serviceWorker.controller !== null }));
+    check(`${name}: the next launch is the new version at once: one load, nothing waiting`, boot.loads === "1" && !boot.waiting && boot.controlled, boot);
+
+    // Another tab has the expense form open: a new version taking over leaves it alone.
     const other = await context.newPage();
     await other.goto(`${BASE}/g/${id}`);
     await other.locator(".dock").getByRole("button", { name: "Add expense" }).click();
     await other.locator("[data-busy]").first().waitFor({ state: "attached" });
     await other.locator(".tray-layer:not([data-leaving]) .tray").getByLabel("What for?").fill("Half-typed");
+    await other.waitForTimeout(3000);
     await mark(other);
-    await setVisible(page, false);
-    await awayFor(page, 11 * MIN);
-    await setVisible(page, true);
-    await page.waitForTimeout(2500);
-    check(`${name}: with another tab's form open, coming back after the cooldown swaps nothing`, !(await reloaded(page)) && !(await reloaded(other)) && (await waiting(page)));
-    check(`${name}: …and the other tab's typing is still there`, (await other.locator(".tray-layer:not([data-leaving]) .tray").getByLabel("What for?").inputValue()) === "Half-typed");
+    await listen(other);
+    await nextVersion();
+    await checkNow(other);
+    check(`${name}: with another tab's form open, the new version takes over there too`, (await takenOver(other)) && !(await waiting(other)));
+    await other.waitForTimeout(1000);
+    check(`${name}: …and that tab isn't reloaded: its typing is still there`, !(await reloaded(other)) && (await other.locator(".tray-layer:not([data-leaving]) .tray").getByLabel("What for?").inputValue()) === "Half-typed");
     await other.close();
-    // Used again meanwhile: otherwise it's still in the first moments after coming back, untouched, and the
-    // other tab closing is reason enough to swap (right, but not what's being looked at next).
-    await page.locator(".large-title").first().tap();
 
-    // Back after the cooldown, nothing open anywhere: the handover.
-    // A phone: frozen in the background, so the swap happens on the way back, behind the handover. (Hidden,
-    // moved on and shown again at once: the app's timers mustn't get a turn while it's "hidden".)
-    await page.waitForTimeout(800);
-    const cast = await screencast(page);
-    await page.waitForTimeout(400); // the app as it was, for the baseline
-    await setVisible(page, false);
-    await awayFor(page, 12 * MIN);
-    await setVisible(page, true);
-    const arrived = await seen(page.waitForFunction((kind) => document.documentElement.dataset.arrive === kind, reduced ? "none" : "full", { timeout: 10_000, polling: 16 }));
-    await seen(page.waitForFunction(() => !document.documentElement.dataset.arrive, null, { timeout: 6000 }));
-    await page.waitForTimeout(500);
+    // A computer: a hidden tab's timers still run, so it's reloaded while nobody looks, and comes in when shown.
+    await mark(launch);
+    await setVisible(launch, false);
+    await awayFor(launch, 11 * MIN);
+    const swappedHidden = await seen(launch.waitForFunction(() => !(window as unknown as { __old?: boolean }).__old && document.documentElement.dataset.arriveWait === "", null, { timeout: 15_000, polling: 100 }));
+    check(`${name}: a tab hidden for the cooldown is reloaded into the new version while hidden, and shows nothing until it's looked at`, swappedHidden);
+    await setVisible(launch, true);
+    check(`${name}: …then comes in like a fresh launch`, await seen(launch.waitForFunction((kind) => document.documentElement.dataset.arrive === kind, reduced ? "none" : "full", { timeout: 3000, polling: 16 })));
+    await seen(launch.waitForFunction(() => !document.documentElement.dataset.arrive, null, { timeout: 6000 }));
+
+    // The tab left on screen, untouched for the cooldown, with a newer version in: the handover.
+    await launch.getByRole("tab", { name: "Balances" }).click();
+    await listen(launch);
+    await nextVersion();
+    await checkNow(launch);
+    check(`${name}: (a newer version again)`, await takenOver(launch));
+    await mark(launch);
+    await launch.waitForTimeout(500);
+    const cast = await screencast(launch);
+    await launch.waitForTimeout(400); // the app as it was, for the baseline
+    // The clock moved on, not run through: the handover's own fade still takes its real time.
+    await awayFor(launch, 11 * MIN);
+    const arrived = await seen(launch.waitForFunction((kind) => document.documentElement.dataset.arrive === kind, reduced ? "none" : "full", { timeout: 15_000, polling: 16 }));
+    await seen(launch.waitForFunction(() => !document.documentElement.dataset.arrive, null, { timeout: 6000 }));
+    await launch.waitForTimeout(500);
     await cast.stop();
-    check(`${name}: back after the cooldown, the new version takes over`, (await reloaded(page)) && !(await waiting(page)));
+    check(`${name}: left untouched on screen for the cooldown, it hands over to the new version`, await reloaded(launch));
     check(`${name}: …and comes in like a fresh launch (${reduced ? "a plain fade" : "the stagger"})`, arrived);
-    check(`${name}: …on the same group, on its first tab, at the top`, new URL(page.url()).pathname === `/g/${id}` && (await page.getByRole("tab", { name: "Expenses" }).getAttribute("aria-selected")) === "true" && (await page.locator(".scroll").first().evaluate((el) => el.scrollTop)) === 0);
+    check(`${name}: …on the same group, on its first tab, at the top`, new URL(launch.url()).pathname === `/g/${id}` && (await launch.getByRole("tab", { name: "Expenses" }).getAttribute("aria-selected")) === "true" && (await launch.locator(".scroll").first().evaluate((el) => el.scrollTop)) === 0);
 
     const stats = await Promise.all(cast.frames.map((f) => read(f, scheme)));
     const before = stats.slice(0, 3);
@@ -231,42 +280,10 @@ try {
     const dark = firstIn > blank ? cast.frames[firstIn]!.at - cast.frames[blank]!.at : Infinity;
     console.log(`  plain page colour for ${Math.round(dark * 1000)} ms`);
     check(`${name}: the screen goes to the plain page colour in between`, blank > 0);
-    check(`${name}: …only for a moment (under 1.5 s)`, dark < 1.5, { seconds: dark });
+    check(`${name}: …only for a moment (under 1 s: the new version has taken over already)`, dark < 1, { seconds: dark });
     check(`${name}: …and once the new version shows, it never goes back to blank (nothing drawn, then taken away)`, firstIn > 0 && !stats.slice(firstIn + 1).some((s) => s.content < 0.005));
     check(`${name}: …fading there, not cut`, fadingOut);
     check(`${name}: …and the new version comes in over several frames`, comingIn >= 2, { comingIn });
-    // A computer: a hidden tab's timers still run, so it's swapped while nobody looks, and comes in when shown.
-    await nextVersion();
-    await checkNow(page);
-    await seen(page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting), null, { timeout: 20_000, polling: 250 }));
-    await mark(page);
-    await setVisible(page, false);
-    await awayFor(page, 11 * MIN);
-    const swappedHidden = await seen(page.waitForFunction(() => !(window as unknown as { __old?: boolean }).__old && document.documentElement.dataset.arriveWait === "", null, { timeout: 15_000, polling: 100 }));
-    check(`${name}: a tab hidden for the cooldown is swapped while hidden, and shows nothing until it's looked at`, swappedHidden && !(await waiting(page)));
-    await setVisible(page, true);
-    check(`${name}: …then comes in like a fresh launch`, await seen(page.waitForFunction((kind) => document.documentElement.dataset.arrive === kind, reduced ? "none" : "full", { timeout: 3000, polling: 16 })));
-    // A cold start with a version already waiting (found last time): it takes over before anything is drawn.
-    await nextVersion();
-    await checkNow(page);
-    await seen(page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting), null, { timeout: 20_000, polling: 250 }));
-    // (With no other page left, the browser lets the waiting version in by itself, and the next launch
-    // simply is it. Here something still holds the old one: a page of the site that runs no app, so no
-    // tab has a say, the way a lingering client can on a phone.)
-    const lingering = await context.newPage();
-    await lingering.goto(`${BASE}/api/nothing-here`).catch(() => {});
-    await page.close();
-    const launch = await context.newPage();
-    await launch.addInitScript(() => {
-      sessionStorage.setItem("__loads", String(Number(sessionStorage.getItem("__loads")) + 1));
-      addEventListener("pagehide", () => sessionStorage.setItem("__drawn", String(document.querySelector("#root .screen") !== null)));
-    });
-    await launch.goto(`${BASE}/g/${id}`);
-    await launch.locator(".large-title").first().waitFor();
-    await launch.waitForTimeout(500);
-    const boot = await launch.evaluate(async () => ({ reloaded: sessionStorage.getItem("__loads") === "2", drawn: sessionStorage.getItem("__drawn"), waiting: Boolean((await navigator.serviceWorker.getRegistration())?.waiting) }));
-    check(`${name}: a cold start with a version waiting swaps it in before anything is drawn`, boot.reloaded && boot.drawn === "false" && !boot.waiting, boot);
-    await lingering.close();
     if (RECORD) {
       mkdirSync(RECORD, { recursive: true });
       const file = join(RECORD, `handover-${scheme}${reduced ? "-reduced" : ""}-390x844.mp4`);
