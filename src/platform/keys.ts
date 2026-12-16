@@ -35,3 +35,24 @@ addEventListener(
   true,
 );
 addEventListener("pointerdown", () => delete document.documentElement.dataset.keys, true);
+
+/**
+ * Escape lets go of one thing at a time, the nearest first: a field you're typing in lets go of the caret
+ * (what's typed stays), and only the next Escape closes the tray around it (ui/tray.tsx, which leaves a
+ * key alone once it's been used here). Not a search, which is the whole of its step (the currency, the
+ * pictures): Escape there goes back, as it always has. Nor a field that had the caret from the start and is
+ * still empty (a new group's name): that's the tray's own, and Escape closes it at once.
+ * (A key held for an input method's composition is the input method's: Escape there cancels it.)
+ */
+addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const at = document.activeElement;
+    if (!(at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) || at.matches(".pad-field, [type=checkbox], [type=radio], [type=button], [type=submit]")) return;
+    if (at.matches(".search, [role=combobox]") || (at.matches("[data-autofocus]") && !at.value)) return;
+    e.preventDefault();
+    at.blur();
+  },
+  true,
+);

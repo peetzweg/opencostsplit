@@ -108,7 +108,8 @@ export function Tray({ title, step = "", onClose, onBack, children }: { title: s
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // (Escape in a field has already let go of the caret, platform/keys.ts: that was this press's work.)
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       // Closed from the keyboard, it's simply gone: what's done by key, often and fast, isn't animated.
       if (!onBack) card.current?.parentElement?.setAttribute("data-instant", "");
       (onBack ?? onClose)();

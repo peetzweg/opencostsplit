@@ -15,12 +15,10 @@ import { useWindow } from "../windowed";
 /** How many of the list's rows arrive one by one: about what a screen shows under the figure. The rest come with the last. */
 const ROW_STEPS = 6;
 
-/** The object at the head of a row. If it's on its way here from the tray, this is where it lands. */
-export function RowThing({ id, concept, variant }: { id: string; concept: string; variant?: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => land(id, ref.current?.querySelector("img")), [id]);
+/** The object at the head of a row. */
+export function RowThing({ concept, variant }: { concept: string; variant?: number }) {
   return (
-    <span className="row-thing" ref={ref}>
+    <span className="row-thing">
       <Thing id={concept} variant={variant} size={40} />
     </span>
   );
@@ -112,14 +110,22 @@ const stepStyle = (step: number | undefined) => (step === undefined ? undefined 
 type RowProps = { group: string; id: string; title: string; waiting: boolean; landing: boolean; step?: number; locale: string; of: number; at: number; fresh: boolean };
 
 /** What every row's item carries: its key for the window, whether it's new (it rises into place), its place among the day's rows (only some are in the page), and its step when arriving. */
+/** A row that's on its way here from the tray (its picture, words and amount in the air) is where they land. */
+function useLanding(id: string) {
+  const ref = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => land(id, ref.current), [id]);
+  return ref;
+}
+
 const rowAttributes = ({ id, landing, step, of, at, fresh }: RowProps) => ({ "data-w": id, "data-new": fresh ? "" : undefined, "data-landing": landing ? "" : undefined, "data-arrive": step === undefined ? undefined : "", "aria-setsize": of, "aria-posinset": at, style: stepStyle(step) });
 
 const ExpenseRow = memo(function ExpenseRow(props: RowProps & { concept: string; variant: number; sub: string; amount?: string }) {
   const { group, id, concept, variant, title, sub, waiting, amount } = props;
+  const ref = useLanding(id);
   return (
-    <li {...rowAttributes(props)}>
+    <li ref={ref} {...rowAttributes(props)}>
       <button className="row-link" onClick={() => go(`/g/${group}/e/${id}`)}>
-        <RowThing id={id} concept={concept} variant={variant} />
+        <RowThing concept={concept} variant={variant} />
         <div className="grow">
           <div className="row-title">{title}</div>
           <div className="row-sub">
@@ -134,10 +140,11 @@ const ExpenseRow = memo(function ExpenseRow(props: RowProps & { concept: string;
 
 const PaymentRow = memo(function PaymentRow(props: RowProps & { amount: string }) {
   const { group, id, title, waiting, amount } = props;
+  const ref = useLanding(id);
   return (
-    <li {...rowAttributes(props)}>
+    <li ref={ref} {...rowAttributes(props)}>
       <button className="row-link" onClick={() => go(`/g/${group}/pay?edit=${id}`)}>
-        <RowThing id={id} concept={PAYMENT_OBJECT} variant={1} />
+        <RowThing concept={PAYMENT_OBJECT} variant={1} />
         <div className="grow">
           <div className="row-title">{title}</div>
           <div className="row-sub">

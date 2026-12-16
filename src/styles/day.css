@@ -275,42 +275,84 @@
   }
 }
 
-/* At the foot of the list, what scrolls under it blurs more and more and fades into the tray: a progressive
-   blur, four layers, each blurring twice as much as the last over the next band down. In the flow it's the
-   space after the last row, so scrolled to the end nothing is left under it. */
-.picker-fade {
-  position: sticky;
-  bottom: calc(-1 * var(--pad));
-  display: block;
-  height: var(--fade);
-  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent 45%, var(--tray));
+/* The pictures reach out to the tray's edges and give the room back as padding: a blurred picture spreads a
+   little past itself, and inside the tray's margin it would be cut off there in a straight line (owner,
+   2026-12-11: "the blur here is also clipped at the bottom sides"). */
+.picker {
+  --side: 20px;
+  --fade: 28px;
+  margin-inline: calc(-1 * var(--side));
+  padding-inline: var(--side);
 }
 
-.picker-fade > i {
+/* At each end of the list, what scrolls out of sight blurs more and more and fades into the tray: a progressive
+   blur, three layers, each blurring twice as much as the last over the next band out, and the tray's colour
+   over all of them, so the very edge is the tray and nothing ends in a line. Short and light: it says there's
+   more, it isn't a curtain. The one at the foot is the space after the last row, so scrolled to the end nothing
+   is left under it; the one at the top lies over the first rows and is there only once they've moved up
+   under it (a timeline of the list's own scroll; where that isn't known, there's none at the top). */
+.picker-fade {
+  --to: to bottom;
+  position: sticky;
+  z-index: 1;
+  display: block;
+  height: var(--fade);
+  pointer-events: none;
+}
+
+.picker-fade[data-edge="bottom"] {
+  bottom: calc(-1 * var(--pad));
+  margin: 0 calc(-1 * var(--side)) calc(-1 * var(--pad));
+}
+
+.picker-fade[data-edge="top"] {
+  --to: to top;
+  top: calc(-1 * var(--pad));
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--side)) calc(var(--pad) - var(--fade));
+  opacity: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  html[data-motion] .picker-fade[data-edge="top"] {
+    animation: fade-in linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 var(--fade);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.picker-fade > i,
+.picker-fade::after {
   position: absolute;
   inset: 0;
 }
 
 .picker-fade > i:nth-child(1) {
   backdrop-filter: blur(1px);
-  mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 50%, transparent 75%);
+  mask-image: linear-gradient(var(--to), transparent 0%, black 33%, black 66%, transparent 100%);
 }
 
 .picker-fade > i:nth-child(2) {
   backdrop-filter: blur(2px);
-  mask-image: linear-gradient(to bottom, transparent 25%, black 50%, black 75%, transparent 100%);
+  mask-image: linear-gradient(var(--to), transparent 33%, black 66%);
 }
 
 .picker-fade > i:nth-child(3) {
   backdrop-filter: blur(4px);
-  mask-image: linear-gradient(to bottom, transparent 50%, black 75%);
+  mask-image: linear-gradient(var(--to), transparent 66%, black 100%);
 }
 
-.picker-fade > i:nth-child(4) {
-  backdrop-filter: blur(8px);
-  mask-image: linear-gradient(to bottom, transparent 75%, black 100%);
+.picker-fade::after {
+  content: "";
+  background: linear-gradient(var(--to), transparent 30%, var(--tray));
 }
 
 .picker-none {

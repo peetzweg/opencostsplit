@@ -1082,7 +1082,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.press("Enter");
   say("Enter is the tray's button: with no word for it yet, it goes to the description", (await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement)) && (await page.locator(".expenses li").count()) === 0);
   await page.keyboard.type("Dinner");
-  say("the pad stays while typing: with a real keyboard there's nothing to make room for, and the entry keeps its shape", (await tray(page).locator(".keypad").count()) === 1 && (await tray(page).locator(".entry[data-row]").count()) === 0 && (await carets(page)).own === 0 && (await carets(page)).field === 1);
+  say("the pad stays while typing: with a real keyboard there's nothing to make room for, and the entry is a row as it will be in the list, from the start", (await tray(page).locator(".keypad").count()) === 1 && (await tray(page).locator(".entry[data-row]").count()) === 1 && (await carets(page)).own === 0 && (await carets(page)).field === 1);
   if (shots) await shot(page, "desktop-add-expense");
   await page.keyboard.press("Enter");
   say("…and Enter again adds it: an expense without touching the mouse", (await seen(expenseRow(page, "Dinner").waitFor({ timeout: 5000 }))) && (await expenseRow(page, "Dinner").innerText()).includes("$42.50"));
@@ -1095,6 +1095,9 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.type("12");
   await page.keyboard.type("Taxi home");
   say("a letter typed at the amount starts the description", (await figure(page, "amount")) === "12" && (await tray(page).getByLabel("What for?").inputValue()) === "Taxi home");
+  await page.keyboard.press("Escape");
+  const letGo = { tray: await tray(page).count(), words: await tray(page).getByLabel("What for?").inputValue(), focused: await tray(page).getByLabel("What for?").evaluate((el) => el === document.activeElement) };
+  say("Escape in the words lets go of the caret first, keeping what's typed and the tray", letGo.tray === 1 && letGo.words === "Taxi home" && !letGo.focused, letGo);
   await page.keyboard.press("Escape");
   // It's simply gone: no frame in which it's still there and on its way out. (Going back in the history takes the browser a moment of its own.)
   // (As text: tsx wraps a named function in a helper the page doesn't have.)
@@ -1110,7 +1113,7 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
     };
     look();
   })`)) as string;
-  say("Escape closes it at once", leaving === "gone, 0 frames leaving", leaving);
+  say("…and the next Escape closes it at once", leaving === "gone, 0 frames leaving", leaving);
   say("…with nothing added", (await page.locator(".expenses li").count()) === 1, await page.locator(".expenses li").count());
   // A pasted amount.
   await page.locator(".dock").getByRole("button", { name: "Add expense" }).click();
@@ -1164,6 +1167,8 @@ async function desktop(engine: "Chrome" | "Firefox" | "WebKit", shots = false) {
   await page.keyboard.type("Taxi 2.5");
   say("keys: in the description, digits and marks are words: the amount doesn't change", (await tray(page).getByLabel("What for?").inputValue()) === "Taxi 2.5" && (await figure(page, "amount")) === "14.25");
   say("keys: Tab never stops on the pad's twelve keys", await tray(page).locator(".keypad .key").evaluateAll((keys) => keys.length > 0 && keys.every((k) => (k as HTMLElement).tabIndex === -1)));
+  // (The first lets go of the words, the second closes the tray.)
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.locator(".tray-layer").waitFor({ state: "detached" });
   // 2. Each person's amount, split by amount.

@@ -21,6 +21,7 @@ import { boop, launch, shake } from "../platform/play";
 import { Tray } from "./tray";
 import { Money, Typed } from "./Money";
 import { Morph } from "./Morph";
+import { completion, rememberTitle, suggest, usedTitles, withAdded, type Used } from "./suggest";
 
 type Step = "amount" | "payer" | "split" | "date" | "object" | "delete";
 
@@ -109,6 +110,12 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   // is really gone (sooner, they'd come back into the little room above it). With a real keyboard
   // there's nothing to make room for.
   const squeezed = useKeyboardUp();
+  // With a mouse and a keyboard the entry is a row from the start, laid out as it will be in the list: the picture,
+  // the words, the amount at the end (owner, 2026-12-11: "big icon, big number, small text … weird order. Just make
+  // it look like the table entry but in an input form"). On a phone it's the big figure over the pad, until the
+  // keyboard comes up for the words.
+  const [desk] = useState(finePointer);
+  const asRow = squeezed || desk;
   const [query, setQuery] = useState("");
   // The words the picture goes by: the description once the typing has paused, or the field has been left.
   // Following every key, the picture flickered through a new object at each letter ("T", "Ta", "Tax": 2026-12-05).
@@ -118,11 +125,42 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     const timer = setTimeout(() => setSettled(description), PAUSE);
     return () => clearTimeout(timer);
   }, [description, settled]);
+  // Your titles, for the chips under the words: read once as the tray opens (nothing else changes them meanwhile).
+  const [used] = useState(() => withAdded(usedTitles(), group.state.expenses.filter((e) => e.createdBy === me)));
+  const hints = suggest(used, description);
+  // The chips under the words: there while the words have the caret, and, when a press takes it away (on Add),
+  // until that press is over, so what's under the finger doesn't move before it lands. Decided in the blur itself,
+  // where it's certain whether a pointer is down (pointerdown comes first). Found 2026-12-11: clicking Save with the
+  // caret in the words, the chips went on mousedown, the button rose 54 px, and the click landed on nothing.
+  const [chipsOn, setChipsOn] = useState(false);
+  const leaveWords = () => {
+    if (!pressed) return setChipsOn(false);
+    const off = () => {
+      removeEventListener("click", off, true);
+      removeEventListener("pointercancel", off, true);
+      setTimeout(() => !document.activeElement?.matches(".what") && setChipsOn(false));
+    };
+    addEventListener("click", off, true);
+    addEventListener("pointercancel", off, true);
+  };
+  // A chip: the title, and the picture you chose for it if you did; the amount, who paid and the split stay as they are.
+  const pickTitle = (u: Used) => {
+    setDescription(u.label);
+    setSettled(u.label);
+    setChosen(u.concept ? conceptOf(u.concept) : undefined);
+    setPickedHere(false);
+    haptic();
+  };
   // "Next" was pressed where the description field wasn't on screen: it takes the focus once it is.
   const [wanted, setWanted] = useState(false);
   const thing = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLDivElement>(null);
+  // The split step's total has a ref of its own: sharing one, the step on its way out let go of it after the
+  // next step had taken it, and the amount was gone from the flight to the list (found 2026-12-11).
+  const total = useRef<HTMLDivElement>(null);
+  const figureNow = () => (step === "split" ? total.current : figure.current);
   const what = useRef<HTMLInputElement>(null);
+  const sub = useRef<HTMLParagraphElement>(null);
   const saving = useRef(false);
   useEffect(() => {
     if (!wanted || step !== "amount") return;
@@ -158,7 +196,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
   const paste = useCallback(
     (text: string) => {
       const pasted = parseAmount(text, currency);
-      if (pasted === undefined) return shake(figure.current);
+      if (pasted === undefined) return shake(figureNow());
       const plain = trim(plainAmount(pasted, currency));
       if (step === "amount" && mode !== "exact") setAmountText(plain);
       if (step === "split" && mode === "exact" && selected) setExact((old) => ({ ...old, [selected]: plain }));
@@ -190,7 +228,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
 
   /** Not everything is there yet: on to what's missing. The amount first, then what it was for. */
   function next() {
-    if (amount <= 0) return setStep(mode === "exact" ? "split" : "amount"), shake(figure.current);
+    if (amount <= 0) return setStep(mode === "exact" ? "split" : "amount"), shake(figureNow());
     setStep("amount");
     // Already in the field, and still nothing in it: that's what is missing.
     if (what.current && document.activeElement === what.current) return shake(what.current);
@@ -203,12 +241,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     // A second press (or Enter twice) before the first has gone back: one save, one way back.
     if (saving.current) return;
     if (amount <= 0 || !description.trim()) return next();
-    if (!payer || !isDate(date) || typeof body === "string") return shake(figure.current);
+    if (!payer || !isDate(date) || typeof body === "string") return shake(figureNow());
     saving.current = true;
     // A picture picked here is remembered for this name, on this device, from now on.
     if (pickedHere && chosen) void taught.pick(description.trim(), chosen);
-    // The object leaves the tray for its place in the list; the row that gets it calls `land`.
-    if (!existing) launch(expenseId, thing.current?.querySelector<HTMLElement>("img"));
+    // And the title, for the chips next time (this device only), with the picture if it was chosen by hand.
+    rememberTitle(description, picture.why === "picked" ? picture.concept : undefined);
+    // The entry's row leaves the tray for its place in the list, part by part; the row that gets it calls `land`.
+    if (!existing) launch(expenseId, { thing: thing.current?.querySelector<HTMLElement>("span:not([data-leaving]) img"), title: what.current, sub: sub.current, amount: figure.current?.querySelector<HTMLElement>(".typed, .money") ?? figure.current });
     // On the tap itself: iOS only ticks inside the gesture, and the store write below ends it.
     haptic();
     // Stored and shown at once; sent when there's a connection.
@@ -256,6 +296,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     if (document.activeElement === what.current) what.current?.blur();
     setStep(next);
   };
+  const forWhom = mode === "exact" ? t("entry.for.exact") : mode === "shares" ? t("entry.for.shares") : everyone ? t("entry.for.all") : t("entry.for.some", { n: among.length, total: candidates.length });
   const formatted = group.money(amount);
   // The button says what it will do. Until there's an amount and a word for it, that's "Next"; only then "Add €25.00".
   const ready = amount > 0 && description.trim() !== "";
@@ -271,14 +312,14 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
     <Tray title={title} step={step} onClose={() => back(home)} onBack={step === "amount" ? undefined : () => setStep("amount")}>
       {step === "amount" && (
         <>
-          {/* With the keyboard up the entry is laid out as it will be in the list: the picture, the words, a line
+          {/* With the keyboard up (and always with a mouse) the entry is laid out as it will be in the list: the picture, the words, a line
               under them, the amount (styles/money.css, "the entry as a row"). The same pieces, gliding there (tray.tsx). */}
-          <div className="entry" data-row={squeezed ? "" : undefined}>
+          <div className="entry" data-row={asRow ? "" : undefined}>
             {/* The picture changes with the words, once they've settled: the old one blurs away and the new one comes into focus. Tap it to choose another. */}
             <button type="button" className="entry-thing" ref={thing} aria-label={t("expense.picture")} onClick={() => (setQuery(""), setStep("object"))}>
               <PictureSwap picture={seen} />
             </button>
-            <div className="figure" ref={figure} data-testid="amount" data-long={squeezed && formatted.replace(/\D/g, "").length > 5 ? "" : undefined}>
+            <div className="figure" ref={figure} data-testid="amount" data-long={asRow && formatted.replace(/\D/g, "").length > 5 ? "" : undefined}>
               {mode === "exact" ? (
                 <button type="button" className="figure-button" onClick={() => setStep("split")}>
                   <Money minor={amount} currency={currency} />
@@ -287,8 +328,20 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
                 <Typed text={amountText} currency={currency} caret={!inWords} />
               )}
             </div>
-            <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => setInWords(true)} onBlur={() => (setInWords(false), setSettled(description))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (finePointer() ? void save() : e.currentTarget.blur())} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
+            {/* As a row, the line under the words says what the chips below say, as the list will: who paid, and for whom. */}
+            {asRow && (
+              <p className="entry-sub" ref={sub} aria-hidden="true">
+                {t("entry.sub", { who: who(payer), name: group.short(payer), split: forWhom })}
+              </p>
+            )}
+            <input ref={what} className="what" value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => (setInWords(true), setChipsOn(true))} onBlur={() => (setInWords(false), setSettled(description), leaveWords())} onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                // Tab takes what's being typed to the end, like a search field's suggestion.
+                if (e.key === "Tab" && !e.shiftKey && hints.complete) return e.preventDefault(), pickTitle(hints.complete);
+                if (e.key === "Enter") finePointer() ? void save() : e.currentTarget.blur();
+              }} placeholder={t("expense.what")} aria-label={t("expense.what")} maxLength={140} enterKeyHint="done" name="description" autoComplete="off" />
           </div>
+          {chipsOn && <TitleChips hints={hints} typed={description} onPick={pickTitle} />}
           {/* Who paid, who it's for, when: each a tap from being changed, before the amount, after it, and with the keyboard
               up for the words, where they sit under the entry's row a size smaller (styles/money.css, "data-compact").
               One line, always ("chips-line"): a first name and a short day, and a name that still doesn't fit gives way. */}
@@ -331,7 +384,7 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
       {step === "split" && (
         <>
           <div className="entry">
-            <div className="figure" ref={figure} data-testid="total">
+            <div className="figure" ref={total} data-testid="total">
               <Money minor={amount} currency={currency} />
             </div>
           </div>
@@ -392,6 +445,51 @@ function ExpenseFlow({ group, id, existing }: { group: Group; id: string; existi
         </>
       )}
     </Tray>
+  );
+}
+
+/** Whether a pointer is pressed anywhere right now. */
+let pressed = false;
+if (typeof window !== "undefined") {
+  addEventListener("pointerdown", () => (pressed = true), true);
+  for (const up of ["pointerup", "pointercancel"]) addEventListener(up, () => setTimeout(() => (pressed = false)), true);
+}
+
+/**
+ * Your titles while you write one: the one you're typing, if it's one you've used ("Ros" → Rossmann), then the
+ * usual ones. A tap fills it in. They keep the caret where it is (no focus on press), so the keyboard stays up.
+ * The typed one's slot opens and closes; its words change as you type, at once (typing doesn't animate).
+ */
+function TitleChips({ hints, typed, onPick }: { hints: ReturnType<typeof suggest>; typed: string; onPick: (u: Used) => void }) {
+  // Kept while its slot closes, so it doesn't empty first.
+  const last = useRef(hints.complete);
+  if (hints.complete) last.current = hints.complete;
+  const shown = hints.complete ?? last.current;
+  const parts = shown && completion(shown.label, typed);
+  if (!shown && !hints.usual.length) return null;
+  const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  return (
+    <div className="title-chips" role="group" aria-label={t("suggest.label")}>
+      <span className="title-chip-slot" data-open={hints.complete ? "" : undefined}>
+        {shown && (
+          <button type="button" className="chip title-chip" data-complete="" tabIndex={hints.complete ? undefined : -1} aria-hidden={hints.complete ? undefined : true} onMouseDown={keep} onClick={() => onPick(shown)}>
+            {parts ? (
+              <>
+                {parts[0]}
+                <span className="title-chip-rest">{parts[1]}</span>
+              </>
+            ) : (
+              shown.label
+            )}
+          </button>
+        )}
+      </span>
+      {hints.usual.map((u) => (
+        <button key={u.label} type="button" className="chip title-chip" onMouseDown={keep} onClick={() => onPick(u)}>
+          {u.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -464,6 +562,8 @@ function PicturePicker({ description, current, query, onQuery, onPick }: { descr
       <input className="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search.placeholder")} aria-label={t("search.pictures")} autoCapitalize="off" autoCorrect="off" enterKeyHint="search" />
       {key && <p className="picker-hint">{t("picker.teach", { name: key.label })}</p>}
       <div className="tray-scroll picker">
+        {/* Over each end of the list as it scrolls, so what goes out of sight blurs out into the tray (styles/day.css). */}
+        <EdgeBlur edge="top" />
         {results ? (
           results.length ? (
             grid(ids(results))
@@ -477,16 +577,18 @@ function PicturePicker({ description, current, query, onQuery, onPick }: { descr
             {grid(ids(searchObjects("")), t("picker.all"))}
           </>
         )}
-        {/* Over the bottom of the list as it scrolls, so what's below blurs out into the tray (styles/day.css). */}
-        <div className="picker-fade" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
+        <EdgeBlur edge="bottom" />
       </div>
     </>
   );
 }
+
+const EdgeBlur = ({ edge }: { edge: "top" | "bottom" }) => (
+  <div className="picker-fade" data-edge={edge} aria-hidden="true">
+    <i />
+    <i />
+    <i />
+  </div>
+);
 
 const label = (m: Member, me: string | undefined) => (m.id === me ? t("person.you", { name: displayName(m) }) : displayName(m));

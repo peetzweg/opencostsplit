@@ -186,8 +186,11 @@ html[data-motion="light"] .entry-thing > span[data-enter] {
 .entry[data-row] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "thing what figure";
+  grid-template-areas:
+    "thing what figure"
+    "thing sub figure";
   align-items: center;
+  align-content: center;
   column-gap: 14px;
   padding: 14px 0 10px;
   text-align: left;
@@ -209,11 +212,23 @@ html[data-motion="light"] .entry-thing > span[data-enter] {
 .entry[data-row] .what {
   grid-area: what;
   min-height: 0;
-  height: 44px;
+  height: 32px;
   text-align: left;
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.015em;
+}
+
+/* Under the words, as under a row's title in the list: who paid and for whom, following the chips below. */
+.entry-sub {
+  grid-area: sub;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .entry[data-row] .figure {
@@ -309,6 +324,79 @@ html[data-motion="light"] .entry-thing > span[data-enter] {
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* Your titles, under the words while they have the caret (ui/suggest.ts): quieter than the chips that say
+   what's decided, an outline, not a fill. One line, centred; a long title gives way with an ellipsis. The
+   one you're typing comes first, filled, the part still to come in the second grey ("Ros" smann). */
+.title-chips {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  /* Room for a focus ring, which the line would otherwise cut. */
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.title-chip {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 11em;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--separator);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-chip[data-complete] {
+  background: var(--fill);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.title-chip-rest {
+  color: var(--label-2);
+}
+
+/* The typed one's slot opens when there's one to offer and closes when there isn't; the others make room,
+   gliding. Its words change with each key, at once. */
+.title-chip-slot {
+  display: grid;
+  grid-template-columns: 0fr;
+  min-width: 0;
+  /* Closed, it takes no room, not even the gap after it. */
+  margin-right: -6px;
+}
+
+.title-chip-slot[data-open] {
+  grid-template-columns: 1fr;
+  margin-right: 0;
+}
+
+.title-chip-slot:not([data-open]) > .title-chip {
+  opacity: 0;
+  filter: blur(4px);
+}
+
+html[data-motion="full"] .title-chip-slot {
+  transition:
+    grid-template-columns 220ms var(--ease-out),
+    margin-right 220ms var(--ease-out);
+}
+
+html[data-motion="full"] .title-chip-slot > .title-chip {
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out);
 }
 
 .chips-word {
