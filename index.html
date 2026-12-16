@@ -51,7 +51,11 @@
     <meta property="og:image:width" content="%OG_IMAGE_WIDTH%" />
     <meta property="og:image:height" content="%OG_IMAGE_HEIGHT%" />
     <meta property="og:image:alt" content="%OG_IMAGE_ALT%" />
+    <!-- X reads og:* when these are missing, but not every fetcher that asks for twitter:* does: named outright. -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="%APP_NAME%" />
+    <meta name="twitter:description" content="%APP_DESCRIPTION%" />
+    <meta name="twitter:image" content="%OG_IMAGE%" />
     <meta name="twitter:image:alt" content="%OG_IMAGE_ALT%" />
     <!-- The manifest, the icons and the launch screens (vite.config.ts, icons()), and the icon this device chose. -->
     <!-- %ICONS% -->

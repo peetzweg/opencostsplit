@@ -26,7 +26,7 @@ export const OG_IMAGE = {
   width: 1200,
   height: 630,
   type: "image/jpeg",
-  alt: "A Basque cheesecake with one slice pulled out, beside the words Open Cost Split",
+  alt: "The Open Cost Split icon and the words Who paid, who owes whom, beside a phone showing a group, Lisbon trip: you're owed €41.67 from 2 people",
 } as const;
 /** Where people can chip in for the server, from the bottom of Settings: outside the app, never anywhere else in it. */
 export const SUPPORT_URL = "https://ko-fi.com/peetzweg";

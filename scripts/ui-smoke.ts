@@ -1781,6 +1781,10 @@ if (sw) {
   const home = await preview("/", "WhatsApp/2.23.20.0 A");
   const invite = await preview("/join/0123456789abcdef0123456789abcdef", "TelegramBot (like TwitterBot)");
   check("the page has a link preview: a large picture at an absolute https address with its size, type and alt, a title, a description", /^https:\/\/[^/]+\/og\.jpg\?v=[0-9a-f]+$/.test(home["og:image"] ?? "") && home["og:image:width"] === "1200" && home["og:image:height"] === "630" && home["og:image:type"] === "image/jpeg" && !!home["og:image:alt"] && home["twitter:card"] === "summary_large_image" && home["og:title"] === "Open Cost Split" && !!home["og:description"], home);
+  check("…named for X too: its title, description and the same picture", home["twitter:title"] === home["og:title"] && home["twitter:description"] === home["og:description"] && home["twitter:image"] === home["og:image"], home);
+  const robots = await fetch(`${BASE}/robots.txt`);
+  const robotsText = await robots.text();
+  check("robots.txt is a real one that lets every crawler fetch the page (its noindex keeps it out of search), not the app's page", robots.ok && (robots.headers.get("content-type") ?? "").startsWith("text/plain") && /User-agent: \*\nAllow: \//.test(robotsText) && !/^Disallow:/m.test(robotsText), robotsText.slice(0, 80));
   check("…and an invite link has the very same preview, nothing of the group in it", JSON.stringify(invite) === JSON.stringify(home) && !JSON.stringify(invite).includes("0123456789abcdef"), invite);
   const og = await fetch(`${BASE}${new URL(home["og:image"] ?? "https://x/og.jpg").pathname}`);
   const ogBytes = Buffer.from(await og.arrayBuffer());

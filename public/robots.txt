@@ -1,0 +1,6 @@
+# The app (app.opencostsplit.app). Every crawler may fetch it: link previews (X, Slack, Discord, messengers)
+# read its head, and a search engine has to fetch the page to see its noindex (index.html), which keeps the
+# app and its invite links out of search. A Disallow here would hide that noindex, and the address could
+# still be listed from links elsewhere. The landing page, opencostsplit.app, is the one to find.
+User-agent: *
+Allow: /

@@ -87,6 +87,8 @@ function landing(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: "asset", fileName: "og.jpg", source: readFileSync(OG_FILE) });
+      // For whatever asks for /favicon.ico without reading the page (bookmarks, feed readers): the app's own (`pnpm icons`).
+      this.emitFile({ type: "asset", fileName: "favicon.ico", source: readFileSync(join(APP, "public", "favicon.ico")) });
       this.emitFile({ type: "asset", fileName: "llms.txt", source: llms() });
     },
     configureServer(server) {

@@ -22,6 +22,7 @@ const lost = read("404.html");
 check("dist/index.html and dist/404.html are there", index.length > 0 && lost.length > 0);
 check("CNAME names the apex domain", read("CNAME").trim() === new URL(SITE.url).host);
 check("robots.txt is there", read("robots.txt").includes("User-agent"));
+check("favicon.ico is there, for whatever asks without reading the page", read("favicon.ico").length > 0);
 
 // Link previews.
 for (const tag of ["og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt"])

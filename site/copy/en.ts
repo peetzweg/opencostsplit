@@ -25,7 +25,7 @@ export const en = {
     title: "Open Cost Split · Split costs on an open protocol",
     description:
       "Split costs with friends: who paid, who owes whom, and the fewest payments to settle up. No accounts, works offline, and built on an open protocol anyone can write a client for.",
-    ogAlt: "A Basque cheesecake with one slice pulled out, beside the words Open Cost Split",
+    ogAlt: "The Open Cost Split icon and the words Who paid, who owes whom, beside a phone showing a group, Lisbon trip: you're owed €41.67 from 2 people",
   },
 
   nav: {
