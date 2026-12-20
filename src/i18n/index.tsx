@@ -96,6 +96,8 @@ if (typeof addEventListener === "function") addEventListener("languagechange", (
 /** Subscribes a component to the language and formats; everything under it is drawn again when they change. */
 export const useLocale = () => useStore(state, (s) => `${s.lang}|${s.numbers}|${s.words}`);
 export const languageChoice = () => state.get().choice;
+/** Called when the language changes (the service worker keeps a copy for notifications, src/platform/push.ts). */
+export const onLanguage = (fn: () => void) => state.subscribe(fn);
 export const language = () => state.get().lang;
 /** Names run together the way the language does: "Ben and Carl", "Ben und Carl", "Ben y Carl". */
 export const list = (items: readonly string[]) => new Intl.ListFormat(state.get().lang, { type: "conjunction" }).format(items);

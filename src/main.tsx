@@ -10,6 +10,7 @@ import { arrive } from "./platform/handover";
 import { loadingParts } from "./platform/pwa";
 import { leaveOldOrigin, onOldOrigin } from "./platform/move";
 import "./icon";
+import "./platform/push";
 import "./identity/me";
 import "./styles/index.css";
 import { App } from "./ui/App";

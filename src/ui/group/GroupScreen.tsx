@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { forgetSpace } from "spaces-kit/client";
+import { clearPushNotifications, forgetSpace } from "spaces-kit/client";
 import { settle } from "../../core/index.ts";
 import { t } from "../../i18n";
 import { isArriving } from "../../platform/handover";
@@ -42,6 +42,19 @@ export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; 
   const [arrived, setArrived] = useState(false);
   const loaded = status !== "loading";
   useEffect(() => markVisited(id), [id]);
+  // What its notifications said is on the screen now: they go, and the app badge with them. Again each time
+  // the app comes back to this group from the background.
+  useEffect(() => {
+    const clear = () => document.visibilityState === "visible" && void clearPushNotifications(id);
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, [id]);
+  // …and when something new arrives while it's being looked at: its notification has nothing to tell.
+  const seen = state.activity.length;
+  useEffect(() => {
+    if (document.visibilityState === "visible") void clearPushNotifications(id);
+  }, [id, seen]);
   useEffect(() => {
     if (!loaded || !arrival.kind) return;
     const timer = setTimeout(() => setArrived(true), 900);

@@ -14,5 +14,7 @@
     "allowImportingTsExtensions": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src", "worker", "vite.config.ts", "icons.config.ts", "manifest.config.ts", "app.config.ts"]
+  "include": ["src", "worker", "vite.config.ts", "icons.config.ts", "manifest.config.ts", "app.config.ts"],
+  // The service worker has a worker's globals, not a page's: tsconfig.sw.json.
+  "exclude": ["src/sw.ts"]
 }

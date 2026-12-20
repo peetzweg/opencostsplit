@@ -1,6 +1,7 @@
-import { handleSpacesApi, SpaceDO, SPACE_DEFAULTS, type ApplyContext, type KitEnv, type SpaceConfig } from "spaces-kit/server";
+import { handleSpacesApi, SpaceDO, SPACE_DEFAULTS, type ApplyContext, type KitEnv, type Notice, type NotifyContext, type SpaceConfig, type StoredOp } from "spaces-kit/server";
 import type { Op } from "spaces-kit/protocol";
 import { canApply, canChangeSettings, entryChange } from "../src/core/index.ts";
+import { noticesFor } from "../src/core/notify.ts";
 import { GROUP_MIGRATIONS } from "./tables.ts";
 
 interface Env extends KitEnv {
@@ -48,6 +49,11 @@ export class ExpenseGroup extends SpaceDO<Env> {
     if (op.kind !== "space.info") return true;
     const hasEntries = this.sql.exec("SELECT 1 FROM entries WHERE removed = 0 LIMIT 1").toArray().length > 0;
     return canChangeSettings(op.body, { info: this.space().info, hasEntries });
+  }
+
+  /** Push notifications: who hears about which ops is in src/core/notify.ts. Nothing is sent without the SPACES_VAPID_* secrets. */
+  protected override notify(ops: readonly StoredOp[], ctx: NotifyContext): Notice[] {
+    return noticesFor(ops, { info: ctx.space().info, members: ctx.members() });
   }
 
   protected override onApplied(op: Op & { seq: number; author: string }) {
