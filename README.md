@@ -38,7 +38,7 @@ Open Cost Split isn't a company. It's one person, Philip, who builds it and keep
 - **On the server:** each group's history: names, amounts, what for. The server reads it to check that every change adds up, so it isn't end-to-end encrypted. Without the group's link or a member's key, nobody gets in.
 - **Unused groups:** a shared group that nobody joins and nobody adds anything to is removed after 30 days. The app says when, while there's time to keep it.
 - **In the link:** the secret sits after the `#`, so it never ends up in a server's logs.
-- **Notifications:** off until you switch them on for a group, on that device (People → Notifications). Then the server tells your phone, through Apple's, Google's or Mozilla's push service, when someone adds an expense you're in, pays you, or joins. The push is encrypted for your device and padded to one size: the push service sees that something arrived, not what. Your phone writes the words.
+- **Notifications:** off until you switch them on for a group, on that device (People → Notifications). Then the server tells your phone, through Apple's, Google's or Mozilla's push service, when someone adds an expense you're in, records a payment with you, or joins. The push is encrypted for your device and padded to one size: the push service sees that something arrived, not what. Your phone writes the words.
 - **Yours to take:** export any group as a CSV, any time.
 - **Counting:** the app has no analytics and sets no cookies.
 

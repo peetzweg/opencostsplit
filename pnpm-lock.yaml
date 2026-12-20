@@ -33,8 +33,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       spaces-kit:
-        specifier: 1.2.0-beta.0
-        version: 1.2.0-beta.0(react@19.3.1)
+        specifier: 1.2.0-beta.1
+        version: 1.2.0-beta.1(react@19.3.1)
       uqr:
         specifier: ^0.1.3
         version: 0.1.3
@@ -2487,8 +2487,8 @@ packages:
     resolution: {integrity: sha512-d8EqvL+k/SOXCreS/SUzg2ciyHqBBLcN/yuRjFsbvVhHTE2pgei7oAhmPM7kWFbkX6OSMQfUq4KbkF3au9lhYQ==}
     engines: {node: '>= 12'}
 
-  spaces-kit@1.2.0-beta.0:
-    resolution: {integrity: sha512-/3gHzxFwGTBN4vNJGT+pxzqgQLfY9zOXGVveTlWsnhgtIT/8dVGlHwZyL4z2mxaf2M116/H9PxS0TQ5kPgJbIQ==}
+  spaces-kit@1.2.0-beta.1:
+    resolution: {integrity: sha512-KUEkmoPpP8F008NLaeBt1fUiBjlRqXW2EV64v0Bf+GYdX1fLEmWAioOtjzn97K3upt2VWxnVGtgp+6dCWSnx9w==}
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18 || ^19
@@ -5167,7 +5167,7 @@ snapshots:
 
   source-map@0.8.0: {}
 
-  spaces-kit@1.2.0-beta.0(react@19.3.1):
+  spaces-kit@1.2.0-beta.1(react@19.3.1):
     dependencies:
       idb: 8.0.4
       partysocket: 1.3.0(react@19.3.1)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Op, PushMessage } from "spaces-kit/protocol";
-import { noticesFor, PUSH_TAG } from "../core/notify.ts";
+import { JOIN_TAG, noticesFor, PUSH_TAG } from "../core/notify.ts";
 import { renderPush } from "./render.ts";
 import { PUSH_WORDS } from "./words.ts";
 
@@ -18,7 +18,7 @@ const dinner = { description: "Dinner", amount: 6000, payer: "anna0001", date: "
 test("notices: an expense tells whoever paid and whoever owes something of it; a payment, both sides", () => {
   const [e] = noticesFor([op("expense.add", { ...dinner, owed: { anna0001: 3000, ben00002: 3000, cleo0003: 0 } }, "ben00002")], { info, members });
   assert.deepEqual(e?.to.sort(), ["anna0001", "ben00002"], "Cleo owes nothing of it");
-  assert.deepEqual(e?.data, { k: "expense", c: "EUR", n: { anna0001: "Anna" } }, "the payer's name, as someone else added it");
+  assert.deepEqual(e?.data, { k: "expense", c: "EUR" }, "the op says the rest");
   assert.equal(e?.tag, PUSH_TAG);
   assert.deepEqual(e?.ops, ["op-expense.add"]);
   const [p] = noticesFor([op("payment.add", { from: "ben00002", to: "anna0001", amount: 2000, date: "2026-12-20" }, "cleo0003")], { info, members });
@@ -29,6 +29,7 @@ test("notices: an expense tells whoever paid and whoever owes something of it; a
 test("notices: someone new tells everyone still in the group; edits, removals and settings tell nobody", () => {
   const [j] = noticesFor([op("member.join", { by: "anna0001" }, "cleo0003")], { info, members });
   assert.deepEqual(j?.to, ["anna0001", "ben00002", "cleo0003"], "not Dan, who left (the kit leaves the author out)");
+  assert.equal(j?.tag, JOIN_TAG, "a tag of its own: a waiting payment isn't replaced by a join");
   assert.deepEqual(noticesFor([op("expense.edit", { ...dinner, id: "x" }, "anna0001"), op("expense.remove", { id: "x" }, "anna0001"), op("space.info", { info }, "anna0001")], { info, members }), []);
 });
 
@@ -49,6 +50,7 @@ test("render: your share of an expense, in the device's language and its money f
     body: "Anna added “Dinner” (€60.00). Your share: €20.00",
     url: "/g/space-1",
     data: { count: 1 },
+    renotify: true,
     icon: "/icons/basque/192.png",
   });
   assert.equal(renderPush(m, { lang: "de" }).body, "Anna hat „Dinner“ eingetragen (60,00\u00a0€). Dein Anteil: 20,00\u00a0€");

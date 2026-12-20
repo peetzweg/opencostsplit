@@ -22,6 +22,9 @@ onIcon(save);
 
 onPushOpen(({ url }) => {
   const target = new URL(url, location.origin);
+  // Not from under a form someone is typing in (the trays, the join screen mark themselves busy): the app is
+  // in front now, and the group is a tap away.
+  if (document.querySelector("[data-busy]")) return;
   if (target.origin === location.origin && target.pathname !== location.pathname) go(target.pathname);
 });
 

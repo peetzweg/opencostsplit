@@ -56,6 +56,9 @@ export function renderPush(message: PushMessage, { lang, icon, shown = [] }: { l
     ...(body ? { body } : {}),
     url: `/g/${message.space.id}`,
     data: { count },
+    // A replacement is silent unless it says otherwise: each new thing buzzes. (Not in TypeScript's
+    // NotificationOptions any more; Chrome and Firefox still take it, and the kit passes it on.)
+    ...({ renotify: true } as object),
     // The app icon this device chose (Settings → App icon), where the system shows one: Android, desktops.
     ...(icon ? { icon } : {}),
   };

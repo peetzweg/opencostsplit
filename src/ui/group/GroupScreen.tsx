@@ -50,6 +50,11 @@ export const GroupScreen = memo(function GroupScreen({ id, tab }: { id: string; 
     document.addEventListener("visibilitychange", clear);
     return () => document.removeEventListener("visibilitychange", clear);
   }, [id]);
+  // …and when something new arrives while it's being looked at: its notification has nothing to tell.
+  const seen = state.activity.length;
+  useEffect(() => {
+    if (document.visibilityState === "visible") void clearPushNotifications(id);
+  }, [id, seen]);
   useEffect(() => {
     if (!loaded || !arrival.kind) return;
     const timer = setTimeout(() => setArrived(true), 900);

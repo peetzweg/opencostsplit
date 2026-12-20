@@ -42,3 +42,17 @@ test("an expense buzzes the people in it, and their phone says what it was and t
   assert.equal(shown.url, `/g/${id}`);
   o.close();
 });
+
+test("someone joining tells everyone already in the group, under a tag of its own", async () => {
+  const { id, owner } = await space({ currency: "EUR" });
+  const od = await pushDevice();
+  assert.equal((await subscribe(id, owner, od)).status, 200);
+  await settled();
+  pushService.reset();
+  await join(id, owner, "Dana");
+  await settled();
+  const [push] = await received(od);
+  assert.ok(push, "Olivia is told");
+  assert.equal(push.spacesKit.tag, "members");
+  assert.equal(renderPush(push.spacesKit, { lang: "de" }).body, "Dana ist der Gruppe beigetreten");
+});

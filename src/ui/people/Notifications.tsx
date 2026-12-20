@@ -27,7 +27,7 @@ export function Notifications({ id }: { id: string }) {
               disabled={blocked || install || push.wanted === undefined}
               onChange={(e) => {
                 setNote(undefined);
-                if (!e.target.checked) return void push.disable();
+                if (!e.target.checked) return void push.disable().catch(() => setNote(t("push.failed")));
                 // Before any await: the permission prompt needs the tap.
                 void push.enable().then((result) => {
                   if (result === "failed") setNote(t("push.failed"));
