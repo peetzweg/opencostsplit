@@ -38,6 +38,7 @@ Open Cost Split isn't a company. It's one person, Philip, who builds it and keep
 - **On the server:** each group's history: names, amounts, what for. The server reads it to check that every change adds up, so it isn't end-to-end encrypted. Without the group's link or a member's key, nobody gets in.
 - **Unused groups:** a shared group that nobody joins and nobody adds anything to is removed after 30 days. The app says when, while there's time to keep it.
 - **In the link:** the secret sits after the `#`, so it never ends up in a server's logs.
+- **Notifications:** off until you switch them on for a group, on that device (People → Notifications). Then the server tells your phone, through Apple's, Google's or Mozilla's push service, when someone adds an expense you're in, pays you, or joins. The push is encrypted for your device and padded to one size: the push service sees that something arrived, not what. Your phone writes the words.
 - **Yours to take:** export any group as a CSV, any time.
 - **Counting:** the app has no analytics and sets no cookies.
 
@@ -90,6 +91,8 @@ Against a production build: `pnpm exec vite build && pnpm exec vite preview`, th
 ### Deploying
 
 `pnpm run deploy` builds and runs `wrangler deploy` (`wrangler.jsonc`: the Worker `costsplit`, the `ExpenseGroup` Durable Object, the custom domain `app.opencostsplit.app` and its old workers.dev address). Deploying your own copy needs a Cloudflare account and your own domain in `routes`; `app.config.ts` has the app's address.
+
+Push notifications need a VAPID key pair as Worker secrets (`SPACES_VAPID_PUBLIC_KEY`, `SPACES_VAPID_PRIVATE_KEY`, `SPACES_VAPID_SUBJECT`; how to make them: spaces-kit's README, "Push notifications"). Without them the app works the same and the Notifications switch isn't shown. Who gets told what is `src/core/notify.ts`; what the notification says, `src/push/`; the service worker, `src/sw.ts`.
 
 The live app is deployed by hand, from a machine signed in with `wrangler login` (`pnpm run deploy`, not `pnpm deploy`: that is a pnpm command of its own). After a deploy, `pnpm hosts` checks that both of its addresses serve the same build and the same groups (it makes one throwaway group and deletes it). Deploying from CI would need a repository secret `CLOUDFLARE_API_TOKEN` (a token with "Edit Cloudflare Workers" on the account) and a workflow running `pnpm run deploy`; there isn't one yet.
 

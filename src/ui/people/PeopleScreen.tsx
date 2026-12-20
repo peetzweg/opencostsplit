@@ -18,6 +18,7 @@ import { refusal } from "../refusals";
 import { MemberDetails } from "./MemberDetails";
 import { WorkingLinks } from "./WorkingLinks";
 import { GroupSettings } from "./GroupSettings";
+import { Notifications } from "./Notifications";
 import { leave } from "./leave";
 
 type LinkKind = "personal" | "group" | "view";
@@ -152,6 +153,8 @@ export function PeopleScreen({ id }: { id: string }) {
       )}
 
       {isAdmin && <GroupSettings group={group} />}
+
+      {space.shared && space.key && !space.denied && !watching && <Notifications id={id} />}
 
       <ul className="list">
         {/* Only while someone still owes someone: the same one-by-one as under the balances. */}

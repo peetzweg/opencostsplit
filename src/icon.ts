@@ -25,6 +25,8 @@ const state = createStore({ id: stored() });
 
 export const icon = () => state.get().id;
 export const useIcon = () => useStore(state, (s) => s.id);
+/** Called when this device picks another icon. */
+export const onIcon = (fn: () => void) => state.subscribe(fn);
 /** The squircle-clipped picture of an icon, for inside the app. */
 export const iconImage = (id: IconId) => iconFiles(id).app;
 /** The full-bleed square, for something that applies its own mask (the install guide). */

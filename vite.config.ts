@@ -161,25 +161,20 @@ export default defineConfig({
       registerType: "prompt",
       // The manifests and icons are the app's own (icons() above): one manifest per icon.
       manifest: false,
-      workbox: {
+      // Our own worker (src/sw.ts), for push notifications; it keeps what this used to generate: the routes
+      // and caches below are in it, and SKIP_WAITING and taking the page over the first time.
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectManifest: {
         // The objects (webp) and the display face (woff2) too: an expense has its picture with no network.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
         // Not the four icon sets: a device needs only the one it shows, and fetches it with the page.
-        // Each file is kept the first time it's used (below), so the chosen icon is there offline.
+        // Each file is kept the first time it's used (src/sw.ts), so the chosen icon is there offline.
         // Nor the objects' big pictures (256 px): with the 128s, every variant, every expense has its picture
         // offline; a 256 is kept the first time it's shown (scripts/objects.ts, ui/Thing.tsx). The precache
         // has a budget of its own (pnpm budget): raised when it gets tight, never met by dropping what's shown.
         globIgnores: ["**/apple-splash-*", "**/og.*", "icons/**", "objects/v1/*.256.webp"],
-        runtimeCaching: [
-          { urlPattern: ({ url }) => url.pathname.startsWith("/icons/"), handler: "StaleWhileRevalidate", options: { cacheName: "icons", expiration: { maxEntries: 40 } } },
-          { urlPattern: ({ url }) => url.pathname.startsWith("/objects/v1/") && url.pathname.endsWith(".256.webp"), handler: "CacheFirst", options: { cacheName: "objects-256", expiration: { maxEntries: 600 } } },
-        ],
-        // The first time the app is opened, the service worker takes the page over as soon as it has the
-        // files, not at the next launch: an object that was never shown still loads with no network. (A
-        // later version still waits until src/platform/pwa.ts lets it in.)
-        clientsClaim: true,
-        // The API must always reach the Worker. Everything else is the app: /join/… and /g/… open offline too.
-        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

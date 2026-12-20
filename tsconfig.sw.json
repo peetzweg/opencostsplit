@@ -1,0 +1,10 @@
+{
+  // The service worker (src/sw.ts): a worker's globals instead of a page's.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023", "webworker"],
+    "types": ["vite/client"]
+  },
+  "include": ["src/sw.ts"],
+  "exclude": []
+}

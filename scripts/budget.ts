@@ -39,7 +39,8 @@ const rows = [...scripts.map((f) => ["script", f] as const), ...styles.map((f) =
 
 // The precache: every entry in the service worker's manifest.
 const sw = readFileSync(join(dist, "sw.js"), "utf8");
-const entries = [...sw.matchAll(/url:"([^"]+)"/g)].map((m) => m[1]!);
+// (Its manifest is JSON in the built worker: `"url":"…"`.)
+const entries = [...sw.matchAll(/"?url"?:"([^"]+)"/g)].map((m) => m[1]!);
 const precache = entries.reduce((sum, url) => sum + statSync(join(dist, url)).size, 0);
 
 const pad = (s: string | number, n: number) => String(s).padStart(n);
